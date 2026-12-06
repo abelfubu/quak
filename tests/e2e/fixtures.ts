@@ -57,10 +57,10 @@ const WIDE_ROWS = Array.from({ length: 5 }, (_, row) =>
 const FIXTURE = {
   schemas: [{ name: "public" }],
   tables: [
-    { name: "users", kind: "table", rowEstimate: 3 },
-    { name: "orders", kind: "table", rowEstimate: 2 },
-    { name: "wide_table", kind: "table", rowEstimate: 5 },
-    { name: "many_users", kind: "table", rowEstimate: 60 },
+    { schema: "public", name: "users", kind: "table", columnCount: 3, rowEstimate: 3, totalBytes: 8192 },
+    { schema: "public", name: "orders", kind: "table", columnCount: 2, rowEstimate: 2, totalBytes: 8192 },
+    { schema: "public", name: "wide_table", kind: "table", columnCount: 12, rowEstimate: 5, totalBytes: 16384 },
+    { schema: "public", name: "many_users", kind: "table", columnCount: 2, rowEstimate: 60, totalBytes: 16384 },
   ],
   usersColumns: [
     { name: "id", dataType: "integer", nullable: false, default: null, isPk: true, isFk: false },

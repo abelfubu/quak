@@ -66,6 +66,8 @@ pub struct TableInfo {
     pub schema: String,
     pub name: String,
     pub kind: TableKind,
+    /// User-column count, loaded with the table list in one catalog query.
+    pub column_count: i64,
     pub row_estimate: i64,
     pub total_bytes: i64,
 }

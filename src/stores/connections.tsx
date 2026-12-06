@@ -32,9 +32,12 @@ export interface ColumnInfo {
 
 /** Matches TableInfo in src-tauri/src/db/mod.rs. */
 export interface TableInfo {
+  schema: string;
   name: string;
   kind: "table" | "partitioned_table" | "view" | "materialized_view" | "foreign_table";
-  rowEstimate: number | null;
+  columnCount: number;
+  rowEstimate: number;
+  totalBytes: number;
 }
 
 export interface ConnectionState {

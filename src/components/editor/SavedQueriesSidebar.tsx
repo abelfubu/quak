@@ -28,6 +28,10 @@ export function SavedQueriesSidebar() {
     return queries.saved.filter((query) => query.name.toLowerCase().includes(needle));
   };
   const connection = () => connections.find(explorer.state.selection.connId ?? "");
+  const visibleTables = () => {
+    const needle = filter().toLowerCase();
+    return (connection()?.tables ?? []).filter((table) => table.name.toLowerCase().includes(needle));
+  };
 
   const focusedQueryId = () =>
     (document.activeElement as HTMLElement | null)
@@ -159,10 +163,18 @@ export function SavedQueriesSidebar() {
           </ul>
         </Show>
 
-        <SectionHeader title="Schema • public" meta={connection()?.tables?.length ?? 0} />
+        <SectionHeader
+          title={`Schema • ${connection()?.tables?.[0]?.schema ?? "public"}`}
+          meta={visibleTables().length}
+        />
         <ul class="saved-query-schema">
-          <For each={connection()?.tables ?? []}>
-            {(table) => <li><span>{table.name}</span><span>{table.kind === "view" ? "view" : "table"}</span></li>}
+          <For each={visibleTables()}>
+            {(table) => (
+              <li title={`${table.schema}.${table.name}`}>
+                <span>{table.name}</span>
+                <span>{table.columnCount} cols</span>
+              </li>
+            )}
           </For>
         </ul>
       </div>

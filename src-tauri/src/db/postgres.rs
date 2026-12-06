@@ -258,6 +258,8 @@ impl DatabaseDriver for PostgresDriver {
     async fn list_tables(&self, schema: &str) -> Result<Vec<TableInfo>, DbError> {
         let rows = sqlx::query(
             "SELECT c.relname AS name, c.relkind::text AS relkind, \
+                    (SELECT COUNT(*) FROM pg_attribute a \
+                     WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped) AS column_count, \
                     c.reltuples::bigint AS row_estimate, \
                     pg_total_relation_size(c.oid) AS total_bytes \
              FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
@@ -275,6 +277,7 @@ impl DatabaseDriver for PostgresDriver {
                 schema: schema.to_owned(),
                 name: r.get("name"),
                 kind: TableKind::from_relkind(r.get("relkind")),
+                column_count: r.get("column_count"),
                 row_estimate: r.get("row_estimate"),
                 total_bytes: r.get("total_bytes"),
             })
@@ -637,10 +640,11 @@ mod tests {
             cfg.ssl_mode = mode;
             let driver = PostgresDriver::connect(&cfg).await.expect("connect");
             let tables = driver.list_tables("public").await.expect("list_tables");
-            assert!(
-                tables.iter().any(|t| t.name == "users"),
-                "users table missing: {tables:?}"
-            );
+            let users = tables
+                .iter()
+                .find(|table| table.name == "users")
+                .unwrap_or_else(|| panic!("users table missing: {tables:?}"));
+            assert!(users.column_count > 0, "users column count missing");
         }
     }
 }
