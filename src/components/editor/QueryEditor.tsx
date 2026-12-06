@@ -6,6 +6,7 @@ import { SqlEditor, type SqlEditorHandle } from "./SqlEditor";
 import { QueryResults } from "./QueryResults";
 import { QueryNameModal } from "./QueryNameModal";
 import type { QueryResult } from "../../lib/sql";
+import { parseQueryPlan, type QueryPlan } from "../../lib/queryPlan";
 import { useRegisterCommands } from "../../lib/commands/registry";
 import { useKeybinds } from "../../lib/keybinds/manager";
 import { useConnections, type ColumnInfo } from "../../stores/connections";
@@ -39,6 +40,7 @@ export function QueryEditor(props: { tabId: string }) {
   let results: { focus: () => void; copyRow: () => void; copyJson: () => void } | undefined;
   let runSequence = 0;
   const [result, setResult] = createSignal<QueryResult | null>(null);
+  const [plan, setPlan] = createSignal<QueryPlan | null>(null);
   const [loading, setLoading] = createSignal(false);
   const [error, setError] = createSignal("");
   const [saveOpen, setSaveOpen] = createSignal(false);
@@ -68,19 +70,27 @@ export function QueryEditor(props: { tabId: string }) {
     setError("");
     ws.setStatus({ feedback: explain ? "Planning query…" : "Running query…" });
     try {
-      const value = await invoke<QueryResult>("run_query", {
-        id: connId(),
-        sql: explain ? `EXPLAIN (FORMAT TEXT) ${statement}` : statement,
-        limit: 500,
-      });
-      if (sequence !== runSequence) return;
-      setResult(value);
-      queries.recordRun(tab()?.query?.savedId, value.durationMs);
-      const firstRow = value.rows[0];
-      ws.selectRow(firstRow ? { columns: value.columns, values: firstRow } : null);
-      ws.setStatus({
-        feedback: `${explain ? "Explained" : "Executed"} · ${value.rows.length} rows in ${value.durationMs.toFixed(1)} ms`,
-      });
+      if (explain) {
+        const raw = await invoke<unknown>("explain", { id: connId(), sql: statement, analyze: true });
+        if (sequence !== runSequence) return;
+        const value = parseQueryPlan(raw);
+        setResult(null);
+        setPlan(value);
+        ws.selectPlanNode(value.nodes[0] ?? null);
+        ws.setInspectorTab("plan");
+        ws.setStatus({ feedback: `Explained · ${value.executionTimeMs?.toFixed(2) ?? "—"} ms execution` });
+      } else {
+        const value = await invoke<QueryResult>("run_query", { id: connId(), sql: statement, limit: 500 });
+        if (sequence !== runSequence) return;
+        setPlan(null);
+        setResult(value);
+        queries.recordRun(tab()?.query?.savedId, value.durationMs);
+        const firstRow = value.rows[0];
+        ws.selectRow(firstRow ? { columns: value.columns, values: firstRow } : null);
+        ws.setStatus({
+          feedback: `Executed · ${value.rows.length} rows in ${value.durationMs.toFixed(1)} ms`,
+        });
+      }
       queueMicrotask(() => results?.focus());
     } catch (cause) {
       if (sequence !== runSequence) return;
@@ -142,6 +152,8 @@ export function QueryEditor(props: { tabId: string }) {
   function reset() {
     runSequence++;
     setResult(null);
+    setPlan(null);
+    ws.selectPlanNode(null);
     setError("");
     setLoading(false);
     if (!tab()?.query?.connId) ws.updateQuery(props.tabId, { connId: explorer.state.selection.connId ?? "" });
@@ -229,6 +241,8 @@ export function QueryEditor(props: { tabId: string }) {
             <QueryResults
               ref={(handle) => { results = handle; }}
               result={result()}
+              plan={plan()}
+              onRerun={() => runQuery(true)}
               loading={loading()}
               error={error()}
               onActive={(row) => ws.setStatus({ position: `Row ${row + 1}/${result()?.rows.length ?? 0}` })}

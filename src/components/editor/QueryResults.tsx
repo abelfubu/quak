@@ -1,6 +1,8 @@
 import { createEffect, createSignal, on, Show } from "solid-js";
 import { Badge, EmptyState, Spinner } from "../ui";
 import { DataGrid } from "../grid/DataGrid";
+import { QueryPlan } from "./QueryPlan";
+import type { QueryPlan as QueryPlanData } from "../../lib/queryPlan";
 import { rowToObject, rowToTsv, type QueryResult } from "../../lib/sql";
 import { useKeybinds } from "../../lib/keybinds/manager";
 import { useRegisterCommands } from "../../lib/commands/registry";
@@ -10,6 +12,8 @@ import "./QueryResults.css";
 
 export interface QueryResultsProps {
   result: QueryResult | null;
+  plan?: QueryPlanData | null;
+  onRerun?: () => void;
   loading: boolean;
   error: string;
   onActive: (row: number, col: number) => void;
@@ -24,12 +28,14 @@ export function QueryResults(props: QueryResultsProps) {
   const [row, setRow] = createSignal(0);
   const [col, setCol] = createSignal(0);
   let grid: HTMLDivElement | undefined;
+  let planResults: { focus: () => void } | undefined;
 
   const result = () => props.result;
   const currentRow = () => result()?.rows[row()];
   const focus = () => {
-    grid?.focus();
-    keys.setScope("query-results");
+    if (props.plan) planResults?.focus();
+    else grid?.focus();
+    keys.setScope(props.plan ? "query-plan" : "query-results");
   };
 
   createEffect(on(
@@ -97,37 +103,53 @@ export function QueryResults(props: QueryResultsProps) {
       aria-label="Query results"
       onFocusIn={() => keys.setScope("query-results")}
       onClick={(event) => {
-        keys.setScope("query-results");
+        keys.setScope(props.plan ? "query-plan" : "query-results");
         event.stopPropagation();
       }}
     >
       <header class="query-results-header">
         <div>
-          <span>Query results</span>
-          <Show when={result()}><Badge mono>{result()!.rows.length} rows</Badge></Show>
+          <span>{props.plan ? "Execution plan" : "Query results"}</span>
+          <Show when={props.plan}><Badge mono>{props.plan!.nodes.length} nodes</Badge></Show>
+          <Show when={!props.plan && result()}><Badge mono>{result()!.rows.length} rows</Badge></Show>
         </div>
-        <Show when={result()}><span>{result()!.durationMs.toFixed(1)} ms</span></Show>
+        <Show when={props.plan?.executionTimeMs !== undefined}><span>{props.plan!.executionTimeMs!.toFixed(2)} ms</span></Show>
+        <Show when={!props.plan && result()}><span>{result()!.durationMs.toFixed(1)} ms</span></Show>
       </header>
       <Show when={!props.loading} fallback={<div class="query-results-state"><Spinner /> Running query…</div>}>
         <Show when={!props.error} fallback={<pre class="query-results-error" role="alert">{props.error}</pre>}>
           <Show
-            when={result()}
-            fallback={<EmptyState icon="terminal" title="Run a query" description="Cmd+Enter runs the selected SQL, or the whole editor when nothing is selected." />}
+            when={props.plan}
+            fallback={
+              <Show
+                when={result()}
+                fallback={<EmptyState icon="terminal" title="Run a query" description="Cmd+Enter runs the selected SQL, or the whole editor when nothing is selected." />}
+              >
+                {(value) => (
+                  <Show
+                    when={value().rows.length}
+                    fallback={<EmptyState icon="check" title="Query completed" description="The statement returned no rows." />}
+                  >
+                    <DataGrid
+                      ref={(element) => { grid = element; }}
+                      columns={value().columns}
+                      rows={value().rows}
+                      activeRow={Math.min(row(), Math.max(0, value().rows.length - 1))}
+                      activeCol={col()}
+                      onActive={select}
+                    />
+                  </Show>
+                )}
+              </Show>
+            }
           >
             {(value) => (
-              <Show
-                when={value().rows.length}
-                fallback={<EmptyState icon="check" title="Query completed" description="The statement returned no rows." />}
-              >
-                <DataGrid
-                  ref={(element) => { grid = element; }}
-                  columns={value().columns}
-                  rows={value().rows}
-                  activeRow={Math.min(row(), Math.max(0, value().rows.length - 1))}
-                  activeCol={col()}
-                  onActive={select}
-                />
-              </Show>
+              <QueryPlan
+                ref={(handle) => { planResults = handle; }}
+                plan={value()}
+                onRerun={() => props.onRerun?.()}
+                onBack={() => props.onBack?.()}
+              />
             )}
           </Show>
         </Show>

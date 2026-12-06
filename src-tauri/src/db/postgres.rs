@@ -431,10 +431,18 @@ impl DatabaseDriver for PostgresDriver {
         } else {
             "EXPLAIN (FORMAT JSON) "
         };
-        // EXPLAIN ANALYZE executes the statement; block it on read-only
-        // connections only for writes — the read_only GUC already guards that.
+        // ANALYZE executes the statement. Always roll back so explaining an
+        // INSERT/UPDATE/DELETE never persists its changes.
+        let mut tx = self
+            .pool
+            .begin()
+            .await
+            .map_err(|e| DbError::Query(e.to_string()))?;
         let plan: serde_json::Value = sqlx::query_scalar(&format!("{prefix}{sql}"))
-            .fetch_one(&self.pool)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(|e| DbError::Query(e.to_string()))?;
+        tx.rollback()
             .await
             .map_err(|e| DbError::Query(e.to_string()))?;
         Ok(plan)
@@ -597,6 +605,23 @@ mod tests {
         .expect("read rollback");
         assert_eq!(note, "original");
 
+        driver
+            .explain(
+                &format!(
+                    "UPDATE public.{quoted} SET note = 'explained' WHERE id = 9007199254740993"
+                ),
+                true,
+            )
+            .await
+            .expect("explain analyzed update");
+        let note: String = sqlx::query_scalar(&format!(
+            "SELECT note FROM public.{quoted} WHERE id = 9007199254740993"
+        ))
+        .fetch_one(&driver.pool)
+        .await
+        .expect("read explain rollback");
+        assert_eq!(note, "original");
+
         let affected = driver
             .apply_edits(&[
                 edit(
@@ -645,6 +670,16 @@ mod tests {
                 .find(|table| table.name == "users")
                 .unwrap_or_else(|| panic!("users table missing: {tables:?}"));
             assert!(users.column_count > 0, "users column count missing");
+            let plan = driver
+                .explain("SELECT * FROM public.users", true)
+                .await
+                .expect("explain analyze users");
+            let entry = plan
+                .as_array()
+                .and_then(|items| items.first())
+                .expect("plan entry");
+            assert!(entry["Plan"]["Node Type"].is_string());
+            assert!(entry["Execution Time"].is_number());
         }
     }
 }

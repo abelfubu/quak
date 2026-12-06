@@ -64,3 +64,39 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+.plan-node-preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gutter-md);
+}
+
+.plan-node-metrics {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--gutter-md) var(--gutter-sm);
+}
+
+.plan-node-metrics strong {
+  display: block;
+  margin-top: var(--gutter-xs);
+  font: var(--text-mono-sm);
+  font-weight: 500;
+}
+
+.plan-node-primary {
+  color: var(--primary);
+}
+
+.plan-node-note {
+  padding: var(--gutter-sm);
+  border: 1px solid var(--outline-variant);
+  border-radius: var(--radius-sm);
+  background: var(--surface-container-lowest);
+}
+
+.plan-node-note p {
+  margin: var(--gutter-xs) 0 0;
+  color: var(--on-surface-variant);
+  font: var(--text-body-sm);
+}

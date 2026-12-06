@@ -89,6 +89,27 @@ const FIXTURE = {
     durationMs: 1.8,
     truncated: false,
   },
+  plan: [{
+    Plan: {
+      "Node Type": "Seq Scan",
+      "Relation Name": "users",
+      "Startup Cost": 0,
+      "Total Cost": 18.5,
+      "Plan Rows": 100,
+      "Actual Startup Time": 0.02,
+      "Actual Total Time": 1.25,
+      "Actual Rows": 3,
+      "Actual Loops": 1,
+      "Filter": "(active = true)",
+      "Rows Removed by Filter": 7,
+      "Shared Hit Blocks": 4,
+      "Shared Read Blocks": 2,
+      "Temp Read Blocks": 0,
+      "Temp Written Blocks": 0,
+    },
+    "Planning Time": 0.15,
+    "Execution Time": 1.4,
+  }],
   wideResult: {
     columns: WIDE_COLUMN_NAMES.map((name) => ({
       name,
@@ -134,6 +155,9 @@ export async function installBackendMock(
             return fixture.tables;
           case "list_columns":
             return args.table === "users" ? fixture.usersColumns : [];
+          case "explain":
+            if (args.analyze !== true) throw new Error("E2E expected EXPLAIN ANALYZE");
+            return fixture.plan;
           case "run_query":
             if (String(args.sql).includes("wide_table")) return fixture.wideResult;
             if (String(args.sql).includes("many_users")) return fixture.manyResult;

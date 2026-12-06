@@ -5,10 +5,11 @@ import {
 } from "solid-js";
 import { createStore } from "solid-js/store";
 import type { CellValue, QueryColumn } from "../lib/sql";
+import type { PlanNode } from "../lib/queryPlan";
 
 export type TabKind = "editor" | "table" | "edits";
 export type SidebarView = "explorer" | "connections" | "history";
-export type InspectorTab = "row" | "ddl" | "info";
+export type InspectorTab = "row" | "ddl" | "info" | "plan";
 export type FocusSection = "sidebar" | "editor" | "results" | "inspector";
 
 export interface WorkspaceTab {
@@ -37,6 +38,8 @@ export interface WorkspaceState {
   tableRefreshRequest: number;
   /** Active grid row, shared with the row inspector. */
   selectedRow: { columns: QueryColumn[]; values: CellValue[] } | null;
+  /** Active EXPLAIN operator, shared with the node inspector. */
+  selectedPlanNode: PlanNode | null;
   /** Active Monaco Vim mode; other sections display the keybind manager mode. */
   vimMode: string;
   /** Status bar: cursor/row position + transient feedback ("Ready", "Copied…"). */
@@ -56,6 +59,7 @@ function createWorkspaceStore() {
     focusRequest: { id: 0, section: "editor" },
     tableRefreshRequest: 0,
     selectedRow: null,
+    selectedPlanNode: null,
     vimMode: "normal",
     status: { position: "", feedback: "Ready" },
   });
@@ -93,12 +97,14 @@ function createWorkspaceStore() {
     setState("activeTabId", id);
     setState("openedAnything", true);
     setState("selectedRow", null);
+    setState("selectedPlanNode", null);
   };
 
   const closeTab = (id: string) => {
     const idx = state.tabs.findIndex((t) => t.id === id);
     if (idx === -1) return;
     setState("selectedRow", null);
+    setState("selectedPlanNode", null);
     setState("tabs", (tabs) => tabs.filter((t) => t.id !== id));
     if (state.activeTabId === id) {
       const neighbor = state.tabs[Math.min(idx, state.tabs.length - 1)];
@@ -116,6 +122,7 @@ function createWorkspaceStore() {
   const setActiveTab = (id: string) => {
     setState("activeTabId", id);
     setState("selectedRow", null);
+    setState("selectedPlanNode", null);
   };
   const markDirty = (id: string, dirty: boolean) => {
     const idx = state.tabs.findIndex((t) => t.id === id);
@@ -162,6 +169,16 @@ function createWorkspaceStore() {
     setInspectorTab,
     selectRow(row: WorkspaceState["selectedRow"]) {
       setState("selectedRow", row);
+      if (row) {
+        setState("selectedPlanNode", null);
+        if (state.inspectorTab === "plan") setState("inspectorTab", "row");
+      }
+    },
+    selectPlanNode(node: PlanNode | null) {
+      // Solid stores merge replacements into the previous object. Clone domain
+      // nodes so selection never mutates the parsed plan's preorder list.
+      setState("selectedPlanNode", node ? { ...node } : null);
+      if (node) setState("selectedRow", null);
     },
     requestFocus(section: FocusSection) {
       setState("focusRequest", (request) => ({ id: request.id + 1, section }));
