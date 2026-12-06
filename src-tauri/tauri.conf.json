@@ -18,7 +18,8 @@
         "minWidth": 1280,
         "minHeight": 720,
         "hiddenTitle": true,
-        "titleBarStyle": "Overlay"
+        "titleBarStyle": "Overlay",
+        "trafficLightPosition": { "x": 14, "y": 20 }
       }
     ],
     "security": {

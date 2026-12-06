@@ -3,5 +3,7 @@ import { render } from "solid-js/web";
 import App from "./App";
 import "./styles/tokens.css";
 import "./styles/base.css";
+import { initTheme } from "./lib/theme";
 
+initTheme();
 render(() => <App />, document.getElementById("root") as HTMLElement);

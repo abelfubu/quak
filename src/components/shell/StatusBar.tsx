@@ -56,7 +56,7 @@ export function StatusBar() {
         )}
       </For>
       <span class="statusbar-item hint">
-        <Kbd keys="Cmd+K" size="sm" /> palette
+        <Kbd keys="Cmd+P" size="sm" /> palette
       </span>
       <span class="statusbar-item hint">
         <Kbd keys="?" size="sm" /> help

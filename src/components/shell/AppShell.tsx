@@ -1,4 +1,4 @@
-import { createEffect, on, Show } from "solid-js";
+import { createEffect, createSignal, on, Show } from "solid-js";
 import { SplitPane, ToastHost } from "../ui";
 import { toast } from "../../lib/toast";
 import { useRegisterCommands } from "../../lib/commands/registry";
@@ -13,6 +13,8 @@ import { ConnectionManager } from "../connections/ConnectionManager";
 import { Sidebar } from "./Sidebar";
 import { StatusBar } from "./StatusBar";
 import { TopBar } from "./TopBar";
+import { CommandPalette } from "./CommandPalette";
+import { KeybindSheet } from "./KeybindSheet";
 import "./AppShell.css";
 
 /** Full application layout + global shell commands. */
@@ -21,6 +23,21 @@ export function AppShell() {
   const keys = useKeybinds();
   const explorer = useExplorer();
   const edits = useEdits();
+  const [paletteOpen, setPaletteOpen] = createSignal(false);
+  const [helpOpen, setHelpOpen] = createSignal(false);
+  let paletteReturnFocus: HTMLElement | null = null;
+
+  function openPalette() {
+    paletteReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setPaletteOpen(true);
+  }
+
+  function closePalette() {
+    setPaletteOpen(false);
+    queueMicrotask(() => {
+      if (paletteReturnFocus?.isConnected) paletteReturnFocus.focus();
+    });
+  }
 
   function openPendingReview() {
     const active = ws.state.tabs.find((tab) => tab.id === ws.state.activeTabId);
@@ -64,6 +81,23 @@ export function AppShell() {
   }
 
   useRegisterCommands(
+    {
+      id: "help.open",
+      title: "Show keybindings",
+      group: "Global",
+      keys: "?",
+      run: () => {
+        setHelpOpen(true);
+      },
+    },
+    {
+      id: "palette.open",
+      title: "Open command palette",
+      group: "Global",
+      keys: "Cmd+P",
+      modes: ["normal", "insert", "visual"],
+      run: openPalette,
+    },
     {
       id: "edits.review-global",
       title: "Review pending edits",
@@ -155,16 +189,16 @@ export function AppShell() {
       id: "tab.next",
       title: "Next tab",
       group: "Global",
-      keys: "Ctrl+Tab",
-      modes: ["normal", "insert", "visual"],
+      keys: "Shift+L",
+      modes: ["normal", "visual"],
       run: () => ws.stepTab(1),
     },
     {
       id: "tab.prev",
       title: "Previous tab",
       group: "Global",
-      keys: "Ctrl+Shift+Tab",
-      modes: ["normal", "insert", "visual"],
+      keys: "Shift+H",
+      modes: ["normal", "visual"],
       run: () => ws.stepTab(-1),
     },
     {
@@ -213,6 +247,8 @@ export function AppShell() {
       </div>
       <StatusBar />
       <ToastHost toaster={toast} />
+      <KeybindSheet open={helpOpen()} onClose={() => setHelpOpen(false)} />
+      <CommandPalette open={paletteOpen()} onClose={closePalette} />
     </div>
   );
 }

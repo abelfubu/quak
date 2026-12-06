@@ -16,6 +16,9 @@ export interface SqlEditorProps {
   onSave: () => void;
   onFormat: () => void;
   onExplain: () => void;
+  onPalette: () => void;
+  onHelp: () => void;
+  onTab: (direction: -1 | 1) => void;
   onFocus: () => void;
   onSidebar: () => void;
   onInspector: () => void;
@@ -148,10 +151,38 @@ export function SqlEditor(props: SqlEditorProps) {
           event.preventDefault();
           event.stopPropagation();
           props.onInspector();
+        } else if (
+          !command &&
+          !event.browserEvent.ctrlKey &&
+          !event.browserEvent.altKey &&
+          event.browserEvent.shiftKey &&
+          ["H", "L"].includes(event.browserEvent.key) &&
+          !vimStatus?.textContent?.toLowerCase().includes("insert")
+        ) {
+          event.preventDefault();
+          event.stopPropagation();
+          props.onTab(event.browserEvent.key === "L" ? 1 : -1);
+        } else if (!command && !event.browserEvent.ctrlKey && !event.browserEvent.altKey && event.browserEvent.key === "?") {
+          event.preventDefault();
+          event.stopPropagation();
+          if (vimStatus?.textContent?.toLowerCase().includes("visual")) {
+            const selection = instance.getSelection();
+            if (selection && !selection.isEmpty()) {
+              instance.executeEdits("quak-help", [{ range: selection, text: "", forceMoveMarkers: true }]);
+              props.onChange(instance.getValue());
+            }
+            vim?.dispose();
+            if (vimStatus) vim = initVimMode(instance, vimStatus);
+          }
+          props.onHelp();
         } else if (command && event.browserEvent.key.toLowerCase() === "s") {
           event.preventDefault();
           event.stopPropagation();
           props.onSave();
+        } else if (command && event.browserEvent.key.toLowerCase() === "p") {
+          event.preventDefault();
+          event.stopPropagation();
+          props.onPalette();
         } else if (command && event.browserEvent.key.toLowerCase() === "k") {
           event.preventDefault();
           event.stopPropagation();

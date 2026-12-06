@@ -40,13 +40,11 @@ the real localStorage key `quak-db.saved-queries.v1`.
   the query and its open tab, and `d` deletes with confirmation. The full
   keyboard path starts with `Cmd+Shift+B`; deletion persists across reload.
 - **Cmd+K** opens Monaco completion inside the editor, fed by live
-  `list_columns` mock data.
-
-## Known application gap
-
-The command-palette test is marked `test.fail`: the UI advertises Cmd+K
-outside Monaco, but no palette component or global binding exists yet.
-Remove the expected-failure marker when that feature is implemented.
+  `list_columns` mock data. **Cmd+P** opens the command palette everywhere.
+- **Command palette**: Tab changes scope, search + Enter open a table,
+  themes persist across reloads, and Escape restores editor focus.
+- **EXPLAIN plans**: **Cmd+E** calls the `explain` backend, switches between
+  tree and raw JSON, selects operators, and updates the node inspector.
 
 ## What stays covered elsewhere
 

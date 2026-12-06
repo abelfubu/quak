@@ -7,7 +7,7 @@ import { QueryResults } from "./QueryResults";
 import { QueryNameModal } from "./QueryNameModal";
 import type { QueryResult } from "../../lib/sql";
 import { parseQueryPlan, type QueryPlan } from "../../lib/queryPlan";
-import { useRegisterCommands } from "../../lib/commands/registry";
+import { useCommands, useRegisterCommands } from "../../lib/commands/registry";
 import { useKeybinds } from "../../lib/keybinds/manager";
 import { useConnections, type ColumnInfo } from "../../stores/connections";
 import { useExplorer } from "../../stores/explorer";
@@ -32,6 +32,7 @@ function loadColumns(connId: string, table: string) {
 
 export function QueryEditor(props: { tabId: string }) {
   const ws = useWorkspace();
+  const commands = useCommands();
   const keys = useKeybinds();
   const connections = useConnections();
   const explorer = useExplorer();
@@ -229,6 +230,9 @@ export function QueryEditor(props: { tabId: string }) {
               onSave={saveQuery}
               onFormat={formatQuery}
               onExplain={() => runQuery(true)}
+              onPalette={() => void commands.run("palette.open")}
+          onHelp={() => void commands.run("help.open")}
+          onTab={(direction) => ws.stepTab(direction)}
               onFocus={() => keys.setScope("editor")}
               onSidebar={() => ws.requestFocus("sidebar")}
               onInspector={() => ws.requestFocus("inspector")}

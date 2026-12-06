@@ -42,6 +42,7 @@ describe("normalizeStroke", () => {
 
   it("distinguishes shifted uppercase Vim keys", () => {
     expect(normalizeStroke(ev("G", { shiftKey: true }))).toBe("G");
+    expect(normalizeStroke(ev("L", { shiftKey: true }))).toBe("L");
     expect(normalizeStroke(ev("g"))).toBe("g");
   });
 
@@ -71,6 +72,8 @@ describe("parseKeys", () => {
   it("canonicalizes the key inside modifier chords", () => {
     expect(parseKeys("Cmd+enter")).toEqual(["Cmd+Enter"]);
     expect(parseKeys("Shift+tab")).toEqual(["Shift+Tab"]);
+    expect(parseKeys("Shift+L")).toEqual(["L"]);
+    expect(parseKeys("Shift+H")).toEqual(["H"]);
   });
   it("matches a named-key binding against the real event", () => {
     const engine = createEngine({

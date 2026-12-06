@@ -60,16 +60,10 @@ test("Cmd+K opens Monaco completion inside the editor", async ({ page }) => {
   expect(columnCalls.some((call) => call.args.table === "users")).toBe(true);
 });
 
-test("Cmd+K opens the command palette outside the editor", async ({ page }) => {
-  test.fail(
-    true,
-    "App bug: no command palette exists. Cmd+K is advertised on the welcome " +
-      "screen and in the status bar, but no component registers a Cmd+K " +
-      "binding or renders a palette outside the Monaco editor.",
-  );
+test("Cmd+P opens the command palette outside the editor", async ({ page }) => {
   // Move focus out of the editor into the results grid.
   await runSql(page, "SELECT * FROM users;");
   await expect(page.getByRole("grid")).toBeFocused();
-  await page.keyboard.press("Meta+K");
+  await page.keyboard.press("Meta+P");
   await expect(page.getByRole("dialog", { name: /command palette/i })).toBeVisible();
 });

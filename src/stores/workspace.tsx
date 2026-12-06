@@ -117,6 +117,10 @@ function createWorkspaceStore() {
     const idx = state.tabs.findIndex((t) => t.id === state.activeTabId);
     const next = state.tabs[(idx + delta + state.tabs.length) % state.tabs.length];
     setState("activeTabId", next.id);
+    setState("selectedRow", null);
+    setState("selectedPlanNode", null);
+    const section: FocusSection = next.kind === "table" ? "results" : "editor";
+    setState("focusRequest", (request) => ({ id: request.id + 1, section }));
   };
 
   const setActiveTab = (id: string) => {

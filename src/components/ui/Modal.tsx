@@ -17,6 +17,11 @@ export interface ModalProps {
   /** Enter accepts confirmation dialogs, regardless of the focused button. */
   onConfirm?: () => void;
   class?: string;
+  /** Optional explicit heading id. */
+  labelledBy?: string;
+  /** Disable automatic focus for components that own their initial focus. */
+  focus?: boolean;
+  onOpen?: () => void;
   children: JSX.Element;
 }
 
@@ -54,12 +59,16 @@ export function Modal(props: ModalProps) {
         first.focus();
       }
     };
-    document.addEventListener("keydown", onKeyDown, true);
-    onCleanup(() => document.removeEventListener("keydown", onKeyDown, true));
-    // Focus first control on open
-    queueMicrotask(() => {
-      dialog.querySelector<HTMLElement>("input, button:not([aria-label])")?.focus();
-    });
+    // Bubble phase lets dialog content own keys such as Tab before the
+    // generic focus trap sees them.
+    document.addEventListener("keydown", onKeyDown);
+    onCleanup(() => document.removeEventListener("keydown", onKeyDown));
+    props.onOpen?.();
+    if (props.focus !== false) {
+      queueMicrotask(() => {
+        dialog.querySelector<HTMLElement>("input, button:not([aria-label])")?.focus();
+      });
+    }
   });
 
   return (
@@ -77,11 +86,12 @@ export function Modal(props: ModalProps) {
             style={{ width: `${props.width ?? 480}px` }}
             role="dialog"
             aria-modal="true"
-            aria-label={props.title}
+            aria-label={props.labelledBy ? undefined : props.title}
+          aria-labelledby={props.labelledBy}
           >
             <Show when={props.title || !props.hideClose}>
               <header class="modal-header">
-                <h2 class="modal-title">{props.title}</h2>
+                <h2 id={props.labelledBy} class="modal-title">{props.title}</h2>
                 {!props.hideClose && (
                   <Button variant="ghost" icon="close" label="Close" size="sm" onClick={props.onClose} />
                 )}

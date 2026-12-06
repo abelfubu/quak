@@ -9,7 +9,7 @@ import "./EditorArea.css";
 
 const WELCOME_SHORTCUTS = [
   { keys: "Cmd+T", label: "New query tab" },
-  { keys: "Cmd+K", label: "Command palette" },
+  { keys: "Cmd+P", label: "Command palette" },
   { keys: "Cmd+B", label: "Toggle sidebar" },
   { keys: "?", label: "All shortcuts" },
 ];
