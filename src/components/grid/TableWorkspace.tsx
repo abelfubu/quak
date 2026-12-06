@@ -1,0 +1,392 @@
+import { createEffect, createMemo, createSignal, on, onCleanup, Show } from "solid-js";
+import { invoke } from "@tauri-apps/api/core";
+import { Badge, Button, EmptyState, Icon, Kbd } from "../ui";
+import { DataGrid } from "./DataGrid";
+import {
+  buildTableQuery,
+  formatCell,
+  rowToObject,
+  rowToTsv,
+  type CellValue,
+  type ColumnInfo,
+  type QueryResult,
+} from "../../lib/sql";
+import {
+  applyPendingEdits,
+  parseCellInput,
+  sameCell,
+} from "../../lib/edits";
+import { toast } from "../../lib/toast";
+import { useRegisterCommands } from "../../lib/commands/registry";
+import { useKeybinds } from "../../lib/keybinds/manager";
+import { useWorkspace } from "../../stores/workspace";
+import { useConnections } from "../../stores/connections";
+import { useEdits } from "../../stores/edits";
+import "./TableWorkspace.css";
+
+const DEFAULT_LIMIT = 250;
+
+export interface TableWorkspaceProps {
+  tabId: string;
+  connId: string;
+  schema: string;
+  table: string;
+}
+
+/** Active table workspace: bounded reads, SQL filter, and keyboard grid. */
+export function TableWorkspace(props: TableWorkspaceProps) {
+  const ws = useWorkspace();
+  const keys = useKeybinds();
+  const edits = useEdits();
+  const connections = useConnections();
+  const [result, setResult] = createSignal<QueryResult>();
+  const [filter, setFilter] = createSignal("");
+  const [loading, setLoading] = createSignal(true);
+  const [error, setError] = createSignal<string | null>(null);
+  const [activeRow, setActiveRow] = createSignal(0);
+  const [activeCol, setActiveCol] = createSignal(0);
+  const [editing, setEditing] = createSignal(false);
+  const [draft, setDraft] = createSignal("");
+  const [editOriginal, setEditOriginal] = createSignal<CellValue>(null);
+  let gridEl: HTMLDivElement | undefined;
+  let filterEl: HTMLInputElement | undefined;
+  let request = 0;
+
+  const tableRef = () => ({ connId: props.connId, schema: props.schema, table: props.table });
+  const tableEdits = createMemo(() => edits.forTable(tableRef()));
+  const tableEditable = createMemo(() => {
+    const data = result();
+    const connection = connections.state.connections.find((item) => item.config.id === props.connId);
+    return Boolean(
+      data &&
+      !connection?.config.readOnly &&
+      data.columns.filter((column) => column.isPk).length === 1,
+    );
+  });
+  const displayRows = createMemo(() => {
+    const data = result();
+    return data ? applyPendingEdits(data.rows, data.columns, tableEdits()) : [];
+  });
+  const modifiedCells = createMemo(() => {
+    const data = result();
+    const modified = new Set<string>();
+    if (!data) return modified;
+    for (const edit of tableEdits()) {
+      const pkIndex = data.columns.findIndex((column) => column.name === edit.pkColumn);
+      const valueIndex = data.columns.findIndex((column) => column.name === edit.column);
+      const rowIndex = data.rows.findIndex((row) => sameCell(row[pkIndex], edit.pkValue));
+      if (rowIndex >= 0 && valueIndex >= 0) modified.add(`${rowIndex}:${valueIndex}`);
+    }
+    return modified;
+  });
+  const activeValues = () => displayRows()[activeRow()];
+
+  async function load() {
+    const current = ++request;
+    setEditing(false);
+    setLoading(true);
+    setError(null);
+    try {
+      const [data, columnInfo] = await Promise.all([
+        invoke<QueryResult>("run_query", {
+          id: props.connId,
+          sql: buildTableQuery(props.schema, props.table, filter()),
+          limit: DEFAULT_LIMIT,
+        }),
+        invoke<ColumnInfo[]>("list_columns", {
+          id: props.connId,
+          schema: props.schema,
+          table: props.table,
+        }),
+      ]);
+      if (current !== request) return;
+      const primaryKeys = new Map(columnInfo.map((column) => [column.name, column.isPk]));
+      setResult({
+        ...data,
+        columns: data.columns.map((column) => ({ ...column, isPk: primaryKeys.get(column.name) ?? false })),
+      });
+      setActiveRow(0);
+      setActiveCol(0);
+      queueMicrotask(() => gridEl?.focus());
+    } catch (err) {
+      if (current !== request) return;
+      const message = err instanceof Error ? err.message : String(err);
+      setError(message);
+      if (result()) toast.error(message);
+    } finally {
+      if (current === request) setLoading(false);
+    }
+  }
+
+  function move(rowDelta: number, colDelta: number) {
+    const data = result();
+    if (!data || data.rows.length === 0 || data.columns.length === 0) return;
+    setActiveRow((row) => Math.max(0, Math.min(data.rows.length - 1, row + rowDelta)));
+    setActiveCol((col) => Math.max(0, Math.min(data.columns.length - 1, col + colDelta)));
+  }
+
+  function jump(row: number) {
+    const count = result()?.rows.length ?? 0;
+    if (count) setActiveRow(Math.max(0, Math.min(count - 1, row)));
+  }
+
+  function beginEdit() {
+    const data = result();
+    const column = data?.columns[activeCol()];
+    const row = activeValues();
+    if (!data || !column || !row) return;
+    const connection = connections.state.connections.find((item) => item.config.id === props.connId);
+    if (connection?.config.readOnly) {
+      toast.error("Connection is read-only");
+      return;
+    }
+    const primaryKeys = data.columns.filter((candidate) => candidate.isPk);
+    if (primaryKeys.length !== 1) {
+      toast.error(primaryKeys.length ? "Composite primary keys are read-only" : "Editing requires a primary key");
+      return;
+    }
+    const primaryKey = primaryKeys[0];
+    if (primaryKey.name === column.name) {
+      toast.error("Primary-key columns are read-only");
+      return;
+    }
+    const pkIndex = data.columns.findIndex((candidate) => candidate.name === primaryKey.name);
+    const existing = tableEdits().find(
+      (edit) => edit.column === column.name && sameCell(edit.pkValue, row[pkIndex]),
+    );
+    const current = row[activeCol()] ?? null;
+    setEditOriginal(existing ? existing.original : current);
+    setDraft(existing ? formatCell(existing.value) : current === null ? "" : formatCell(current));
+    setEditing(true);
+  }
+
+  function commitEdit() {
+    const data = result();
+    const column = data?.columns[activeCol()];
+    const row = activeValues();
+    if (!data || !column || !row) return;
+    const primaryKey = data.columns.find((candidate) => candidate.isPk);
+    if (!primaryKey) return;
+    const pkIndex = data.columns.findIndex((candidate) => candidate.name === primaryKey.name);
+    try {
+      const value = parseCellInput(draft(), column.dataType);
+      edits.stage({
+        connId: props.connId,
+        schema: props.schema,
+        table: props.table,
+        pkColumn: primaryKey.name,
+        pkValue: row[pkIndex] ?? null,
+        column: column.name,
+        dataType: column.dataType,
+        original: editOriginal(),
+        value,
+      });
+      setEditing(false);
+      ws.setStatus({ feedback: `Updated ${column.name}` });
+      queueMicrotask(() => gridEl?.focus());
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  function cancelEdit() {
+    setEditing(false);
+    ws.setStatus({ feedback: "Edit cancelled" });
+    queueMicrotask(() => gridEl?.focus());
+  }
+
+  function openReview() {
+    if (!tableEdits().length) {
+      toast.show("No pending edits");
+      return;
+    }
+    ws.openTab("edits", `${props.schema}.${props.table} • pending`, tableRef());
+  }
+
+  async function copyRow() {
+    const row = activeValues();
+    if (!row) return;
+    try {
+      await navigator.clipboard.writeText(rowToTsv(row));
+      toast.success("Copied row");
+    } catch {
+      toast.error("Clipboard is unavailable");
+    }
+  }
+
+  async function copyJson() {
+    const data = result();
+    const row = activeValues();
+    if (!data || !row) return;
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(rowToObject(data.columns, row), null, 2));
+      toast.success("Copied row as JSON");
+    } catch {
+      toast.error("Clipboard is unavailable");
+    }
+  }
+
+  function preview() {
+    if (ws.state.inspectorVisible && ws.state.inspectorTab === "row") ws.toggleInspector();
+    else ws.setInspectorTab("row");
+  }
+
+  createEffect(
+    on(
+      () => [props.tabId, props.connId, props.schema, props.table, ws.state.tableRefreshRequest] as const,
+      () => {
+        setFilter("");
+        setResult(undefined);
+        void load();
+      },
+    ),
+  );
+
+  createEffect(() => {
+    keys.setMode(editing() ? "insert" : "normal");
+  });
+  onCleanup(() => keys.setMode("normal"));
+
+  // Inspector, tab dirty state, and status bar share the active grid state.
+  createEffect(() => {
+    const data = result();
+    const row = displayRows()[activeRow()];
+    ws.selectRow(data && row ? { columns: data.columns, values: row } : null);
+    ws.markDirty(props.tabId, tableEdits().length > 0);
+    if (data) {
+      ws.setStatus({
+        feedback: `${data.rowCount} row${data.rowCount === 1 ? "" : "s"} · ${data.durationMs.toFixed(1)} ms${data.truncated ? ` · first ${DEFAULT_LIMIT}` : ""}`,
+        position: `${data.rows.length ? `Row ${activeRow() + 1}/${data.rows.length} · Col ${activeCol() + 1}/${data.columns.length}` : "No rows"}${tableEdits().length ? ` · ${tableEdits().length} pending` : ""}`,
+      });
+    }
+  });
+
+  useRegisterCommands(
+    { id: "grid.left", title: "Move left", group: "Grid", keys: "h", scope: "grid", run: () => move(0, -1) },
+    { id: "grid.right", title: "Move right", group: "Grid", keys: "l", scope: "grid", run: () => move(0, 1) },
+    { id: "grid.down", title: "Next row", group: "Grid", keys: "j", scope: "grid", run: () => move(1, 0) },
+    { id: "grid.up", title: "Previous row", group: "Grid", keys: "k", scope: "grid", run: () => move(-1, 0) },
+    { id: "grid.first", title: "First row", group: "Grid", keys: "gg", scope: "grid", run: () => jump(0) },
+    { id: "grid.last", title: "Last row", group: "Grid", keys: "G", scope: "grid", run: () => jump(Number.MAX_SAFE_INTEGER) },
+    { id: "grid.edit", title: "Edit cell", group: "Grid", keys: "i", scope: "grid", run: beginEdit },
+    { id: "grid.edit-enter", title: "Edit cell (Enter)", group: "Grid", keys: "Enter", scope: "grid", hint: false, run: beginEdit },
+    { id: "grid.review", title: "Review pending edits", group: "Grid", keys: "c", scope: "grid", run: openReview },
+    { id: "grid.copy", title: "Copy row", group: "Grid", keys: "yy", scope: "grid", run: copyRow },
+    { id: "grid.copy-json", title: "Copy row as JSON", group: "Grid", keys: "yj", scope: "grid", run: copyJson },
+    { id: "grid.filter", title: "Filter rows", group: "Grid", keys: "/", scope: "grid", run: () => filterEl?.focus() },
+    { id: "grid.refresh", title: "Refresh rows", group: "Grid", keys: "r", scope: "grid", run: load },
+    { id: "grid.preview", title: "Row preview", group: "Grid", keys: "p", scope: "grid", run: preview },
+    { id: "grid.ddl", title: "Table DDL", group: "Grid", keys: "d", scope: "grid", run: () => ws.setInspectorTab("ddl") },
+    { id: "grid.arrow-left", title: "Move left (arrow)", group: "Grid", keys: "ArrowLeft", scope: "grid", hint: false, run: () => move(0, -1) },
+    { id: "grid.arrow-right", title: "Move right (arrow)", group: "Grid", keys: "ArrowRight", scope: "grid", hint: false, run: () => move(0, 1) },
+    { id: "grid.arrow-down", title: "Next row (arrow)", group: "Grid", keys: "ArrowDown", scope: "grid", hint: false, run: () => move(1, 0) },
+    { id: "grid.arrow-up", title: "Previous row (arrow)", group: "Grid", keys: "ArrowUp", scope: "grid", hint: false, run: () => move(-1, 0) },
+  );
+
+  return (
+    <section
+      class="table-workspace"
+      aria-label={`${props.schema}.${props.table} data`}
+      onFocusIn={() => keys.setScope("grid")}
+      onClick={(event) => {
+        keys.setScope("grid");
+        event.stopPropagation();
+      }}
+    >
+      <form
+        class="table-filter-bar"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void load();
+        }}
+      >
+        <div class="table-where-field">
+          <span class="table-where-prefix">WHERE</span>
+          <input
+            ref={filterEl}
+            class="table-where-input"
+            value={filter()}
+            placeholder="status = 'active' ORDER BY created_at DESC"
+            spellcheck={false}
+            aria-label="SQL WHERE clause"
+            onInput={(event) => setFilter(event.currentTarget.value)}
+            onFocus={() => keys.setMode("insert")}
+            onBlur={() => keys.setMode("normal")}
+            onKeyDown={(event) => {
+              event.stopPropagation();
+              if (event.key === "Escape") {
+                event.preventDefault();
+                setFilter("");
+                gridEl?.focus();
+              }
+            }}
+          />
+        </div>
+        <Button type="submit" variant="primary" size="sm" disabled={loading()}>
+          Run <Kbd keys="⏎" />
+        </Button>
+        <Show when={loading()}>
+          <span class="table-running">Running…</span>
+        </Show>
+      </form>
+
+      <div class="table-grid-toolbar">
+        <Button variant="ghost" size="sm" onClick={copyRow}>Copy row <Kbd keys="yy" /></Button>
+        <Button variant="ghost" size="sm" onClick={copyJson}>Copy as JSON <Kbd keys="yj" /></Button>
+        <Show when={tableEdits().length}>
+          <Badge variant="warning" mono class="table-pending-badge">
+            {tableEdits().length} pending edit{tableEdits().length === 1 ? "" : "s"}
+          </Badge>
+        </Show>
+        <span class="table-toolbar-spacer" />
+        <Button variant="ghost" size="sm" onClick={preview}>Preview <Kbd keys="p" /></Button>
+        <Button variant="ghost" size="sm" onClick={() => ws.setInspectorTab("ddl")}>DDL <Kbd keys="d" /></Button>
+      </div>
+
+      <Show
+        when={result()}
+        fallback={
+          <EmptyState
+            icon="table"
+            title={loading() ? "Loading rows…" : "Query failed"}
+            description={loading() ? `Reading ${props.schema}.${props.table}` : (error() ?? "Unable to load this table")}
+          >
+            {!loading() && (
+              <Button variant="secondary" size="sm" onClick={load}>
+                <Icon name="refresh" size={14} /> Retry
+              </Button>
+            )}
+          </EmptyState>
+        }
+      >
+        {(data) => (
+          <Show
+            when={data().rows.length > 0}
+            fallback={<EmptyState icon="table" title="No rows" description="The query returned no matching rows." />}
+          >
+            <DataGrid
+              ref={(el) => (gridEl = el)}
+              columns={data().columns}
+              rows={displayRows()}
+              activeRow={activeRow()}
+              activeCol={activeCol()}
+              editable={tableEditable()}
+              modifiedCells={modifiedCells()}
+              editing={editing()}
+              editValue={draft()}
+              onEditStart={beginEdit}
+              onEditInput={setDraft}
+              onEditCommit={commitEdit}
+              onEditCancel={cancelEdit}
+              onActive={(row, col) => {
+                if (editing()) cancelEdit();
+                setActiveRow(row);
+                setActiveCol(col);
+              }}
+            />
+          </Show>
+        )}
+      </Show>
+    </section>
+  );
+}

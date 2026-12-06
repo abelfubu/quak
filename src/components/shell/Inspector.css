@@ -27,3 +27,40 @@
   overflow-y: auto;
   padding: var(--gutter-md);
 }
+
+.inspector-row-preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gutter-md);
+}
+
+.inspector-field {
+  min-width: 0;
+}
+
+.inspector-field-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gutter-sm);
+  margin-bottom: var(--gutter-xs);
+}
+
+.inspector-field-name {
+  color: var(--on-surface-variant);
+  font: var(--text-label-sm);
+}
+
+.inspector-field-value {
+  margin: 0;
+  padding: var(--gutter-sm);
+  max-height: 160px;
+  overflow: auto;
+  border: 1px solid var(--outline-variant);
+  border-radius: var(--radius-sm);
+  background: var(--surface-container-lowest);
+  color: var(--on-surface);
+  font: var(--text-mono-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

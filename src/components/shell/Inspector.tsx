@@ -1,4 +1,6 @@
-import { EmptyState, Tabs } from "../ui";
+import { For, Show } from "solid-js";
+import { Badge, EmptyState, Tabs } from "../ui";
+import { formatCell } from "../../lib/sql";
 import { useWorkspace, type InspectorTab } from "../../stores/workspace";
 import "./Inspector.css";
 
@@ -7,6 +9,38 @@ const TABS = [
   { id: "ddl", label: "DDL", icon: "code" as const },
   { id: "info", label: "Info", icon: "info" as const },
 ];
+
+function RowPreview() {
+  const ws = useWorkspace();
+  return (
+    <Show
+      when={ws.state.selectedRow}
+      fallback={
+        <EmptyState
+          icon="table"
+          title="No row selected"
+          description="Open a table and select a row to inspect its values."
+        />
+      }
+    >
+      {(selected) => (
+        <div class="inspector-row-preview">
+          <For each={selected().columns}>
+            {(column, index) => (
+              <section class="inspector-field">
+                <header class="inspector-field-header">
+                  <span class="inspector-field-name">{column.name}</span>
+                  <Badge mono>{column.dataType.toUpperCase()}</Badge>
+                </header>
+                <pre class="inspector-field-value">{formatCell(selected().values[index()])}</pre>
+              </section>
+            )}
+          </For>
+        </div>
+      )}
+    </Show>
+  );
+}
 
 /** Right panel: selected row detail, DDL viewer, table info. */
 export function Inspector() {
@@ -24,11 +58,9 @@ export function Inspector() {
         onChange={(id) => ws.setInspectorTab(id as InspectorTab)}
       />
       <div class="inspector-body">
-        <EmptyState
-          icon="info"
-          title="Nothing selected"
-          description="Select a row in the grid or a table in the explorer to inspect it here."
-        />
+        <Show when={ws.state.inspectorTab === "row"} fallback={<EmptyState icon="info" title="Coming next" description="Table DDL and information are the next inspector slice." />}>
+          <RowPreview />
+        </Show>
       </div>
     </aside>
   );

@@ -59,7 +59,7 @@ Key decisions:
 ### UI primitives (next)
 - ✅ **App shell** — `src/components/shell/`: activity rail, resizable sidebar (SplitPane), editor tabs, inspector slot, 28px status bar; `src/stores/workspace.tsx` (tabs/panels state)
 - ✅ **Status bar** — mode pill, pending chord, connection indicator, kbd hints
-- **Data grid** — virtualized rows, active-cell cursor, h/j/k/l + gg/G, inline edit, VISUAL row selection, pending-edit marks
+- ✅ **Data grid** — active-cell cursor, h/j/k/l + arrows + gg/G, SQL filter, row/JSON copy, row inspector (250-row reads; virtualization and edits next)
 - **Modal/overlay** — backdrop, Esc, focus trap → command palette + cheat sheet
 - **Monaco wrapper** — lazy-loaded, SQL language, `monaco-vim`, theme from tokens, engine yields while focused
 - **Toast/feedback** — "Copied row as JSON", "3 edits committed"
@@ -67,7 +67,7 @@ Key decisions:
 ### Feature slices (build order)
 1. ✅ Connection manager — dialog (test/save&connect), `src/stores/connections.tsx`, `MainContent` connection sections w/ public-schema table list, `Cmd+N`
 2. App shell + schema/table explorer sidebar
-3. Active table workspace (grid + WHERE filter + row preview)
+3. ✅ Active table workspace (grid + WHERE filter + row preview)
 4. Pending edits review + commit/discard
 5. SQL query editor (Monaco) + results grid + saved queries
 6. EXPLAIN ANALYZE view (plan tree + raw JSON + node inspector)

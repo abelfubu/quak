@@ -1,0 +1,143 @@
+.data-grid {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  background: var(--surface-container-lowest);
+  outline: none;
+}
+
+.data-grid-table {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  text-align: left;
+  font: var(--text-mono-sm);
+}
+
+.data-grid-table th,
+.data-grid-table td {
+  border-right: 1px solid var(--outline-variant);
+  border-bottom: 1px solid var(--outline-variant);
+}
+
+.data-grid-table thead {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
+.data-grid-table th {
+  height: 32px;
+  padding: var(--gutter-sm) var(--gutter-md);
+  background: var(--surface-container);
+  color: var(--on-surface-variant);
+  font: var(--text-label-sm);
+}
+
+.data-grid-head-cell {
+  min-width: 160px;
+  max-width: 320px;
+}
+
+.data-grid-head-cell.data-grid-col-active {
+  color: var(--primary);
+  box-shadow: inset 0 2px var(--primary);
+}
+
+.data-grid-column-name {
+  margin-right: var(--gutter-sm);
+}
+
+.data-grid-row-number {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  width: 40px;
+  min-width: 40px;
+  padding: 0 var(--gutter-sm);
+  background: var(--surface-container-low);
+  color: var(--outline);
+  text-align: right;
+  font: var(--text-mono-xs);
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+
+.data-grid-table thead .data-grid-row-number {
+  z-index: 3;
+  background: var(--surface-container);
+  text-align: center;
+}
+
+.data-grid-cell {
+  width: 160px;
+  min-width: 160px;
+  max-width: 320px;
+  height: 32px;
+  padding: var(--gutter-sm) var(--gutter-md);
+  font-variant-numeric: tabular-nums;
+  background: var(--surface-container-lowest);
+  color: var(--on-surface);
+  cursor: cell;
+}
+
+.data-grid-row-active .data-grid-cell {
+  background: color-mix(in srgb, var(--secondary-container) 30%, transparent);
+}
+
+.data-grid-cell-value {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.data-grid-cell-null {
+  color: var(--outline);
+  font-style: italic;
+}
+
+.data-grid-cell-active,
+.data-grid-row-active .data-grid-cell-active {
+  position: relative;
+  background: var(--surface-container-low);
+  box-shadow: inset 0 0 0 2px var(--primary);
+  color: var(--on-surface);
+}
+
+.data-grid-cell-modified {
+  border-left: 2px solid var(--warning);
+}
+
+.data-grid-cell-editing,
+.data-grid-row-active .data-grid-cell-editing {
+  background: var(--surface-container-low);
+  box-shadow: inset 0 0 0 2px var(--warning);
+}
+
+.data-grid-row-active .data-grid-row-number {
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.data-grid-cell {
+  position: relative;
+}
+
+.data-grid-editor {
+  width: 100%;
+  height: 22px;
+  padding: 2px var(--gutter-xs);
+  border: 1px solid var(--warning);
+  border-radius: 6px;
+  outline: none;
+  background: var(--surface-container-lowest);
+  color: var(--on-surface);
+  font: var(--text-mono-sm);
+}
+
+.data-grid-editor:focus-visible {
+  outline: none;
+}

@@ -79,6 +79,7 @@ export function SidebarExplorer() {
     const table = visible().find((t) => t.name === node.id);
     if (!table) return;
     ws.openTab("table", `${schemaName()}.${table.name}`, {
+      connId: c,
       schema: schemaName(),
       table: table.name,
     });

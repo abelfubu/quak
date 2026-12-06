@@ -1,7 +1,7 @@
 //! PostgreSQL driver backed by sqlx.
 
 use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions, PgRow, PgSslMode};
-use sqlx::{Column, Row, TypeInfo};
+use sqlx::{Column, Row, TypeInfo, ValueRef};
 use std::time::{Duration, Instant};
 
 use super::{
@@ -59,15 +59,23 @@ impl PostgresDriver {
 
 /// Decode one cell to JSON. Type fidelity travels in `ColumnMeta.data_type`;
 /// values stay JSON so every driver speaks the same bridge format.
-fn cell_to_json(row: &PgRow, index: usize) -> serde_json::Value {
+fn cell_to_json(row: &PgRow, index: usize) -> Result<serde_json::Value, DbError> {
     use serde_json::Value;
+
+    // Check null before type decoding so custom types can still contain NULL.
+    if row
+        .try_get_raw(index)
+        .map_err(|e| DbError::Query(e.to_string()))?
+        .is_null()
+    {
+        return Ok(Value::Null);
+    }
 
     let type_name = row.columns()[index].type_info().name().to_owned();
     macro_rules! get {
         ($t:ty) => {
-            match row.try_get::<Option<$t>, _>(index) {
-                Ok(Some(v)) => return Value::from(v),
-                Ok(None) => return Value::Null,
+            match row.try_get::<$t, _>(index) {
+                Ok(v) => return Ok(Value::from(v)),
                 Err(_) => {}
             }
         };
@@ -77,84 +85,69 @@ fn cell_to_json(row: &PgRow, index: usize) -> serde_json::Value {
         "BOOL" => get!(bool),
         "INT2" => get!(i16),
         "INT4" => get!(i32),
-        "INT8" => get!(i64),
+        // String, not a JS number: preserve every 64-bit key exactly.
+        "INT8" => {
+            if let Ok(v) = row.try_get::<i64, _>(index) {
+                return Ok(Value::String(v.to_string()));
+            }
+        }
         "FLOAT4" => get!(f32),
         "FLOAT8" => get!(f64),
         "TEXT" | "VARCHAR" | "BPCHAR" | "NAME" | "CHAR" | "CITEXT" => get!(String),
         "JSON" | "JSONB" => get!(serde_json::Value),
         "UUID" => {
-            match row.try_get::<Option<uuid::Uuid>, _>(index) {
-                Ok(Some(v)) => return Value::String(v.to_string()),
-                Ok(None) => return Value::Null,
-                Err(_) => {}
+            if let Ok(v) = row.try_get::<uuid::Uuid, _>(index) {
+                return Ok(Value::String(v.to_string()));
             }
         }
         "TIMESTAMPTZ" => {
-            if let Ok(v) =
-                row.try_get::<Option<chrono::DateTime<chrono::Utc>>, _>(index)
-            {
-                return match v {
-                    Some(t) => Value::String(t.to_rfc3339()),
-                    None => Value::Null,
-                };
+            if let Ok(t) = row.try_get::<chrono::DateTime<chrono::Utc>, _>(index) {
+                return Ok(Value::String(t.to_rfc3339()));
             }
         }
         "TIMESTAMP" => {
-            if let Ok(v) = row.try_get::<Option<chrono::NaiveDateTime>, _>(index) {
-                return match v {
-                    Some(t) => Value::String(t.format("%Y-%m-%d %H:%M:%S").to_string()),
-                    None => Value::Null,
-                };
+            if let Ok(t) = row.try_get::<chrono::NaiveDateTime, _>(index) {
+                return Ok(Value::String(t.format("%Y-%m-%d %H:%M:%S").to_string()));
             }
         }
         "DATE" => {
-            if let Ok(v) = row.try_get::<Option<chrono::NaiveDate>, _>(index) {
-                return match v {
-                    Some(d) => Value::String(d.to_string()),
-                    None => Value::Null,
-                };
+            if let Ok(d) = row.try_get::<chrono::NaiveDate, _>(index) {
+                return Ok(Value::String(d.to_string()));
             }
         }
         "TIME" => {
-            if let Ok(v) = row.try_get::<Option<chrono::NaiveTime>, _>(index) {
-                return match v {
-                    Some(t) => Value::String(t.to_string()),
-                    None => Value::Null,
-                };
+            if let Ok(t) = row.try_get::<chrono::NaiveTime, _>(index) {
+                return Ok(Value::String(t.to_string()));
             }
         }
         "NUMERIC" => {
-            if let Ok(v) = row.try_get::<Option<rust_decimal::Decimal>, _>(index) {
-                return match v {
-                    // String, not float: never lose numeric precision.
-                    Some(d) => Value::String(d.to_string()),
-                    None => Value::Null,
-                };
+            if let Ok(d) = row.try_get::<rust_decimal::Decimal, _>(index) {
+                // String, not float: never lose numeric precision.
+                return Ok(Value::String(d.to_string()));
             }
         }
         "BYTEA" => {
-            if let Ok(v) = row.try_get::<Option<Vec<u8>>, _>(index) {
-                return match v {
-                    Some(b) => Value::String(format!("\\x{}", hex(&b))),
-                    None => Value::Null,
-                };
+            if let Ok(b) = row.try_get::<Vec<u8>, _>(index) {
+                return Ok(Value::String(format!("\\x{}", hex(&b))));
             }
         }
         _ => {}
     }
 
-    // Fallback: try the common shapes, else null. Unknown/custom types keep
-    // their type name in ColumnMeta so the grid can still label them.
-    if let Ok(Some(v)) = row.try_get::<Option<String>, _>(index) {
-        return Value::String(v);
+    // Never disguise an unsupported value as SQL NULL.
+    if let Ok(v) = row.try_get::<String, _>(index) {
+        return Ok(Value::String(v));
     }
-    if let Ok(Some(v)) = row.try_get::<Option<f64>, _>(index) {
-        return Value::from(v);
+    if let Ok(v) = row.try_get::<f64, _>(index) {
+        return Ok(Value::from(v));
     }
-    if let Ok(Some(v)) = row.try_get::<Option<i64>, _>(index) {
-        return Value::from(v);
+    if let Ok(v) = row.try_get::<i64, _>(index) {
+        return Ok(Value::String(v.to_string()));
     }
-    Value::Null
+    Err(DbError::Query(format!(
+        "unsupported PostgreSQL type {type_name} for column {}",
+        row.columns()[index].name()
+    )))
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -164,13 +157,24 @@ fn hex(bytes: &[u8]) -> String {
 /// Encode a JSON edit value as a SQL literal.
 /// shortcut: literals instead of bound parameters — parameterizing needs the
 /// column's OID for correct casts; revisit if edits ever carry untrusted input.
-fn json_to_sql_literal(v: &serde_json::Value) -> String {
+fn json_to_sql_literal(v: &serde_json::Value, data_type: &str) -> Result<String, DbError> {
+    let json_type =
+        data_type.eq_ignore_ascii_case("json") || data_type.eq_ignore_ascii_case("jsonb");
+    if json_type && !v.is_null() {
+        return Ok(format!(
+            "'{}'::{}",
+            v.to_string().replace('\'', "''"),
+            data_type.to_lowercase()
+        ));
+    }
     match v {
-        serde_json::Value::Null => "NULL".into(),
-        serde_json::Value::Bool(b) => b.to_string().to_uppercase(),
-        serde_json::Value::Number(n) => n.to_string(),
-        serde_json::Value::String(s) => format!("'{}'", s.replace('\'', "''")),
-        other => format!("'{}'::jsonb", other.to_string().replace('\'', "''")),
+        serde_json::Value::Null => Ok("NULL".into()),
+        serde_json::Value::Bool(b) => Ok(b.to_string().to_uppercase()),
+        serde_json::Value::Number(n) => Ok(n.to_string()),
+        serde_json::Value::String(s) => Ok(format!("'{}'", s.replace('\'', "''"))),
+        _ => Err(DbError::Query(format!(
+            "structured value requires a json/jsonb column, not {data_type}"
+        ))),
     }
 }
 
@@ -220,7 +224,7 @@ impl DatabaseDriver for PostgresDriver {
             rows.push(
                 (0..row.len())
                     .map(|i| cell_to_json(&row, i))
-                    .collect::<Vec<_>>(),
+                    .collect::<Result<Vec<_>, _>>()?,
             );
         }
 
@@ -382,7 +386,11 @@ impl DatabaseDriver for PostgresDriver {
         let constraints = self.list_constraints(schema, table).await?;
         let indexes = self.list_indexes(schema, table).await?;
 
-        let mut ddl = format!("CREATE TABLE {}.{} (\n", quote_ident(schema), quote_ident(table));
+        let mut ddl = format!(
+            "CREATE TABLE {}.{} (\n",
+            quote_ident(schema),
+            quote_ident(table)
+        );
         let mut lines: Vec<String> = columns
             .iter()
             .map(|c| {
@@ -448,15 +456,23 @@ impl DatabaseDriver for PostgresDriver {
                 quote_ident(&edit.schema),
                 quote_ident(&edit.table),
                 quote_ident(&edit.column),
-                json_to_sql_literal(&edit.value),
+                json_to_sql_literal(&edit.value, &edit.data_type)?,
                 quote_ident(&edit.pk_column),
-                json_to_sql_literal(&edit.pk_value),
+                json_to_sql_literal(&edit.pk_value, "")?,
             );
             let result = sqlx::query(&sql)
                 .execute(&mut *tx)
                 .await
                 .map_err(|e| DbError::Query(e.to_string()))?;
-            affected += result.rows_affected();
+            if result.rows_affected() != 1 {
+                return Err(DbError::Query(format!(
+                    "edit on {}.{} affected {} rows; expected exactly 1; transaction rolled back",
+                    edit.schema,
+                    edit.table,
+                    result.rows_affected()
+                )));
+            }
+            affected += 1;
         }
 
         tx.commit()
@@ -486,6 +502,134 @@ mod tests {
         }
     }
 
+    #[test]
+    fn edit_literals_preserve_types_and_escape_strings() {
+        assert_eq!(
+            json_to_sql_literal(&serde_json::json!(null), "text").unwrap(),
+            "NULL"
+        );
+        assert_eq!(
+            json_to_sql_literal(&serde_json::json!(true), "bool").unwrap(),
+            "TRUE"
+        );
+        assert_eq!(
+            json_to_sql_literal(&serde_json::json!(42), "int4").unwrap(),
+            "42"
+        );
+        assert_eq!(
+            json_to_sql_literal(&serde_json::json!("customer's"), "text").unwrap(),
+            "'customer''s'"
+        );
+        assert_eq!(
+            json_to_sql_literal(&serde_json::json!({"paid": true}), "json").unwrap(),
+            "'{\"paid\":true}'::json"
+        );
+        assert_eq!(
+            json_to_sql_literal(&serde_json::json!("paid"), "jsonb").unwrap(),
+            "'\"paid\"'::jsonb"
+        );
+        assert!(json_to_sql_literal(&serde_json::json!({"x": 1}), "text").is_err());
+    }
+
+    #[test]
+    fn identifiers_are_quoted() {
+        assert_eq!(quote_ident("odd\"table"), "\"odd\"\"table\"");
+    }
+
+    #[tokio::test]
+    async fn pending_edits_are_atomic_and_preserve_large_keys() {
+        let driver = PostgresDriver::connect(&test_config())
+            .await
+            .expect("connect");
+        let table = format!("quak_edit_test_{}", std::process::id());
+        let quoted = quote_ident(&table);
+        sqlx::query(&format!("DROP TABLE IF EXISTS public.{quoted}"))
+            .execute(&driver.pool)
+            .await
+            .expect("clean old test table");
+        sqlx::query(&format!(
+            "CREATE TABLE public.{quoted} (id BIGINT PRIMARY KEY, note TEXT, payload JSON)"
+        ))
+        .execute(&driver.pool)
+        .await
+        .expect("create test table");
+        sqlx::query(&format!(
+            "INSERT INTO public.{quoted} VALUES \
+             (9007199254740993, 'original', '{{\"state\":\"old\"}}'::json), \
+             (2, 'second', 'null'::json)"
+        ))
+        .execute(&driver.pool)
+        .await
+        .expect("seed test table");
+
+        let edit = |id: i64, column: &str, data_type: &str, value: serde_json::Value| CellEdit {
+            schema: "public".into(),
+            table: table.clone(),
+            pk_column: "id".into(),
+            pk_value: serde_json::json!(id.to_string()),
+            column: column.into(),
+            data_type: data_type.into(),
+            value,
+        };
+
+        // The missing second key must roll back the valid first update.
+        let error = driver
+            .apply_edits(&[
+                edit(
+                    9007199254740993,
+                    "note",
+                    "text",
+                    serde_json::json!("changed"),
+                ),
+                edit(999, "note", "text", serde_json::json!("missing")),
+            ])
+            .await
+            .expect_err("stale key must fail");
+        assert!(error.to_string().contains("expected exactly 1"));
+        let note: String = sqlx::query_scalar(&format!(
+            "SELECT note FROM public.{quoted} WHERE id = 9007199254740993"
+        ))
+        .fetch_one(&driver.pool)
+        .await
+        .expect("read rollback");
+        assert_eq!(note, "original");
+
+        let affected = driver
+            .apply_edits(&[
+                edit(
+                    9007199254740993,
+                    "note",
+                    "text",
+                    serde_json::json!("customer's"),
+                ),
+                edit(2, "payload", "json", serde_json::json!("paid")),
+            ])
+            .await
+            .expect("commit valid edits");
+        assert_eq!(affected, 2);
+        let payload: String = sqlx::query_scalar(&format!(
+            "SELECT payload::text FROM public.{quoted} WHERE id = 2"
+        ))
+        .fetch_one(&driver.pool)
+        .await
+        .expect("read json");
+        assert_eq!(payload, "\"paid\"");
+
+        let result = driver
+            .run_query(
+                &format!("SELECT id FROM public.{quoted} ORDER BY id DESC"),
+                250,
+            )
+            .await
+            .expect("read int8");
+        assert_eq!(result.rows[0][0], serde_json::json!("9007199254740993"));
+
+        sqlx::query(&format!("DROP TABLE public.{quoted}"))
+            .execute(&driver.pool)
+            .await
+            .expect("drop test table");
+    }
+
     #[tokio::test]
     async fn smoke_connect_and_list_tables() {
         for mode in [crate::db::SslMode::Disable, crate::db::SslMode::Prefer] {
@@ -493,7 +637,10 @@ mod tests {
             cfg.ssl_mode = mode;
             let driver = PostgresDriver::connect(&cfg).await.expect("connect");
             let tables = driver.list_tables("public").await.expect("list_tables");
-            assert!(tables.iter().any(|t| t.name == "users"), "users table missing: {tables:?}");
+            assert!(
+                tables.iter().any(|t| t.name == "users"),
+                "users table missing: {tables:?}"
+            );
         }
     }
 }

@@ -5,6 +5,7 @@ import { useRegisterCommands } from "../../lib/commands/registry";
 import { useKeybinds } from "../../lib/keybinds/manager";
 import { useWorkspace } from "../../stores/workspace";
 import { useExplorer } from "../../stores/explorer";
+import { useEdits } from "../../stores/edits";
 import { EditorArea } from "./EditorArea";
 import { EditorTabs } from "./EditorTabs";
 import { Inspector } from "./Inspector";
@@ -19,6 +20,26 @@ export function AppShell() {
   const ws = useWorkspace();
   const keys = useKeybinds();
   const explorer = useExplorer();
+  const edits = useEdits();
+
+  function openPendingReview() {
+    const active = ws.state.tabs.find((tab) => tab.id === ws.state.activeTabId);
+    const ref = active?.tableRef;
+    const target =
+      edits.state.find(
+        (edit) =>
+          edit.connId === ref?.connId && edit.schema === ref?.schema && edit.table === ref?.table,
+      ) ?? edits.state[0];
+    if (!target) {
+      toast.show("No pending edits");
+      return;
+    }
+    ws.openTab(
+      "edits",
+      `${target.schema}.${target.table} • ${edits.forTable(target).length} edits`,
+      target,
+    );
+  }
 
   // Connection manager is a full-width page until a connection is selected.
   const inManager = () => !explorer.state.selection.connId;
@@ -38,6 +59,14 @@ export function AppShell() {
   );
 
   useRegisterCommands(
+    {
+      id: "edits.review-global",
+      title: "Review pending edits",
+      group: "Edits",
+      keys: "Cmd+E",
+      modes: ["normal", "insert", "visual"],
+      run: openPendingReview,
+    },
     {
       id: "sidebar.toggle",
       title: "Toggle sidebar",

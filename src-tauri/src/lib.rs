@@ -1,8 +1,8 @@
 mod db;
 
 use db::{
-    postgres::PostgresDriver, CellEdit, ColumnInfo, ConnectionConfig, ConstraintInfo,
-    DatabaseDriver, IndexInfo, QueryResult, SchemaInfo, TableInfo,
+    CellEdit, ColumnInfo, ConnectionConfig, ConstraintInfo, DatabaseDriver, IndexInfo, QueryResult,
+    SchemaInfo, TableInfo, postgres::PostgresDriver,
 };
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -34,7 +34,11 @@ async fn connect(
 ) -> Result<String, String> {
     let driver = PostgresDriver::connect(&config).await?;
     let id = config.id.clone();
-    state.drivers.lock().await.insert(id.clone(), Arc::new(driver));
+    state
+        .drivers
+        .lock()
+        .await
+        .insert(id.clone(), Arc::new(driver));
     Ok(id)
 }
 

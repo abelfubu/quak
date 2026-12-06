@@ -131,6 +131,8 @@ pub struct CellEdit {
     pub pk_column: String,
     pub pk_value: serde_json::Value,
     pub column: String,
+    /// Native target type; required to encode json vs jsonb correctly.
+    pub data_type: String,
     pub value: serde_json::Value,
 }
 

@@ -32,7 +32,9 @@ export function ConnectionManager() {
   const [filter, setFilter] = createSignal("");
   const [activeId, setActiveId] = createSignal<string | null>(null);
   const [draft, setDraft] = createStore<Draft>({
-    id: "",
+    // The initial blank form is already a new connection. It must have a
+    // real id even when the user does not press the New button first.
+    id: conns.newId(),
     name: "",
     ...conns.defaults,
   });
@@ -85,7 +87,8 @@ export function ConnectionManager() {
       nameEl?.focus();
       return;
     }
-    const config = { ...draft };
+    const config = { ...draft, id: draft.id || conns.newId() };
+    setDraft("id", config.id);
     ws.setStatus({ feedback: `Connecting to ${config.name}…` });
     void conns.connect(config).then(() => {
       const c = conns.find(config.id);

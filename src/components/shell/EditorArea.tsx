@@ -1,5 +1,7 @@
 import { Match, Show, Switch } from "solid-js";
 import { Button, EmptyState, KbdHint } from "../ui";
+import { TableWorkspace } from "../grid/TableWorkspace";
+import { PendingEditsReview } from "../edits/PendingEditsReview";
 import { useWorkspace } from "../../stores/workspace";
 import { useKeybinds } from "../../lib/keybinds/manager";
 import "./EditorArea.css";
@@ -41,16 +43,6 @@ function EditorPlaceholder() {
   );
 }
 
-function TablePlaceholder(props: { title: string }) {
-  return (
-    <EmptyState
-      icon="table"
-      title={props.title}
-      description="The data grid lands here (slice 4)."
-    />
-  );
-}
-
 /** Content of the active tab. */
 export function EditorArea() {
   const ws = useWorkspace();
@@ -66,7 +58,28 @@ export function EditorArea() {
               <EditorPlaceholder />
             </Match>
             <Match when={tab().kind === "table"}>
-              <TablePlaceholder title={tab().title} />
+              <Show when={tab().tableRef}>
+                {(ref) => (
+                  <TableWorkspace
+                    tabId={tab().id}
+                    connId={ref().connId}
+                    schema={ref().schema}
+                    table={ref().table}
+                  />
+                )}
+              </Show>
+            </Match>
+            <Match when={tab().kind === "edits"}>
+              <Show when={tab().tableRef}>
+                {(ref) => (
+                  <PendingEditsReview
+                    tabId={tab().id}
+                    connId={ref().connId}
+                    schema={ref().schema}
+                    table={ref().table}
+                  />
+                )}
+              </Show>
             </Match>
           </Switch>
         )}

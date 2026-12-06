@@ -4,8 +4,9 @@ import {
   type JSX,
 } from "solid-js";
 import { createStore } from "solid-js/store";
+import type { CellValue, QueryColumn } from "../lib/sql";
 
-export type TabKind = "editor" | "table";
+export type TabKind = "editor" | "table" | "edits";
 export type SidebarView = "explorer" | "connections" | "history";
 export type InspectorTab = "row" | "ddl" | "info";
 
@@ -15,7 +16,7 @@ export interface WorkspaceTab {
   title: string;
   dirty: boolean;
   /** Table tabs: qualified name for the grid slice. */
-  tableRef?: { schema: string; table: string };
+  tableRef?: { connId: string; schema: string; table: string };
 }
 
 export interface WorkspaceState {
@@ -29,6 +30,10 @@ export interface WorkspaceState {
   openedAnything: boolean;
   /** Increment to ask the sidebar to grab keyboard focus. */
   sidebarFocusRequest: number;
+  /** Increment after committing edits so the data tab reloads. */
+  tableRefreshRequest: number;
+  /** Active grid row, shared with the row inspector. */
+  selectedRow: { columns: QueryColumn[]; values: CellValue[] } | null;
   /** Status bar: cursor/row position + transient feedback ("Ready", "Copied…"). */
   status: { position: string; feedback: string };
 }
@@ -44,6 +49,8 @@ function createWorkspaceStore() {
     inspectorTab: "row",
     openedAnything: false,
     sidebarFocusRequest: 0,
+    tableRefreshRequest: 0,
+    selectedRow: null,
     status: { position: "", feedback: "Ready" },
   });
 
@@ -51,7 +58,11 @@ function createWorkspaceStore() {
     // Re-focus an already-open table tab instead of duplicating it.
     if (tableRef) {
       const existing = state.tabs.find(
-        (t) => t.tableRef?.schema === tableRef.schema && t.tableRef?.table === tableRef.table,
+        (t) =>
+          t.kind === kind &&
+          t.tableRef?.connId === tableRef.connId &&
+          t.tableRef?.schema === tableRef.schema &&
+          t.tableRef?.table === tableRef.table,
       );
       if (existing) {
         setState("activeTabId", existing.id);
@@ -69,11 +80,13 @@ function createWorkspaceStore() {
     setState("tabs", state.tabs.length, tab);
     setState("activeTabId", id);
     setState("openedAnything", true);
+    setState("selectedRow", null);
   };
 
   const closeTab = (id: string) => {
     const idx = state.tabs.findIndex((t) => t.id === id);
     if (idx === -1) return;
+    setState("selectedRow", null);
     setState("tabs", (tabs) => tabs.filter((t) => t.id !== id));
     if (state.activeTabId === id) {
       const neighbor = state.tabs[Math.min(idx, state.tabs.length - 1)];
@@ -88,7 +101,10 @@ function createWorkspaceStore() {
     setState("activeTabId", next.id);
   };
 
-  const setActiveTab = (id: string) => setState("activeTabId", id);
+  const setActiveTab = (id: string) => {
+    setState("activeTabId", id);
+    setState("selectedRow", null);
+  };
   const markDirty = (id: string, dirty: boolean) => {
     const idx = state.tabs.findIndex((t) => t.id === id);
     if (idx !== -1) setState("tabs", idx, "dirty", dirty);
@@ -119,8 +135,14 @@ function createWorkspaceStore() {
     toggleSidebar,
     toggleInspector,
     setInspectorTab,
+    selectRow(row: WorkspaceState["selectedRow"]) {
+      setState("selectedRow", row);
+    },
     requestSidebarFocus() {
       setState("sidebarFocusRequest", (n) => n + 1);
+    },
+    requestTableRefresh() {
+      setState("tableRefreshRequest", (n) => n + 1);
     },
     setStatus(status: Partial<WorkspaceState["status"]>) {
       setState("status", status);

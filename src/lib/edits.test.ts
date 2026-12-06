@@ -1,0 +1,71 @@
+import { describe, expect, it } from "vitest";
+import {
+  applyPendingEdits,
+  buildTransactionSql,
+  parseCellInput,
+  pendingEditId,
+  upsertPendingEdit,
+  type PendingEdit,
+} from "./edits";
+
+const base: Omit<PendingEdit, "id"> = {
+  connId: "local",
+  schema: "public",
+  table: "orders",
+  pkColumn: "id",
+  pkValue: 10,
+  column: "status",
+  dataType: "text",
+  original: "pending",
+  value: "paid",
+};
+
+describe("pending edits", () => {
+  it("stages, updates, and reverts a cell", () => {
+    const staged = upsertPendingEdit([], base);
+    expect(staged).toHaveLength(1);
+    const updated = upsertPendingEdit(staged, { ...base, value: "shipped" });
+    expect(updated).toHaveLength(1);
+    expect(updated[0].value).toBe("shipped");
+    expect(upsertPendingEdit(updated, { ...base, value: "pending" })).toHaveLength(0);
+  });
+
+  it("keeps equal primary keys in different connections separate", () => {
+    expect(pendingEditId(base)).not.toBe(pendingEditId({ ...base, connId: "prod" }));
+  });
+
+  it("overlays the correct primary-key row without mutating the baseline", () => {
+    const rows = [[1, "pending"], [2, "paid"]];
+    const next = applyPendingEdits(rows, [
+      { name: "id", dataType: "int4" },
+      { name: "status", dataType: "text" },
+    ], [{ ...base, id: "edit", pkValue: 2, value: "returned" }]);
+    expect(next).toEqual([[1, "pending"], [2, "returned"]]);
+    expect(rows).toEqual([[1, "pending"], [2, "paid"]]);
+  });
+
+  it("parses typed values and rejects invalid input", () => {
+    expect(parseCellInput("42", "int4")).toBe(42);
+    expect(parseCellInput("9007199254740993", "int8")).toBe("9007199254740993");
+    expect(parseCellInput("true", "bool")).toBe(true);
+    expect(parseCellInput('{"paid":true}', "jsonb")).toEqual({ paid: true });
+    expect(parseCellInput("NULL", "text")).toBeNull();
+    expect(parseCellInput("", "text")).toBe("");
+    expect(() => parseCellInput("1.5", "int4")).toThrow("Invalid int4");
+    expect(() => parseCellInput("1.5", "int8")).toThrow("Invalid int8");
+    expect(() => parseCellInput("yes", "bool")).toThrow("Boolean");
+    expect(() => parseCellInput("{", "json")).toThrow("Invalid JSON");
+  });
+
+  it("generates the same escaped transaction shape as the backend", () => {
+    const sql = buildTransactionSql([
+      { ...base, id: "1", value: "customer's" },
+      { ...base, id: "2", column: "meta", dataType: "jsonb", original: null, value: { source: "app" } },
+    ]);
+    expect(sql).toContain('UPDATE "public"."orders"');
+    expect(sql).toContain("SET \"status\" = 'customer''s'");
+    expect(sql).toContain("SET \"meta\" = '{\"\"source\"\":\"\"app\"\"}'::jsonb".replace(/""/g, '"'));
+    expect(sql).toContain('WHERE "id" = 10;');
+    expect(sql).toMatch(/^BEGIN;[\s\S]*COMMIT;$/);
+  });
+});

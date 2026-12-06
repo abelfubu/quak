@@ -3,6 +3,7 @@ import { KeybindProvider } from "./lib/keybinds/manager";
 import { WorkspaceProvider } from "./stores/workspace";
 import { ConnectionsProvider } from "./stores/connections";
 import { ExplorerProvider } from "./stores/explorer";
+import { EditsProvider } from "./stores/edits";
 import { AppShell } from "./components/shell/AppShell";
 
 export default function App() {
@@ -12,7 +13,9 @@ export default function App() {
         <WorkspaceProvider>
           <ConnectionsProvider>
             <ExplorerProvider>
-              <AppShell />
+              <EditsProvider>
+                <AppShell />
+              </EditsProvider>
             </ExplorerProvider>
           </ConnectionsProvider>
         </WorkspaceProvider>
