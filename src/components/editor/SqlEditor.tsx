@@ -2,6 +2,9 @@ import { createEffect, createSignal, onCleanup, onMount, Show } from "solid-js";
 import type * as Monaco from "monaco-editor";
 import type { SqlCompletionItem } from "../../lib/sqlCompletion";
 import { Spinner } from "../ui";
+import { useCommands } from "../../lib/commands/registry";
+import { useKeybinds } from "../../lib/keybinds/manager";
+import { normalizeStroke, parseKeys, type VimMode } from "../../lib/keybinds/engine";
 import "./SqlEditor.css";
 
 export interface SqlEditorHandle {
@@ -12,16 +15,7 @@ export interface SqlEditorHandle {
 export interface SqlEditorProps {
   value: string;
   onChange: (value: string) => void;
-  onRun: () => void;
-  onSave: () => void;
-  onFormat: () => void;
-  onExplain: () => void;
-  onPalette: () => void;
-  onHelp: () => void;
-  onTab: (direction: -1 | 1) => void;
   onFocus: () => void;
-  onSidebar: () => void;
-  onInspector: () => void;
   onModeChange: (mode: string) => void;
   onCursor: (line: number, column: number) => void;
   getCompletions?: () => Promise<SqlCompletionItem[]>;
@@ -38,6 +32,8 @@ export function SqlEditor(props: SqlEditorProps) {
   let observer: MutationObserver | undefined;
   let vimObserver: MutationObserver | undefined;
   let syncing = false;
+  const commands = useCommands();
+  const keys = useKeybinds();
   const [ready, setReady] = createSignal(false);
   const [error, setError] = createSignal("");
 
@@ -136,65 +132,22 @@ export function SqlEditor(props: SqlEditorProps) {
         },
       });
 
-      // Handle these before monaco-vim; otherwise Vim consumes the chords.
+      // Resolve commands before monaco-vim; remaps and defaults share one path.
       instance.onKeyDown((event) => {
-        const command = event.metaKey || event.ctrlKey;
-        if (command && event.browserEvent.key === "Enter") {
+        const stroke = normalizeStroke(event.browserEvent);
+        if (!stroke) return;
+        const mode = keys.mode();
+        const match = commands.commands().find((command) => {
+          const scope = command.scope ?? "global";
+          const modes: VimMode[] = command.modes ?? ["normal", "visual"];
+          const strokes = command.keys ? parseKeys(command.keys) : [];
+          return (scope === "global" || scope === "editor") &&
+            modes.includes(mode) && strokes.length === 1 && strokes[0] === stroke;
+        });
+        if (match) {
           event.preventDefault();
           event.stopPropagation();
-          props.onRun();
-        } else if (command && event.shiftKey && event.browserEvent.key.toLowerCase() === "b") {
-          event.preventDefault();
-          event.stopPropagation();
-          props.onSidebar();
-        } else if (command && event.shiftKey && event.browserEvent.key.toLowerCase() === "e") {
-          event.preventDefault();
-          event.stopPropagation();
-          props.onInspector();
-        } else if (
-          !command &&
-          !event.browserEvent.ctrlKey &&
-          !event.browserEvent.altKey &&
-          event.browserEvent.shiftKey &&
-          ["H", "L"].includes(event.browserEvent.key) &&
-          !vimStatus?.textContent?.toLowerCase().includes("insert")
-        ) {
-          event.preventDefault();
-          event.stopPropagation();
-          props.onTab(event.browserEvent.key === "L" ? 1 : -1);
-        } else if (!command && !event.browserEvent.ctrlKey && !event.browserEvent.altKey && event.browserEvent.key === "?") {
-          event.preventDefault();
-          event.stopPropagation();
-          if (vimStatus?.textContent?.toLowerCase().includes("visual")) {
-            const selection = instance.getSelection();
-            if (selection && !selection.isEmpty()) {
-              instance.executeEdits("quak-help", [{ range: selection, text: "", forceMoveMarkers: true }]);
-              props.onChange(instance.getValue());
-            }
-            vim?.dispose();
-            if (vimStatus) vim = initVimMode(instance, vimStatus);
-          }
-          props.onHelp();
-        } else if (command && event.browserEvent.key.toLowerCase() === "s") {
-          event.preventDefault();
-          event.stopPropagation();
-          props.onSave();
-        } else if (command && event.browserEvent.key.toLowerCase() === "p") {
-          event.preventDefault();
-          event.stopPropagation();
-          props.onPalette();
-        } else if (command && event.browserEvent.key.toLowerCase() === "k") {
-          event.preventDefault();
-          event.stopPropagation();
-          instance.trigger("quak", "editor.action.triggerSuggest", {});
-        } else if (command && event.browserEvent.key.toLowerCase() === "f") {
-          event.preventDefault();
-          event.stopPropagation();
-          props.onFormat();
-        } else if (command && event.browserEvent.key.toLowerCase() === "e") {
-          event.preventDefault();
-          event.stopPropagation();
-          props.onExplain();
+          void commands.run(match.id);
         }
       });
       instance.onDidChangeModelContent(() => {

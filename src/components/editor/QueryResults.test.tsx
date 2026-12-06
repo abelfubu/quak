@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryResults } from "./QueryResults";
 import { CommandProvider, useCommands, useRegisterCommands, type CommandRegistry } from "../../lib/commands/registry";
 import { KeybindProvider, useKeybinds } from "../../lib/keybinds/manager";
+import { PreferencesProvider } from "../../stores/preferences";
 import { WorkspaceProvider, useWorkspace, type Workspace } from "../../stores/workspace";
 
 let ws: Workspace;
@@ -48,9 +49,11 @@ describe("query result focus navigation", () => {
   it("returns to the editor with Escape and Cmd+1", async () => {
     render(() => (
       <CommandProvider>
+        <PreferencesProvider>
         <KeybindProvider>
           <WorkspaceProvider><Harness /></WorkspaceProvider>
         </KeybindProvider>
+        </PreferencesProvider>
       </CommandProvider>
     ));
     await waitFor(() => expect(keys.scope()).toBe("query-results"));

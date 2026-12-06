@@ -14,7 +14,7 @@ import {
   type Accessor,
   type JSX,
 } from "solid-js";
-import type { Binding, VimMode } from "../keybinds/engine";
+import { parseKeys, type Binding, type VimMode } from "../keybinds/engine";
 
 export interface Command {
   id: string;
@@ -23,6 +23,8 @@ export interface Command {
   group: string;
   /** Key notation: "yy", "Cmd+K", "/", "Esc". Absent = palette-only. */
   keys?: string;
+  /** Original binding before a user override. */
+  defaultKeys?: string;
   /** Scope required for the keybinding. Default "global". */
   scope?: string;
   /** Vim modes where the key fires. Default ["normal", "visual"]. */
@@ -45,17 +47,43 @@ export interface CommandRegistry {
   bindings: Accessor<Binding[]>;
   /** Commands grouped for the cheat sheet, filtered by query. */
   search: (query: string) => Command[];
+  /** Persist a binding override. Returns a conflict/validation error. */
+  remap: (id: string, keys: string) => string | undefined;
+  /** Restore every registered command and clear persisted overrides. */
+  resetKeys: () => void;
 }
 
 export function createCommandRegistry(): CommandRegistry {
   // The Map is replaced (not mutated) on every change, so `commands` alone
   // is reactive.
   const [commands, setCommands] = createSignal(new Map<string, Command>());
+  const storageKey = "quak-db.keybinds.v1";
+  let overrides: Record<string, string> = {};
+  try {
+    const stored = JSON.parse(localStorage.getItem(storageKey) ?? "{}");
+    if (stored && typeof stored === "object" && !Array.isArray(stored)) {
+      overrides = Object.fromEntries(
+        Object.entries(stored).filter((entry): entry is [string, string] => typeof entry[1] === "string"),
+      );
+    }
+  } catch {
+    // Invalid or unavailable storage falls back to defaults.
+  }
+
+  const persistOverrides = () => {
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(overrides));
+    } catch {
+      // Remaps still apply for this session when storage is unavailable.
+    }
+  };
 
   const register: CommandRegistry["register"] = (...cmds) => {
     setCommands((m) => {
       const next = new Map(m);
-      for (const c of cmds) next.set(c.id, c);
+      for (const c of cmds) {
+        next.set(c.id, { ...c, defaultKeys: c.defaultKeys ?? c.keys, keys: overrides[c.id] ?? c.keys });
+      }
       return next;
     });
     return () => {
@@ -87,7 +115,8 @@ export function createCommandRegistry(): CommandRegistry {
       (c) =>
         c.title.toLowerCase().includes(q) ||
         c.id.toLowerCase().includes(q) ||
-        c.group.toLowerCase().includes(q),
+        c.group.toLowerCase().includes(q) ||
+        c.keys?.toLowerCase().includes(q),
     );
   };
 
@@ -101,6 +130,37 @@ export function createCommandRegistry(): CommandRegistry {
     commands: all,
     bindings,
     search,
+    remap: (id, notation) => {
+      const keys = notation.trim();
+      const command = commands().get(id);
+      if (!command) return "Command is not available";
+      if (!keys) return "Enter a keybinding";
+      const normalized = parseKeys(keys).join("\u0000");
+      const scope = command.scope ?? "global";
+      const conflict = all().find((other) =>
+        other.id !== id &&
+        other.keys &&
+        (other.scope ?? "global") === scope &&
+        parseKeys(other.keys).join("\u0000") === normalized
+      );
+      if (conflict) return `Already assigned to ${conflict.title}`;
+      overrides = { ...overrides, [id]: keys };
+      persistOverrides();
+      setCommands((current) => {
+        const next = new Map(current);
+        const existing = next.get(id);
+        if (existing) next.set(id, { ...existing, keys });
+        return next;
+      });
+      return undefined;
+    },
+    resetKeys: () => {
+      overrides = {};
+      persistOverrides();
+      setCommands((current) => new Map(
+        [...current].map(([id, command]) => [id, { ...command, keys: command.defaultKeys }]),
+      ));
+    },
   };
 }
 

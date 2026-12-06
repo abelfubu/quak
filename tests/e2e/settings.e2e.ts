@@ -1,0 +1,108 @@
+import { expect, test } from "@playwright/test";
+import { connectToFixtureDb, installBackendMock, invokeCalls, monacoInput, openQueryTab } from "./fixtures";
+
+const setRowLimit = async (dialog: import("@playwright/test").Locator, value: number) => {
+  await dialog.getByRole("combobox", { name: "Default row limit" }).click();
+  await dialog.getByRole("option", { name: `${value} rows` }).click();
+};
+
+const openSettings = async (page: import("@playwright/test").Page) => {
+  await page.keyboard.press("Meta+,");
+  return page.getByRole("dialog", { name: "Settings" });
+};
+
+test("Cmd+, opens settings from Monaco and Escape restores editor focus", async ({ page }) => {
+  await installBackendMock(page);
+  await connectToFixtureDb(page);
+  await openQueryTab(page);
+  await page.keyboard.press("Meta+Comma");
+  await expect(page.getByRole("dialog", { name: "Settings" })).toBeVisible();
+  await page.keyboard.press("Escape"); // leave the focused filter
+  await page.keyboard.press("Escape"); // close the modal
+  await expect(page.getByRole("dialog", { name: "Settings" })).toHaveCount(0);
+  await expect(monacoInput(page)).toBeFocused();
+});
+
+test("settings persist appearance, grid options, and reset defaults", async ({ page }) => {
+  await installBackendMock(page);
+  await page.goto("/");
+  await expect(page.getByLabel("Connection name")).toBeVisible();
+  const dialog = await openSettings(page);
+  await expect(dialog).toBeVisible();
+
+  await dialog.getByRole("tab", { name: /Appearance & Themes/ }).click();
+  await dialog.getByRole("button", { name: /GitHub Light/ }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+
+  await dialog.getByRole("tab", { name: /Query & Grid/ }).click();
+  await setRowLimit(dialog, 500);
+  await dialog.getByRole("button", { name: /^Save/ }).click();
+  await expect(dialog).toHaveCount(0);
+
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("quak-db.preferences.v1")!));
+  expect(stored.theme).toBe("light");
+  expect(stored.rowLimit).toBe(500);
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+
+  const reopened = await openSettings(page);
+  await reopened.getByRole("tab", { name: /Query & Grid/ }).click();
+  await expect(reopened.getByRole("combobox", { name: "Default row limit" })).toHaveText("500 rows");
+  await reopened.getByRole("button", { name: /Reset defaults/ }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(reopened.getByRole("combobox", { name: "Default row limit" })).toHaveText("250 rows");
+});
+
+test("Vim navigation and row limits apply to real grids", async ({ page }) => {
+  await installBackendMock(page);
+  await connectToFixtureDb(page);
+  await page.getByRole("treeitem", { name: /^users/ }).dblclick();
+  const grid = page.getByRole("grid");
+  await expect(grid).toBeVisible();
+  await grid.focus();
+
+  const dialog = await openSettings(page);
+  await dialog.getByRole("switch", { name: "Modal Vim navigation" }).click();
+  await expect(dialog.getByRole("switch", { name: "Modal Vim navigation" })).toHaveAttribute("aria-checked", "false");
+  await dialog.getByRole("switch", { name: "Relative row numbers" }).click();
+  await dialog.getByRole("button", { name: /^Save/ }).click();
+  await expect(grid).toBeFocused();
+  await page.keyboard.press("j");
+  await expect(grid.locator("tbody tr").first()).toHaveAttribute("aria-selected", "true");
+  await expect(grid.locator(".data-grid-row-number").nth(1)).toHaveText("1");
+
+  const reopened = await openSettings(page);
+  await reopened.getByRole("switch", { name: "Modal Vim navigation" }).click();
+  await expect(reopened.getByRole("switch", { name: "Modal Vim navigation" })).toHaveAttribute("aria-checked", "true");
+  await reopened.getByRole("tab", { name: /Query & Grid/ }).click();
+  await setRowLimit(reopened, 500);
+  await reopened.getByRole("button", { name: /^Save/ }).click();
+  await page.keyboard.press("j");
+  await expect(grid.locator("tbody tr").nth(1)).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("r");
+  const calls = await invokeCalls(page, "run_query");
+  const limits = calls.map((call) => call.args.limit);
+  expect(limits).toContain(500);
+});
+
+test("a remapped grid motion replaces the old binding", async ({ page }) => {
+  await installBackendMock(page);
+  await connectToFixtureDb(page);
+  await page.getByRole("treeitem", { name: /^users/ }).dblclick();
+  const grid = page.getByRole("grid");
+  await expect(grid).toBeVisible();
+  await grid.focus();
+
+  const dialog = await openSettings(page);
+  await dialog.getByRole("button", { name: "Remap keybind for Next row", exact: true }).click();
+  const recorder = dialog.getByRole("textbox", { name: "Keybind for Next row" });
+  await recorder.press("x");
+  await recorder.press("Enter");
+  await dialog.getByRole("button", { name: /^Save/ }).click();
+
+  await expect(grid).toBeFocused();
+  await page.keyboard.press("j");
+  await expect(grid.locator("tbody tr").first()).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("x");
+  await expect(grid.locator("tbody tr").nth(1)).toHaveAttribute("aria-selected", "true");
+});

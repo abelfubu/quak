@@ -17,8 +17,9 @@ import {
   useContext,
   type JSX,
 } from "solid-js";
-import { createEngine, type VimMode } from "./engine";
+import { createEngine, normalizeStroke, parseKeys, type VimMode } from "./engine";
 import { useCommands } from "../commands/registry";
+import { usePreferences } from "../../stores/preferences";
 
 interface KeybindApi {
   mode: () => VimMode;
@@ -43,6 +44,7 @@ function isEditableTarget(target: EventTarget | null): boolean {
 
 export function KeybindProvider(props: { children: JSX.Element }) {
   const commands = useCommands();
+  const preferences = usePreferences();
   const [mode, setModeSignal] = createSignal<VimMode>("normal");
   const [scope, setScopeSignal] = createSignal("global");
   const [pending, setPending] = createSignal("");
@@ -63,6 +65,7 @@ export function KeybindProvider(props: { children: JSX.Element }) {
   };
 
   function onKeydown(e: KeyboardEvent) {
+    if (!preferences.state.vimNavigation && !e.metaKey && !e.ctrlKey && !e.altKey && e.key.length === 1) return;
     // In editable targets, only modifier chords and Esc reach the engine.
     if (isEditableTarget(e.target)) {
       const hasMod = e.metaKey || e.ctrlKey || e.altKey;
@@ -85,8 +88,46 @@ export function KeybindProvider(props: { children: JSX.Element }) {
     }
   }
 
-  onMount(() => window.addEventListener("keydown", onKeydown));
-  onCleanup(() => window.removeEventListener("keydown", onKeydown));
+  function blockOverriddenDefault(e: KeyboardEvent) {
+    if (isEditableTarget(e.target) || !(e.target instanceof HTMLElement)) return;
+    if (!e.target.closest(".data-grid, .schema-workspace, .query-plan, .edits-review, .saved-queries")) return;
+    const stroke = normalizeStroke(e);
+    if (!stroke) return;
+    const currentScope = scope();
+    const currentMode = mode();
+    const replaced = commands.commands().find((command) => {
+      if (!command.defaultKeys || command.keys === command.defaultKeys) return false;
+      const commandScope = command.scope ?? "global";
+      if (commandScope !== "global" && commandScope !== currentScope) return false;
+      if (!(command.modes ?? ["normal", "visual"]).includes(currentMode)) return false;
+      return parseKeys(command.defaultKeys)[0] === stroke;
+    });
+    if (replaced) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+  }
+
+  function disableLocalVim(e: KeyboardEvent) {
+    if (preferences.state.vimNavigation || e.metaKey || e.ctrlKey || e.altKey || e.key.length !== 1) return;
+    if (isEditableTarget(e.target) || !(e.target instanceof HTMLElement)) return;
+    if (e.target.closest("button, [role='tab']") && (e.key === " " || e.key === "Enter")) return;
+    if (e.target.closest(".data-grid, .schema-workspace, .query-plan, .edits-review, .saved-queries")) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+  }
+
+  onMount(() => {
+    window.addEventListener("keydown", blockOverriddenDefault, true);
+    window.addEventListener("keydown", disableLocalVim, true);
+    window.addEventListener("keydown", onKeydown);
+  });
+  onCleanup(() => {
+    window.removeEventListener("keydown", blockOverriddenDefault, true);
+    window.removeEventListener("keydown", disableLocalVim, true);
+    window.removeEventListener("keydown", onKeydown);
+  });
 
   return (
     <KeybindContext.Provider

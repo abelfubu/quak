@@ -14,6 +14,7 @@ export interface SelectProps {
   value: string;
   onChange: (value: string) => void;
   label?: string;
+  "aria-label"?: string;
   placeholder?: string;
   disabled?: boolean;
   mono?: boolean;
@@ -78,6 +79,8 @@ export function Select(props: SelectProps) {
       <div class={cx("select", props.disabled && "select-disabled", open() && "select-open")}>
         <button
           type="button"
+          role="combobox"
+          aria-label={props["aria-label"] ?? props.label}
           class={cx("select-trigger", props.mono && "mono")}
           disabled={props.disabled}
           aria-haspopup="listbox"

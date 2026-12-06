@@ -5,6 +5,7 @@ import { onMount } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import { CommandProvider } from "../../lib/commands/registry";
 import { KeybindProvider } from "../../lib/keybinds/manager";
+import { PreferencesProvider } from "../../stores/preferences";
 import { WorkspaceProvider, useWorkspace } from "../../stores/workspace";
 import { EditsProvider } from "../../stores/edits";
 import { ConnectionsProvider } from "../../stores/connections";
@@ -37,6 +38,7 @@ function Harness() {
 function renderWorkspace() {
   return render(() => (
     <CommandProvider>
+      <PreferencesProvider>
       <KeybindProvider>
         <WorkspaceProvider>
           <ConnectionsProvider>
@@ -46,6 +48,7 @@ function renderWorkspace() {
           </ConnectionsProvider>
         </WorkspaceProvider>
       </KeybindProvider>
+      </PreferencesProvider>
     </CommandProvider>
   ));
 }

@@ -1,0 +1,132 @@
+// @vitest-environment jsdom
+import { cleanup, render } from "@solidjs/testing-library";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  PREFERENCES_STORAGE_KEY,
+  PreferencesProvider,
+  usePreferences,
+  type Preferences,
+} from "./preferences";
+
+/** applyTheme persists here too (src/lib/theme.ts). */
+const THEME_STORAGE_KEY = "quak-db.theme.v1";
+
+function createPrefs(): Preferences {
+  let prefs!: Preferences;
+  function Fixture() {
+    prefs = usePreferences();
+    return null;
+  }
+  render(() => (
+    <PreferencesProvider>
+      <Fixture />
+    </PreferencesProvider>
+  ));
+  return prefs;
+}
+
+const stored = () => JSON.parse(localStorage.getItem(PREFERENCES_STORAGE_KEY)!);
+
+beforeEach(() => {
+  localStorage.clear();
+  delete document.documentElement.dataset.theme;
+});
+
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+  delete document.documentElement.dataset.theme;
+});
+
+describe("preferences store", () => {
+  it("uses defaults when storage is empty", () => {
+    const prefs = createPrefs();
+    expect(prefs.state.vimNavigation).toBe(true);
+    expect(prefs.state.escapeCancels).toBe(true);
+    expect(prefs.state.relativeRows).toBe(false);
+    expect(prefs.state.theme).toBe("dark");
+    expect(prefs.state.rowLimit).toBe(250);
+  });
+
+  it("defaults the theme to the current document theme", () => {
+    document.documentElement.dataset.theme = "light";
+    const prefs = createPrefs();
+    expect(prefs.state.theme).toBe("light");
+  });
+
+  it("loads persisted preferences", () => {
+    localStorage.setItem(
+      PREFERENCES_STORAGE_KEY,
+      JSON.stringify({
+        vimNavigation: false,
+        escapeCancels: false,
+        relativeRows: true,
+        theme: "light",
+        rowLimit: 1000,
+      }),
+    );
+    const prefs = createPrefs();
+    expect(prefs.state.vimNavigation).toBe(false);
+    expect(prefs.state.escapeCancels).toBe(false);
+    expect(prefs.state.relativeRows).toBe(true);
+    expect(prefs.state.theme).toBe("light");
+    expect(prefs.state.rowLimit).toBe(1000);
+    // The stored theme is applied to the document on load.
+    expect(document.documentElement.dataset.theme).toBe("light");
+  });
+
+  it("sanitizes invalid stored values field by field", () => {
+    localStorage.setItem(
+      PREFERENCES_STORAGE_KEY,
+      JSON.stringify({
+        vimNavigation: "yes",
+        escapeCancels: false,
+        relativeRows: 1,
+        theme: "neon",
+        rowLimit: 999,
+      }),
+    );
+    const prefs = createPrefs();
+    expect(prefs.state.vimNavigation).toBe(true);
+    expect(prefs.state.escapeCancels).toBe(false); // valid value kept
+    expect(prefs.state.relativeRows).toBe(false);
+    expect(prefs.state.theme).toBe("dark");
+    expect(prefs.state.rowLimit).toBe(250); // not one of 250/500/1000
+  });
+
+  it("falls back to defaults on corrupt JSON", () => {
+    localStorage.setItem(PREFERENCES_STORAGE_KEY, "{not json");
+    const prefs = createPrefs();
+    expect(prefs.state.vimNavigation).toBe(true);
+    expect(prefs.state.theme).toBe("dark");
+    expect(prefs.state.rowLimit).toBe(250);
+  });
+
+  it("update patches state, persists, and applies the theme", () => {
+    const prefs = createPrefs();
+    prefs.update({ relativeRows: true, rowLimit: 500, theme: "light" });
+    expect(prefs.state.relativeRows).toBe(true);
+    expect(prefs.state.rowLimit).toBe(500);
+    expect(prefs.state.theme).toBe("light");
+    expect(stored()).toMatchObject({ relativeRows: true, rowLimit: 500, theme: "light" });
+    expect(document.documentElement.dataset.theme).toBe("light");
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe("light");
+  });
+
+  it("reset restores, persists, and applies defaults", () => {
+    const prefs = createPrefs();
+    prefs.update({ vimNavigation: false, theme: "light", rowLimit: 1000 });
+    prefs.reset();
+    expect(prefs.state.vimNavigation).toBe(true);
+    expect(prefs.state.theme).toBe("dark");
+    expect(prefs.state.rowLimit).toBe(250);
+    expect(stored()).toMatchObject({
+      vimNavigation: true,
+      escapeCancels: true,
+      relativeRows: false,
+      theme: "dark",
+      rowLimit: 250,
+    });
+    expect(document.documentElement.dataset.theme).toBe("dark");
+  });
+});

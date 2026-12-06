@@ -7,6 +7,7 @@ import { rowToObject, rowToTsv, type QueryResult } from "../../lib/sql";
 import { useKeybinds } from "../../lib/keybinds/manager";
 import { useRegisterCommands } from "../../lib/commands/registry";
 import { useWorkspace } from "../../stores/workspace";
+import { usePreferences } from "../../stores/preferences";
 import { toast } from "../../lib/toast";
 import "./QueryResults.css";
 
@@ -25,6 +26,7 @@ export interface QueryResultsProps {
 export function QueryResults(props: QueryResultsProps) {
   const keys = useKeybinds();
   const ws = useWorkspace();
+  const preferences = usePreferences();
   const [row, setRow] = createSignal(0);
   const [col, setCol] = createSignal(0);
   let grid: HTMLDivElement | undefined;
@@ -35,6 +37,7 @@ export function QueryResults(props: QueryResultsProps) {
   const focus = () => {
     if (props.plan) planResults?.focus();
     else grid?.focus();
+    keys.setMode("normal");
     keys.setScope(props.plan ? "query-plan" : "query-results");
   };
 
@@ -136,6 +139,7 @@ export function QueryResults(props: QueryResultsProps) {
                       rows={value().rows}
                       activeRow={Math.min(row(), Math.max(0, value().rows.length - 1))}
                       activeCol={col()}
+                      relativeRows={preferences.state.relativeRows}
                       onActive={select}
                     />
                   </Show>

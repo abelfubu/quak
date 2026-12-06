@@ -20,11 +20,11 @@ import { toast } from "../../lib/toast";
 import { useRegisterCommands } from "../../lib/commands/registry";
 import { useKeybinds } from "../../lib/keybinds/manager";
 import { useWorkspace } from "../../stores/workspace";
+import { usePreferences } from "../../stores/preferences";
 import { useConnections } from "../../stores/connections";
 import { useEdits } from "../../stores/edits";
 import "./TableWorkspace.css";
 
-const DEFAULT_LIMIT = 250;
 
 export interface TableWorkspaceProps {
   tabId: string;
@@ -36,6 +36,7 @@ export interface TableWorkspaceProps {
 /** Active table workspace: bounded reads, SQL filter, and keyboard grid. */
 export function TableWorkspace(props: TableWorkspaceProps) {
   const ws = useWorkspace();
+  const preferences = usePreferences();
   const keys = useKeybinds();
   const edits = useEdits();
   const connections = useConnections();
@@ -100,7 +101,7 @@ export function TableWorkspace(props: TableWorkspaceProps) {
         invoke<QueryResult>("run_query", {
           id: props.connId,
           sql: buildTableQuery(props.schema, props.table, filter()),
-          limit: DEFAULT_LIMIT,
+          limit: preferences.state.rowLimit,
         }),
         invoke<ColumnInfo[]>("list_columns", {
           id: props.connId,
@@ -273,7 +274,7 @@ export function TableWorkspace(props: TableWorkspaceProps) {
     ws.markDirty(props.tabId, tableEdits().length > 0);
     if (data) {
       ws.setStatus({
-        feedback: `${data.rowCount} row${data.rowCount === 1 ? "" : "s"} · ${data.durationMs.toFixed(1)} ms${data.truncated ? ` · first ${DEFAULT_LIMIT}` : ""}`,
+        feedback: `${data.rowCount} row${data.rowCount === 1 ? "" : "s"} · ${data.durationMs.toFixed(1)} ms${data.truncated ? ` · first ${preferences.state.rowLimit}` : ""}`,
         position: `${data.rows.length ? `Row ${activeRow() + 1}/${data.rows.length} · Col ${activeCol() + 1}/${data.columns.length}` : "No rows"}${tableEdits().length ? ` · ${tableEdits().length} pending` : ""}`,
       });
     }
@@ -391,6 +392,8 @@ export function TableWorkspace(props: TableWorkspaceProps) {
               activeRow={activeRow()}
               activeCol={activeCol()}
               editable={tableEditable()}
+              relativeRows={preferences.state.relativeRows}
+              escapeCancels={preferences.state.escapeCancels}
               modifiedCells={modifiedCells()}
               editing={editing()}
               editValue={draft()}

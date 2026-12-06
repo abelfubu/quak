@@ -8,6 +8,7 @@ import { ConnectionsProvider } from "../../stores/connections";
 import { ExplorerProvider } from "../../stores/explorer";
 import { KeybindProvider } from "../../lib/keybinds/manager";
 import { CommandProvider } from "../../lib/commands/registry";
+import { PreferencesProvider } from "../../stores/preferences";
 
 const STORAGE_KEY = "quak-db.saved-queries.v1";
 
@@ -26,6 +27,7 @@ describe("saved queries", () => {
   it("deletes a saved query after confirmation and persists the deletion", async () => {
     render(() => (
       <CommandProvider>
+      <PreferencesProvider>
       <KeybindProvider>
         <WorkspaceProvider>
         <ConnectionsProvider>
@@ -37,6 +39,7 @@ describe("saved queries", () => {
         </ConnectionsProvider>
         </WorkspaceProvider>
       </KeybindProvider>
+      </PreferencesProvider>
       </CommandProvider>
     ));
 

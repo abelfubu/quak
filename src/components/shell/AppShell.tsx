@@ -15,6 +15,7 @@ import { StatusBar } from "./StatusBar";
 import { TopBar } from "./TopBar";
 import { CommandPalette } from "./CommandPalette";
 import { KeybindSheet } from "./KeybindSheet";
+import { SettingsModal } from "../settings/SettingsModal";
 import "./AppShell.css";
 
 /** Full application layout + global shell commands. */
@@ -25,6 +26,7 @@ export function AppShell() {
   const edits = useEdits();
   const [paletteOpen, setPaletteOpen] = createSignal(false);
   const [helpOpen, setHelpOpen] = createSignal(false);
+  const [settingsOpen, setSettingsOpen] = createSignal(false);
   let paletteReturnFocus: HTMLElement | null = null;
 
   function openPalette() {
@@ -88,6 +90,16 @@ export function AppShell() {
       keys: "?",
       run: () => {
         setHelpOpen(true);
+      },
+    },
+    {
+      id: "settings.open",
+      title: "Open settings",
+      group: "Global",
+      keys: "Cmd+,",
+      modes: ["normal", "insert", "visual"],
+      run: () => {
+        setSettingsOpen(true);
       },
     },
     {
@@ -249,6 +261,7 @@ export function AppShell() {
       <ToastHost toaster={toast} />
       <KeybindSheet open={helpOpen()} onClose={() => setHelpOpen(false)} />
       <CommandPalette open={paletteOpen()} onClose={closePalette} />
+  <SettingsModal open={settingsOpen()} onClose={() => setSettingsOpen(false)} />
     </div>
   );
 }

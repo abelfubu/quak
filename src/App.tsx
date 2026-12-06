@@ -6,10 +6,12 @@ import { ExplorerProvider } from "./stores/explorer";
 import { EditsProvider } from "./stores/edits";
 import { QueriesProvider } from "./stores/queries";
 import { AppShell } from "./components/shell/AppShell";
+import { PreferencesProvider } from "./stores/preferences";
 
 export default function App() {
   return (
     <CommandProvider>
+      <PreferencesProvider>
       <KeybindProvider>
         <WorkspaceProvider>
           <ConnectionsProvider>
@@ -23,6 +25,7 @@ export default function App() {
           </ConnectionsProvider>
         </WorkspaceProvider>
       </KeybindProvider>
+      </PreferencesProvider>
     </CommandProvider>
   );
 }

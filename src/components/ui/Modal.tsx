@@ -28,11 +28,13 @@ export interface ModalProps {
 /** Dialog shell: backdrop, Esc to close, Tab focus trap. */
 export function Modal(props: ModalProps) {
   let dialog!: HTMLDivElement;
+  let returnFocus: HTMLElement | null = null;
 
   createEffect(() => {
     if (!props.open) return;
+    returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && !e.defaultPrevented) {
         e.stopPropagation();
         props.onClose();
         return;
@@ -62,7 +64,12 @@ export function Modal(props: ModalProps) {
     // Bubble phase lets dialog content own keys such as Tab before the
     // generic focus trap sees them.
     document.addEventListener("keydown", onKeyDown);
-    onCleanup(() => document.removeEventListener("keydown", onKeyDown));
+    onCleanup(() => {
+      document.removeEventListener("keydown", onKeyDown);
+      queueMicrotask(() => {
+        if (returnFocus?.isConnected) returnFocus.focus();
+      });
+    });
     props.onOpen?.();
     if (props.focus !== false) {
       queueMicrotask(() => {

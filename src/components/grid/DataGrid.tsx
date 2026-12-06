@@ -18,6 +18,8 @@ export interface DataGridProps {
   onEditInput?: (value: string) => void;
   onEditCommit?: () => void;
   onEditCancel?: () => void;
+  relativeRows?: boolean;
+  escapeCancels?: boolean;
   ref?: (el: HTMLDivElement) => void;
 }
 
@@ -95,7 +97,11 @@ export function DataGrid(props: DataGridProps) {
                 class={cx(rowIndex() === props.activeRow && "data-grid-row-active")}
                 aria-selected={rowIndex() === props.activeRow}
               >
-                <td class="data-grid-row-number">{rowIndex() + 1}</td>
+                <td class="data-grid-row-number">
+                    {props.relativeRows && rowIndex() !== props.activeRow
+                      ? Math.abs(rowIndex() - props.activeRow)
+                      : rowIndex() + 1}
+                  </td>
                 <For each={props.columns}>
                   {(column, colIndex) => {
                     const value = () => row[colIndex()] ?? null;
@@ -135,7 +141,7 @@ export function DataGrid(props: DataGridProps) {
                                 props.onEditCommit?.();
                               } else if (event.key === "Escape") {
                                 event.preventDefault();
-                                props.onEditCancel?.();
+                                (props.escapeCancels === false ? props.onEditCommit : props.onEditCancel)?.();
                               }
                             }}
                           />

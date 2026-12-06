@@ -58,6 +58,11 @@ test("schema sections, column inspector, DDL, and tab navigation work together",
   await expect(page.getByRole("tab", { name: "public.users • schema" })).toHaveCount(0);
   await expect(page.getByRole("tab", { name: /^public\.users/ }).first()).toHaveAttribute("aria-selected", "true");
   await expect(page.locator(".inspector").locator("..")).toHaveCSS("flex", "0 0 0px");
+
+  await page.getByRole("grid").focus();
+  await page.keyboard.press("s");
+  await expect(page.getByRole("tab", { name: "public.users • schema" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator(".inspector").locator("..")).not.toHaveCSS("flex", "0 0 0px");
 });
 
 test("table DDL and Info inspectors use backend metadata", async ({ page }) => {

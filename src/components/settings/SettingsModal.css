@@ -1,0 +1,294 @@
+/* Settings modal — two-pane layout on top of the Modal shell.
+   Source: .ai/design/settings_keybind_preferences/code.html */
+
+.settings-modal .modal-body {
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+
+.settings-root {
+  display: flex;
+  flex-direction: column;
+  min-height: 480px;
+}
+
+.settings-body {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  min-height: 0;
+}
+
+/* --- Category rail --- */
+
+.settings-nav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gutter-sm);
+  padding: var(--gutter-md) var(--gutter-sm);
+  border-right: 1px solid var(--outline-variant);
+  background: var(--surface-container-lowest);
+  overflow-y: auto;
+}
+
+.settings-nav-label {
+  padding: var(--gutter-xs) var(--gutter-sm) 0;
+  font: var(--text-mono-xs);
+  text-transform: uppercase;
+  color: var(--on-surface-variant);
+}
+
+.settings-cats {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.settings-cat {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gutter-sm);
+  padding: 6px var(--gutter-sm);
+  border-radius: var(--radius-sm);
+  font: var(--text-body-sm);
+  color: var(--on-surface-variant);
+  text-align: left;
+  transition:
+    background var(--motion-state),
+    color var(--motion-state);
+}
+
+.settings-cat:hover {
+  background: var(--surface-container);
+  color: var(--on-surface);
+}
+
+.settings-cat[aria-selected="true"] {
+  background: color-mix(in srgb, var(--secondary-container) 50%, transparent);
+  color: var(--on-surface);
+  font-weight: 500;
+}
+
+.settings-cat-key {
+  font: var(--text-mono-xs);
+  color: var(--on-surface-variant);
+}
+
+.settings-cat[aria-selected="true"] .settings-cat-key {
+  color: var(--primary);
+}
+
+/* --- Content pane --- */
+
+.settings-content {
+  overflow-y: auto;
+  padding: var(--gutter-lg) var(--gutter-xl);
+}
+
+.settings-content-inner {
+  max-width: 720px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gutter-lg);
+}
+
+.settings-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--gutter-md);
+  padding-bottom: var(--gutter-md);
+  border-bottom: 1px solid var(--outline-variant);
+}
+
+.settings-title {
+  font: var(--text-headline-lg);
+}
+
+.settings-subtitle {
+  margin-top: 2px;
+  font: var(--text-body-sm);
+  color: var(--on-surface-variant);
+}
+
+.settings-actions {
+  display: flex;
+  gap: var(--gutter-xs);
+  flex-shrink: 0;
+}
+
+/* --- Cards & rows --- */
+
+.settings-card {
+  border: 1px solid var(--outline-variant);
+  border-radius: var(--radius-md);
+  background: var(--surface-container-lowest);
+  overflow: hidden;
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gutter-md);
+  padding: var(--gutter-sm) var(--gutter-md);
+}
+
+.settings-row + .settings-row {
+  border-top: 1px solid var(--outline-variant);
+}
+
+/* Switch rows: text left, toggle right (design order). */
+.settings-switch {
+  flex: 1;
+  flex-direction: row-reverse;
+  justify-content: space-between;
+}
+
+.settings-switch .switch-text {
+  flex: 1;
+}
+
+.settings-row-text {
+  display: flex;
+  flex-direction: column;
+}
+
+.settings-row-label {
+  font: var(--text-body-md);
+  font-weight: 500;
+}
+
+.settings-row-hint {
+  font: var(--text-body-sm);
+  color: var(--on-surface-variant);
+}
+
+.settings-rowlimit {
+  min-width: 120px;
+}
+
+.settings-status-ok {
+  font: var(--text-mono-sm);
+  color: var(--success);
+}
+
+/* --- Keybind table --- */
+
+.settings-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.settings-table th {
+  padding: var(--gutter-sm) var(--gutter-md);
+  font: var(--text-mono-xs);
+  color: var(--on-surface-variant);
+  background: var(--surface-container-low);
+  border-bottom: 1px solid var(--outline-variant);
+}
+
+.settings-table td {
+  padding: var(--gutter-sm) var(--gutter-md);
+  font: var(--text-body-sm);
+  vertical-align: middle;
+}
+
+.settings-table tbody tr + tr td {
+  border-top: 1px solid var(--outline-variant);
+}
+
+.settings-table tbody tr:hover td {
+  background: var(--surface-container-low);
+}
+
+.settings-action {
+  font-weight: 500;
+}
+
+.settings-context {
+  font: var(--text-mono-xs);
+  color: var(--on-surface-variant);
+}
+
+.settings-keycell {
+  text-align: right;
+}
+
+.settings-empty {
+  color: var(--on-surface-variant);
+  text-align: center;
+}
+
+.settings-keybtn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gutter-xs);
+  padding: 2px var(--gutter-xs);
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  transition:
+    border-color var(--motion-state),
+    background var(--motion-state);
+}
+
+.settings-keybtn:hover {
+  border-color: var(--outline-variant);
+  background: var(--surface-container);
+}
+
+/* Custom indicator: small accent dot next to remapped keybinds. */
+.settings-custom {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--primary);
+}
+
+.settings-record {
+  min-width: 220px;
+  text-align: left;
+}
+
+/* --- Theme cards --- */
+
+.settings-themes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gutter-md);
+}
+
+.settings-theme-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gutter-xs);
+  padding: var(--gutter-md);
+  border: 1px solid var(--outline-variant);
+  border-radius: var(--radius-md);
+  background: var(--surface-container-lowest);
+  text-align: left;
+  transition: border-color var(--motion-state);
+}
+
+.settings-theme-card:hover {
+  border-color: var(--primary);
+}
+
+.settings-theme-card[aria-pressed="true"] {
+  border-color: var(--primary);
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
+
+.settings-theme-name {
+  font: var(--text-title-md);
+}
+
+.settings-theme-desc {
+  font: var(--text-body-sm);
+  color: var(--on-surface-variant);
+}

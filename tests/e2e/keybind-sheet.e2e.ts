@@ -34,12 +34,12 @@ test("? opens live keybindings, filters and runs actions, including from Monaco"
   await page.keyboard.press("i");
   await page.keyboard.type("SELECT 1");
   await page.keyboard.type("?");
-  await expect(page.getByRole("dialog", { name: "Keybindings" })).toBeVisible();
-  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Keybindings" })).toHaveCount(0);
+  await expect(page.locator(".view-lines")).toContainText("SELECT 1?");
 
   await page.keyboard.press("Escape");
   await page.keyboard.type("gg0v$");
   await page.keyboard.type("?");
   await expect(page.getByRole("dialog", { name: "Keybindings" })).toBeVisible();
-  await expect(page.locator(".view-lines")).not.toContainText("SELECT");
+  await expect(page.locator(".view-lines")).toContainText("SELECT 1?");
 });

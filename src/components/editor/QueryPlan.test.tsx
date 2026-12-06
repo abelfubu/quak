@@ -6,6 +6,7 @@ import { QueryPlan } from "./QueryPlan";
 import { parseQueryPlan } from "../../lib/queryPlan";
 import { CommandProvider, useRegisterCommands } from "../../lib/commands/registry";
 import { KeybindProvider, useKeybinds } from "../../lib/keybinds/manager";
+import { PreferencesProvider } from "../../stores/preferences";
 import { WorkspaceProvider, useWorkspace, type Workspace } from "../../stores/workspace";
 
 const PLAN = parseQueryPlan([
@@ -60,11 +61,13 @@ function Harness() {
 function renderPlan() {
   render(() => (
     <CommandProvider>
+      <PreferencesProvider>
       <KeybindProvider>
         <WorkspaceProvider>
           <Harness />
         </WorkspaceProvider>
       </KeybindProvider>
+      </PreferencesProvider>
     </CommandProvider>
   ));
 }
