@@ -67,6 +67,15 @@ const FIXTURE = {
     { name: "name", dataType: "text", nullable: false, default: null, isPk: false, isFk: false },
     { name: "email", dataType: "text", nullable: true, default: null, isPk: false, isFk: false },
   ],
+  usersIndexes: [
+    { name: "users_pkey", method: "btree", unique: true, sizeBytes: 16384, definition: "CREATE UNIQUE INDEX users_pkey ON public.users USING btree (id)" },
+    { name: "users_email_key", method: "btree", unique: true, sizeBytes: 16384, definition: "CREATE UNIQUE INDEX users_email_key ON public.users USING btree (email)" },
+  ],
+  usersConstraints: [
+    { name: "users_pkey", kind: "primary", definition: "PRIMARY KEY (id)" },
+    { name: "users_email_key", kind: "unique", definition: "UNIQUE (email)" },
+  ],
+  usersDdl: "CREATE TABLE public.users (\n  id integer NOT NULL,\n  name text NOT NULL,\n  email text,\n  CONSTRAINT users_pkey PRIMARY KEY (id),\n  CONSTRAINT users_email_key UNIQUE (email)\n);",
   usersResult: {
     columns: [
       { name: "id", dataType: "integer" },
@@ -155,6 +164,12 @@ export async function installBackendMock(
             return fixture.tables;
           case "list_columns":
             return args.table === "users" ? fixture.usersColumns : [];
+          case "list_indexes":
+            return args.table === "users" ? fixture.usersIndexes : [];
+          case "list_constraints":
+            return args.table === "users" ? fixture.usersConstraints : [];
+          case "get_ddl":
+            return args.table === "users" ? fixture.usersDdl : "";
           case "explain":
             if (args.analyze !== true) throw new Error("E2E expected EXPLAIN ANALYZE");
             return fixture.plan;

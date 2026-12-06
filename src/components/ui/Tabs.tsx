@@ -17,6 +17,7 @@ export interface TabsProps {
   onChange: (id: string) => void;
   size?: "md" | "sm";
   class?: string;
+  label?: string;
 }
 
 /** Underline tabs (editor area, inspector sections). Arrow keys move focus. */
@@ -39,6 +40,7 @@ export function Tabs(props: TabsProps) {
       ref={list}
       class={cx("tabs", props.size === "sm" && "tabs-sm", props.class)}
       role="tablist"
+      aria-label={props.label ?? "Sections"}
       onKeyDown={onKeyDown}
     >
       <For each={props.tabs}>

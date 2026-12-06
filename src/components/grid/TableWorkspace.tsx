@@ -235,6 +235,11 @@ export function TableWorkspace(props: TableWorkspaceProps) {
     }
   }
 
+  function openSchema() {
+    ws.openTab("schema", `${props.schema}.${props.table} • schema`, tableRef());
+    ws.setInspectorTab("column");
+  }
+
   function preview() {
     if (ws.state.inspectorVisible && ws.state.inspectorTab === "row") {
       ws.toggleInspector();
@@ -289,6 +294,7 @@ export function TableWorkspace(props: TableWorkspaceProps) {
     { id: "grid.filter", title: "Filter rows", group: "Grid", keys: "/", scope: "grid", run: () => filterEl?.focus() },
     { id: "grid.refresh", title: "Refresh rows", group: "Grid", keys: "r", scope: "grid", run: load },
     { id: "grid.preview", title: "Row preview", group: "Grid", keys: "p", scope: "grid", run: preview },
+    { id: "grid.schema", title: "Open table schema", group: "Grid", keys: "s", scope: "grid", run: openSchema },
     { id: "grid.ddl", title: "Table DDL", group: "Grid", keys: "d", scope: "grid", run: () => ws.setInspectorTab("ddl") },
     { id: "grid.arrow-left", title: "Move left (arrow)", group: "Grid", keys: "ArrowLeft", scope: "grid", hint: false, run: () => move(0, -1) },
     { id: "grid.arrow-right", title: "Move right (arrow)", group: "Grid", keys: "ArrowRight", scope: "grid", hint: false, run: () => move(0, 1) },
@@ -353,6 +359,7 @@ export function TableWorkspace(props: TableWorkspaceProps) {
         </Show>
         <span class="table-toolbar-spacer" />
         <Button variant="ghost" size="sm" onClick={preview}>Preview <Kbd keys="p" /></Button>
+        <Button variant="ghost" size="sm" onClick={openSchema}>Schema <Kbd keys="s" /></Button>
         <Button variant="ghost" size="sm" onClick={() => ws.setInspectorTab("ddl")}>DDL <Kbd keys="d" /></Button>
       </div>
 

@@ -5,11 +5,12 @@ import {
 } from "solid-js";
 import { createStore } from "solid-js/store";
 import type { CellValue, QueryColumn } from "../lib/sql";
+import type { SelectedColumn } from "../lib/schema";
 import type { PlanNode } from "../lib/queryPlan";
 
-export type TabKind = "editor" | "table" | "edits";
+export type TabKind = "editor" | "table" | "edits" | "schema";
 export type SidebarView = "explorer" | "connections" | "history";
-export type InspectorTab = "row" | "ddl" | "info" | "plan";
+export type InspectorTab = "row" | "column" | "ddl" | "info" | "plan";
 export type FocusSection = "sidebar" | "editor" | "results" | "inspector";
 
 export interface WorkspaceTab {
@@ -40,6 +41,8 @@ export interface WorkspaceState {
   selectedRow: { columns: QueryColumn[]; values: CellValue[] } | null;
   /** Active EXPLAIN operator, shared with the node inspector. */
   selectedPlanNode: PlanNode | null;
+  /** Active table column, shared with the schema inspector. */
+  selectedColumn: SelectedColumn | null;
   /** Active Monaco Vim mode; other sections display the keybind manager mode. */
   vimMode: string;
   /** Status bar: cursor/row position + transient feedback ("Ready", "Copied…"). */
@@ -60,9 +63,21 @@ function createWorkspaceStore() {
     tableRefreshRequest: 0,
     selectedRow: null,
     selectedPlanNode: null,
+    selectedColumn: null,
     vimMode: "normal",
     status: { position: "", feedback: "Ready" },
   });
+
+  const resetPreview = () => {
+    const hadPreview = Boolean(state.selectedRow || state.selectedPlanNode || state.selectedColumn);
+    setState("selectedRow", null);
+    setState("selectedPlanNode", null);
+    setState("selectedColumn", null);
+    if (hadPreview) {
+      setState("inspectorTab", "row");
+      setState("inspectorVisible", false);
+    }
+  };
 
   const openTab = (
     kind: TabKind,
@@ -80,6 +95,7 @@ function createWorkspaceStore() {
           t.tableRef?.table === tableRef.table,
       );
       if (existing) {
+        resetPreview();
         setState("activeTabId", existing.id);
         return;
       }
@@ -94,19 +110,18 @@ function createWorkspaceStore() {
       query: kind === "editor" ? query ?? { connId: "", sql: "" } : undefined,
     };
     setState("tabs", state.tabs.length, tab);
+    resetPreview();
     setState("activeTabId", id);
     setState("openedAnything", true);
-    setState("selectedRow", null);
-    setState("selectedPlanNode", null);
   };
 
   const closeTab = (id: string) => {
     const idx = state.tabs.findIndex((t) => t.id === id);
     if (idx === -1) return;
-    setState("selectedRow", null);
-    setState("selectedPlanNode", null);
+    const wasActive = state.activeTabId === id;
+    if (wasActive) resetPreview();
     setState("tabs", (tabs) => tabs.filter((t) => t.id !== id));
-    if (state.activeTabId === id) {
+    if (wasActive) {
       const neighbor = state.tabs[Math.min(idx, state.tabs.length - 1)];
       setState("activeTabId", neighbor?.id ?? null);
     }
@@ -116,17 +131,15 @@ function createWorkspaceStore() {
     if (state.tabs.length === 0) return;
     const idx = state.tabs.findIndex((t) => t.id === state.activeTabId);
     const next = state.tabs[(idx + delta + state.tabs.length) % state.tabs.length];
+    resetPreview();
     setState("activeTabId", next.id);
-    setState("selectedRow", null);
-    setState("selectedPlanNode", null);
     const section: FocusSection = next.kind === "table" ? "results" : "editor";
     setState("focusRequest", (request) => ({ id: request.id + 1, section }));
   };
 
   const setActiveTab = (id: string) => {
+    resetPreview();
     setState("activeTabId", id);
-    setState("selectedRow", null);
-    setState("selectedPlanNode", null);
   };
   const markDirty = (id: string, dirty: boolean) => {
     const idx = state.tabs.findIndex((t) => t.id === id);
@@ -175,14 +188,28 @@ function createWorkspaceStore() {
       setState("selectedRow", row);
       if (row) {
         setState("selectedPlanNode", null);
-        if (state.inspectorTab === "plan") setState("inspectorTab", "row");
+        setState("selectedColumn", null);
+        if (state.inspectorTab === "plan" || state.inspectorTab === "column") setState("inspectorTab", "row");
       }
     },
     selectPlanNode(node: PlanNode | null) {
       // Solid stores merge replacements into the previous object. Clone domain
       // nodes so selection never mutates the parsed plan's preorder list.
       setState("selectedPlanNode", node ? { ...node } : null);
-      if (node) setState("selectedRow", null);
+      if (node) {
+        setState("selectedRow", null);
+        setState("selectedColumn", null);
+        if (state.inspectorTab === "column") setState("inspectorTab", "plan");
+      }
+    },
+    selectColumn(column: SelectedColumn | null) {
+      setState("selectedColumn", column ? { ...column, column: { ...column.column }, indexes: [...column.indexes] } : null);
+      if (column) {
+        setState("selectedRow", null);
+        setState("selectedPlanNode", null);
+        setState("inspectorTab", "column");
+        setState("inspectorVisible", true);
+      }
     },
     requestFocus(section: FocusSection) {
       setState("focusRequest", (request) => ({ id: request.id + 1, section }));

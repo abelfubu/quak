@@ -3,6 +3,7 @@ import { Button, KbdHint } from "../ui";
 import { TableWorkspace } from "../grid/TableWorkspace";
 import { PendingEditsReview } from "../edits/PendingEditsReview";
 import { QueryEditor } from "../editor/QueryEditor";
+import { SchemaWorkspace } from "../schema/SchemaWorkspace";
 import { useWorkspace } from "../../stores/workspace";
 import { useKeybinds } from "../../lib/keybinds/manager";
 import "./EditorArea.css";
@@ -52,6 +53,18 @@ export function EditorArea() {
               <Show when={tab().tableRef}>
                 {(ref) => (
                   <TableWorkspace
+                    tabId={tab().id}
+                    connId={ref().connId}
+                    schema={ref().schema}
+                    table={ref().table}
+                  />
+                )}
+              </Show>
+            </Match>
+            <Match when={tab().kind === "schema"}>
+              <Show when={tab().tableRef}>
+                {(ref) => (
+                  <SchemaWorkspace
                     tabId={tab().id}
                     connId={ref().connId}
                     schema={ref().schema}

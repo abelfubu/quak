@@ -670,6 +670,31 @@ mod tests {
                 .find(|table| table.name == "users")
                 .unwrap_or_else(|| panic!("users table missing: {tables:?}"));
             assert!(users.column_count > 0, "users column count missing");
+            let columns = driver
+                .list_columns("public", "users")
+                .await
+                .expect("list user columns");
+            assert!(
+                columns
+                    .iter()
+                    .any(|column| column.name == "id" && column.is_pk)
+            );
+            let indexes = driver
+                .list_indexes("public", "users")
+                .await
+                .expect("list user indexes");
+            assert!(indexes.iter().any(|index| index.name == "users_pkey"));
+            let constraints = driver
+                .list_constraints("public", "users")
+                .await
+                .expect("list user constraints");
+            assert!(
+                constraints
+                    .iter()
+                    .any(|constraint| constraint.name == "users_pkey")
+            );
+            let ddl = driver.get_ddl("public", "users").await.expect("user ddl");
+            assert!(ddl.contains("CREATE TABLE"));
             let plan = driver
                 .explain("SELECT * FROM public.users", true)
                 .await

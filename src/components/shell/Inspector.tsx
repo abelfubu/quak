@@ -1,8 +1,12 @@
-import { createEffect, For, on, Show } from "solid-js";
+import { createEffect, createSignal, For, on, Show } from "solid-js";
+import { invoke } from "@tauri-apps/api/core";
 import { Badge, EmptyState, Tabs } from "../ui";
 import { formatCell } from "../../lib/sql";
 import { formatBuffers, formatPlanMs } from "../../lib/queryPlan";
 import { useWorkspace, type InspectorTab } from "../../stores/workspace";
+import { useConnections } from "../../stores/connections";
+import { formatRows } from "../../lib/format";
+import { formatBytes, indexColumns } from "../../lib/schema";
 import { useKeybinds } from "../../lib/keybinds/manager";
 import { useRegisterCommands } from "../../lib/commands/registry";
 import "./Inspector.css";
@@ -93,7 +97,80 @@ function PlanNodePreview() {
   );
 }
 
-/** Right panel: selected row detail, query-plan node, DDL viewer, table info. */
+function ColumnPreview() {
+  const ws = useWorkspace();
+  return (
+    <Show when={ws.state.selectedColumn} fallback={<EmptyState icon="columns" title="No column selected" />}>
+      {(selected) => (
+        <div class="column-preview">
+          <section class="inspector-field">
+            <span class="inspector-field-name">DATA TYPE</span>
+            <strong class="column-preview-type">{selected().column.dataType} {selected().column.nullable ? "NULL" : "NOT NULL"}</strong>
+          </section>
+          <section class="inspector-field">
+            <span class="inspector-field-name">DEFAULT VALUE</span>
+            <pre class="inspector-field-value">{selected().column.default ?? "—"}</pre>
+          </section>
+          <section class="inspector-field">
+            <span class="inspector-field-name">INDEX COVERAGE</span>
+            <Show when={selected().indexes.length} fallback={<span class="inspector-field-value">none</span>}>
+              <For each={selected().indexes}>
+                {(index) => <pre class="inspector-field-value">{index.name} ({index.method}) {indexColumns(index.definition)}</pre>}
+              </For>
+            </Show>
+          </section>
+          <section class="inspector-field">
+            <span class="inspector-field-name">KEY</span>
+            <span class="inspector-field-value">{selected().column.isPk ? "Primary key" : selected().column.isFk ? "Foreign key" : "none"}</span>
+          </section>
+        </div>
+      )}
+    </Show>
+  );
+}
+
+function TableDdl() {
+  const ws = useWorkspace();
+  const [ddl, setDdl] = createSignal("");
+  const [error, setError] = createSignal("");
+  createEffect(on(
+    () => ws.state.tabs.find((tab) => tab.id === ws.state.activeTabId)?.tableRef,
+    (ref) => {
+      setDdl("");
+      setError("");
+      if (!ref) return;
+      invoke<string>("get_ddl", { id: ref.connId, schema: ref.schema, table: ref.table })
+        .then(setDdl)
+        .catch((err) => setError(err instanceof Error ? err.message : String(err)));
+    },
+  ));
+  return <Show when={!error()} fallback={<EmptyState icon="code" title="DDL unavailable" description={error()} />}>
+    <pre class="inspector-ddl">{ddl() || "Loading DDL…"}</pre>
+  </Show>;
+}
+
+function TableInfo() {
+  const ws = useWorkspace();
+  const connections = useConnections();
+  const active = () => {
+    const ref = ws.state.tabs.find((tab) => tab.id === ws.state.activeTabId)?.tableRef;
+    const connection = connections.state.connections.find((item) => item.config.id === ref?.connId);
+    const table = connection?.tables?.find((item) => item.schema === ref?.schema && item.name === ref.table);
+    return { ref, connection, table };
+  };
+  return <Show when={active().ref} fallback={<EmptyState icon="info" title="No table selected" />}>
+    {(ref) => <dl class="table-info-list">
+      <div><dt>Qualified name</dt><dd>{ref().schema}.{ref().table}</dd></div>
+      <div><dt>Connection</dt><dd>{active().connection?.config.name ?? "—"}</dd></div>
+      <div><dt>Type</dt><dd>{active().table?.kind ?? "table"}</dd></div>
+      <div><dt>Estimated rows</dt><dd>{formatRows(active().table?.rowEstimate)}</dd></div>
+      <div><dt>Total size</dt><dd>{active().table ? formatBytes(active().table!.totalBytes) : "—"}</dd></div>
+      <div><dt>Columns</dt><dd>{active().table?.columnCount ?? "—"}</dd></div>
+    </dl>}
+  </Show>;
+}
+
+/** Right panel: selected row/column, query-plan node, DDL viewer, table info. */
 export function Inspector() {
   const ws = useWorkspace();
   const keys = useKeybinds();
@@ -125,19 +202,26 @@ export function Inspector() {
       onFocusIn={() => keys.setScope("inspector")}
     >
       <header class="inspector-header">
-        <span class="inspector-title">{ws.state.inspectorTab === "plan" ? "Node Inspector" : "Inspector"}</span>
+        <span class="inspector-title">
+          {ws.state.inspectorTab === "plan" ? "Node Inspector" : ws.state.inspectorTab === "column" ? `Column • ${ws.state.selectedColumn?.column.name ?? ""}` : "Inspector"}
+        </span>
       </header>
       <Tabs
         size="sm"
-        tabs={ws.state.selectedPlanNode ? [{ id: "plan", label: "Plan", icon: "list" as const }, ...TABS] : TABS}
+        tabs={[
+          ...(ws.state.selectedPlanNode ? [{ id: "plan", label: "Plan", icon: "list" as const }] : []),
+          ...(ws.state.selectedColumn ? [{ id: "column", label: "Column", icon: "columns" as const }] : []),
+          ...TABS,
+        ]}
         active={ws.state.inspectorTab}
         onChange={(id) => ws.setInspectorTab(id as InspectorTab)}
       />
       <div class="inspector-body">
         <Show when={ws.state.inspectorTab !== "plan"} fallback={<PlanNodePreview />}>
-          <Show when={ws.state.inspectorTab === "row"} fallback={<EmptyState icon="info" title="Coming next" description="Table DDL and information are the next inspector slice." />}>
-            <RowPreview />
-          </Show>
+          <Show when={ws.state.inspectorTab === "row"}><RowPreview /></Show>
+          <Show when={ws.state.inspectorTab === "column"}><ColumnPreview /></Show>
+          <Show when={ws.state.inspectorTab === "ddl"}><TableDdl /></Show>
+          <Show when={ws.state.inspectorTab === "info"}><TableInfo /></Show>
         </Show>
       </div>
     </aside>

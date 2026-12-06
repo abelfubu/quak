@@ -4,7 +4,7 @@ import { useWorkspace, type WorkspaceTab } from "../../stores/workspace";
 import "./EditorTabs.css";
 
 function tabIcon(tab: WorkspaceTab) {
-  return tab.kind === "editor" ? "terminal" : "table";
+  return tab.kind === "editor" ? "terminal" : tab.kind === "schema" ? "columns" : "table";
 }
 
 /** Tab strip for open documents (query editors, table viewers). */
