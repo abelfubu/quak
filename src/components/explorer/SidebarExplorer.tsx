@@ -14,6 +14,7 @@ import { useRegisterCommands } from "../../lib/commands/registry";
 import { useConnections, type TableInfo } from "../../stores/connections";
 import { useExplorer } from "../../stores/explorer";
 import { useWorkspace } from "../../stores/workspace";
+import { useKeybinds } from "../../lib/keybinds/manager";
 import "./SidebarExplorer.css";
 
 /**
@@ -26,11 +27,13 @@ export function SidebarExplorer() {
   const conns = useConnections();
   const explorer = useExplorer();
   const ws = useWorkspace();
+  const keys = useKeybinds();
   const [filter, setFilter] = createSignal("");
   const [selectedId, setSelectedId] = createSignal<string | null>(null);
   const [menu, setMenu] = createSignal<{ x: number; y: number; table: TableInfo } | null>(null);
   let filterEl: HTMLInputElement | undefined;
   let treeEl: HTMLDivElement | undefined;
+  let focusedConn: string | null = null;
 
   const connId = () => explorer.state.selection.connId;
   const conn = createMemo(() =>
@@ -111,9 +114,24 @@ export function SidebarExplorer() {
     { label: "Refresh", icon: "refresh", keys: "r", action: refresh },
   ];
 
-  // sidebar.focus command → filter input (primary interaction of this view).
+  // Entering an explorer leaves focus on the removed connection form.
+  // Focus the table tree once its rows arrive so `/` is a sidebar command.
+  createEffect(() => {
+    const id = connId();
+    if (!id || focusedConn === id || loading() || nodes().length === 0) return;
+    focusedConn = id;
+    queueMicrotask(() => treeEl?.focus());
+  });
+
+  // Shared focus command → the table tree (filter when no tree exists).
   createEffect(
-    on(() => ws.state.sidebarFocusRequest, () => filterEl?.focus()),
+    on(
+      () => ws.state.focusRequest.id,
+      () => {
+        if (ws.state.focusRequest.section === "sidebar") (treeEl ?? filterEl)?.focus();
+      },
+      { defer: true },
+    ),
   );
 
   useRegisterCommands(
@@ -146,7 +164,7 @@ export function SidebarExplorer() {
   );
 
   return (
-    <div class="sexplorer">
+    <div class="sexplorer" onFocusIn={() => keys.setScope("sidebar")}>
       <header class="sexplorer-header">
         <span class="sexplorer-title">Explorer</span>
         <Show when={conn()}>

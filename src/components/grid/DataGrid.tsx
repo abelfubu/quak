@@ -29,9 +29,32 @@ export function DataGrid(props: DataGridProps) {
   createEffect(() => {
     const row = props.activeRow;
     const col = props.activeCol;
-    root
-      ?.querySelector(`[data-cell="${row}:${col}"]`)
-      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    const cell = root?.querySelector(`[data-cell="${row}:${col}"]`);
+    if (!root || !cell) return;
+    cell.scrollIntoView({ block: "nearest", inline: "nearest" });
+
+    // Account for the sticky header as well as the scrollable viewport.
+    // Without this offset, the first row can remain hidden below the header.
+    const rowElement = cell.closest("tr");
+    const headerHeight = root.querySelector("thead")?.getBoundingClientRect().height ?? 0;
+    if (rowElement) {
+      const rowTop = rowElement.offsetTop;
+      const rowBottom = rowTop + rowElement.offsetHeight;
+      const visibleTop = root.scrollTop + headerHeight;
+      const visibleBottom = root.scrollTop + root.clientHeight;
+      if (rowTop < visibleTop) root.scrollTop = rowTop - headerHeight;
+      else if (rowBottom > visibleBottom) root.scrollTop = rowBottom - root.clientHeight;
+    }
+
+    // scrollIntoView does not account for the sticky row-number column.
+    // The first data column must never remain hidden underneath it.
+    if (col === 0) {
+      root.scrollLeft = 0;
+      return;
+    }
+    const stickyWidth = root.querySelector(".data-grid-row-number")?.getBoundingClientRect().width ?? 0;
+    const hiddenBySticky = root.getBoundingClientRect().left + stickyWidth - cell.getBoundingClientRect().left;
+    if (hiddenBySticky > 0) root.scrollLeft -= hiddenBySticky;
   });
 
   return (

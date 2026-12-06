@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, For, onMount, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, on, onMount, Show } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import { Badge, Button, Icon, IconButton, Kbd } from "../ui";
 import { buildTransactionSql } from "../../lib/edits";
@@ -91,6 +91,13 @@ export function PendingEditsReview(props: PendingEditsReviewProps) {
     keys.setScope("edits");
     root?.focus();
   });
+
+  createEffect(on(
+    () => ws.state.focusRequest,
+    (request) => {
+      if (request.section === "editor" && ws.state.activeTabId === props.tabId) root?.focus();
+    },
+  ));
 
   useRegisterCommands(
     { id: "edits.next", title: "Next edit", group: "Edits", keys: "j", scope: "edits", run: () => { setActiveIndex((i) => Math.min(batch().length - 1, i + 1)); } },

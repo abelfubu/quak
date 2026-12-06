@@ -1,0 +1,116 @@
+.saved-queries-sidebar {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--surface-container-lowest);
+}
+
+.saved-queries-filter {
+  padding: var(--gutter-md);
+}
+
+.saved-queries-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 var(--gutter-sm) var(--gutter-md);
+}
+
+.saved-query-list,
+.saved-query-schema {
+  list-style: none;
+  margin: 0 0 var(--gutter-md);
+  padding: 0;
+}
+
+.saved-query-row {
+  display: flex;
+  align-items: center;
+  border-radius: var(--radius-sm);
+}
+
+.saved-query-row:focus-within,
+.saved-query-row:hover {
+  background: color-mix(in srgb, var(--secondary-container) 50%, transparent);
+}
+
+.saved-query-item {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--gutter-sm);
+  padding: 6px var(--gutter-sm);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--on-surface-variant);
+  font: var(--text-mono-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.saved-query-item:focus-visible {
+  outline: none;
+}
+
+.saved-query-item > span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.saved-query-item small {
+  font: var(--text-mono-xs);
+}
+
+.saved-query-item:hover,
+.saved-query-active {
+  background: color-mix(in srgb, var(--secondary-container) 50%, transparent);
+  color: var(--on-surface);
+}
+
+.saved-query-active > svg {
+  color: var(--primary);
+}
+
+.saved-query-action {
+  flex: 0 0 auto;
+  margin-right: var(--gutter-xs);
+  opacity: 0;
+}
+
+.saved-query-delete {
+  color: var(--error);
+}
+
+.saved-query-row:hover .saved-query-action,
+.saved-query-row:focus-within .saved-query-action {
+  opacity: 1;
+}
+
+.saved-queries-empty {
+  margin: var(--gutter-sm) var(--gutter-sm) var(--gutter-lg);
+  color: var(--on-surface-variant);
+  font: var(--text-body-sm);
+}
+
+.saved-queries-empty kbd {
+  color: var(--primary);
+  font: var(--text-mono-xs);
+}
+
+.saved-query-schema li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--gutter-sm);
+  padding: var(--gutter-xs) var(--gutter-sm);
+  color: var(--on-surface-variant);
+  font: var(--text-mono-xs);
+}
+
+.saved-query-schema li span:last-child {
+  color: var(--outline);
+}

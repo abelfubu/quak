@@ -1,0 +1,38 @@
+.sql-editor-shell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--surface-container-lowest);
+}
+
+.sql-editor {
+  flex: 1;
+  min-height: 0;
+}
+
+.sql-editor-loading,
+.sql-editor-error {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--gutter-sm);
+  margin: 0;
+  padding: var(--gutter-lg);
+  color: var(--on-surface-variant);
+  font: var(--text-body-sm);
+}
+
+.sql-editor-error {
+  color: var(--error);
+  white-space: pre-wrap;
+}
+
+/* monaco-vim sets inline display:block; !important keeps its internal
+   status node hidden while MutationObserver still reports mode changes. */
+.sql-editor-vim-source {
+  display: none !important;
+}
+

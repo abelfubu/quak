@@ -65,9 +65,11 @@ export function normalizeStroke(e: KeyEventLike): string | null {
   const parts: string[] = [];
   if (mod) parts.push("Cmd");
   if (e.altKey) parts.push("Alt");
-  if (e.shiftKey && !printable) parts.push("Shift");
+  // Shift+G is a different Vim key from g. Keep Shift explicit when a
+  // modifier chord needs to distinguish Cmd+E from Cmd+Shift+E.
+  if (e.shiftKey && (!printable || mod || e.altKey)) parts.push("Shift");
 
-  key = printable ? (mod || e.altKey ? key.toUpperCase() : key.toLowerCase()) : key;
+  key = printable ? (mod || e.altKey ? key.toUpperCase() : key) : key;
   parts.push(key);
   return parts.join("+");
 }

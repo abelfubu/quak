@@ -9,6 +9,7 @@ import type { CellValue, QueryColumn } from "../lib/sql";
 export type TabKind = "editor" | "table" | "edits";
 export type SidebarView = "explorer" | "connections" | "history";
 export type InspectorTab = "row" | "ddl" | "info";
+export type FocusSection = "sidebar" | "editor" | "results" | "inspector";
 
 export interface WorkspaceTab {
   id: string;
@@ -17,6 +18,8 @@ export interface WorkspaceTab {
   dirty: boolean;
   /** Table tabs: qualified name for the grid slice. */
   tableRef?: { connId: string; schema: string; table: string };
+  /** Editor tabs keep their SQL while the component unmounts between tabs. */
+  query?: { connId: string; sql: string; savedId?: string };
 }
 
 export interface WorkspaceState {
@@ -28,12 +31,14 @@ export interface WorkspaceState {
   inspectorTab: InspectorTab;
   /** True once any tab has been opened — center switches from connection overview to tabs. */
   openedAnything: boolean;
-  /** Increment to ask the sidebar to grab keyboard focus. */
-  sidebarFocusRequest: number;
+  /** Cross-feature focus requests use one command-aware mechanism. */
+  focusRequest: { id: number; section: FocusSection };
   /** Increment after committing edits so the data tab reloads. */
   tableRefreshRequest: number;
   /** Active grid row, shared with the row inspector. */
   selectedRow: { columns: QueryColumn[]; values: CellValue[] } | null;
+  /** Active Monaco Vim mode; other sections display the keybind manager mode. */
+  vimMode: string;
   /** Status bar: cursor/row position + transient feedback ("Ready", "Copied…"). */
   status: { position: string; feedback: string };
 }
@@ -48,13 +53,19 @@ function createWorkspaceStore() {
     inspectorVisible: false,
     inspectorTab: "row",
     openedAnything: false,
-    sidebarFocusRequest: 0,
+    focusRequest: { id: 0, section: "editor" },
     tableRefreshRequest: 0,
     selectedRow: null,
+    vimMode: "normal",
     status: { position: "", feedback: "Ready" },
   });
 
-  const openTab = (kind: TabKind, title?: string, tableRef?: WorkspaceTab["tableRef"]) => {
+  const openTab = (
+    kind: TabKind,
+    title?: string,
+    tableRef?: WorkspaceTab["tableRef"],
+    query?: WorkspaceTab["query"],
+  ) => {
     // Re-focus an already-open table tab instead of duplicating it.
     if (tableRef) {
       const existing = state.tabs.find(
@@ -76,6 +87,7 @@ function createWorkspaceStore() {
       title: title ?? (kind === "editor" ? `Query ${counter}` : "table"),
       dirty: false,
       tableRef,
+      query: kind === "editor" ? query ?? { connId: "", sql: "" } : undefined,
     };
     setState("tabs", state.tabs.length, tab);
     setState("activeTabId", id);
@@ -110,6 +122,17 @@ function createWorkspaceStore() {
     if (idx !== -1) setState("tabs", idx, "dirty", dirty);
   };
 
+  const updateQuery = (id: string, patch: Partial<NonNullable<WorkspaceTab["query"]>>) => {
+    const idx = state.tabs.findIndex((tab) => tab.id === id && tab.kind === "editor");
+    if (idx === -1) return;
+    setState("tabs", idx, "query", (query) => ({ connId: "", sql: "", ...query, ...patch }));
+  };
+
+  const renameTab = (id: string, title: string) => {
+    const idx = state.tabs.findIndex((tab) => tab.id === id);
+    if (idx !== -1) setState("tabs", idx, "title", title);
+  };
+
   const toggleSidebar = (view?: SidebarView) => {
     if (view && (state.sidebarView !== view || !state.sidebarVisible)) {
       setState("sidebarView", view);
@@ -132,20 +155,33 @@ function createWorkspaceStore() {
     stepTab,
     setActiveTab,
     markDirty,
+    updateQuery,
+    renameTab,
     toggleSidebar,
     toggleInspector,
     setInspectorTab,
     selectRow(row: WorkspaceState["selectedRow"]) {
       setState("selectedRow", row);
     },
-    requestSidebarFocus() {
-      setState("sidebarFocusRequest", (n) => n + 1);
+    requestFocus(section: FocusSection) {
+      setState("focusRequest", (request) => ({ id: request.id + 1, section }));
     },
     requestTableRefresh() {
       setState("tableRefreshRequest", (n) => n + 1);
     },
     setStatus(status: Partial<WorkspaceState["status"]>) {
       setState("status", status);
+    },
+    setVimMode(mode: string) {
+      setState("vimMode", mode);
+    },
+    renameSavedQuery(savedId: string, name: string) {
+      setState(
+        "tabs",
+        (tab) => tab.query?.savedId === savedId,
+        "title",
+        name,
+      );
     },
   };
 }

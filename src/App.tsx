@@ -4,6 +4,7 @@ import { WorkspaceProvider } from "./stores/workspace";
 import { ConnectionsProvider } from "./stores/connections";
 import { ExplorerProvider } from "./stores/explorer";
 import { EditsProvider } from "./stores/edits";
+import { QueriesProvider } from "./stores/queries";
 import { AppShell } from "./components/shell/AppShell";
 
 export default function App() {
@@ -13,9 +14,11 @@ export default function App() {
         <WorkspaceProvider>
           <ConnectionsProvider>
             <ExplorerProvider>
-              <EditsProvider>
-                <AppShell />
-              </EditsProvider>
+              <QueriesProvider>
+                <EditsProvider>
+                  <AppShell />
+                </EditsProvider>
+              </QueriesProvider>
             </ExplorerProvider>
           </ConnectionsProvider>
         </WorkspaceProvider>

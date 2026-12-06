@@ -8,6 +8,13 @@ const host = process.env.TAURI_DEV_HOST;
 export default defineConfig(() => ({
   plugins: [solid()],
 
+  resolve: {
+    alias: [
+      // monaco-vim still uses pre-0.58 deep paths; map them to package exports.
+      { find: "monaco-editor/esm/vs/", replacement: "monaco-editor/" },
+    ],
+  },
+
   test: {
     // Engine tests are pure TS; add jsdom per-file when component tests land.
     environment: "node",

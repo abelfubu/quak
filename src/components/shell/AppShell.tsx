@@ -3,7 +3,7 @@ import { SplitPane, ToastHost } from "../ui";
 import { toast } from "../../lib/toast";
 import { useRegisterCommands } from "../../lib/commands/registry";
 import { useKeybinds } from "../../lib/keybinds/manager";
-import { useWorkspace } from "../../stores/workspace";
+import { useWorkspace, type FocusSection } from "../../stores/workspace";
 import { useExplorer } from "../../stores/explorer";
 import { useEdits } from "../../stores/edits";
 import { EditorArea } from "./EditorArea";
@@ -58,12 +58,17 @@ export function AppShell() {
     }),
   );
 
+  function focusSection(section: FocusSection) {
+    if (section === "inspector") ws.setInspectorTab(ws.state.inspectorTab);
+    ws.requestFocus(section);
+  }
+
   useRegisterCommands(
     {
       id: "edits.review-global",
       title: "Review pending edits",
       group: "Edits",
-      keys: "Cmd+E",
+      keys: "Cmd+Shift+E",
       modes: ["normal", "insert", "visual"],
       run: openPendingReview,
     },
@@ -77,7 +82,7 @@ export function AppShell() {
         ws.toggleSidebar();
         // Keyboard flow: opening the sidebar focuses it; closing returns to the editor.
         if (ws.state.sidebarVisible) {
-          ws.requestSidebarFocus();
+          ws.requestFocus("sidebar");
           keys.setScope("sidebar");
         } else {
           keys.setScope("editor");
@@ -92,9 +97,33 @@ export function AppShell() {
       modes: ["normal", "insert", "visual"],
       run: () => {
         if (!ws.state.sidebarVisible) ws.toggleSidebar();
-        ws.requestSidebarFocus();
+        ws.requestFocus("sidebar");
         keys.setScope("sidebar");
       },
+    },
+    {
+      id: "editor.focus",
+      title: "Focus editor or grid",
+      group: "Focus",
+      keys: "Cmd+1",
+      modes: ["normal", "insert", "visual"],
+      run: () => focusSection("editor"),
+    },
+    {
+      id: "results.focus",
+      title: "Focus query results",
+      group: "Focus",
+      keys: "Cmd+2",
+      modes: ["normal", "insert", "visual"],
+      run: () => focusSection("results"),
+    },
+    {
+      id: "inspector.focus",
+      title: "Focus row inspector",
+      group: "Focus",
+      keys: "Cmd+3",
+      modes: ["normal", "insert", "visual"],
+      run: () => focusSection("inspector"),
     },
     {
       id: "inspector.toggle",

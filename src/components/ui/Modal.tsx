@@ -2,6 +2,7 @@ import { createEffect, onCleanup, Show, type JSX } from "solid-js";
 import { Portal } from "solid-js/web";
 import { cx } from "./cx";
 import { Button } from "./Button";
+import { Kbd } from "./Kbd";
 import "./Modal.css";
 
 export interface ModalProps {
@@ -13,6 +14,8 @@ export interface ModalProps {
   footer?: JSX.Element;
   /** Hide the header close button (confirm dialogs). */
   hideClose?: boolean;
+  /** Enter accepts confirmation dialogs, regardless of the focused button. */
+  onConfirm?: () => void;
   class?: string;
   children: JSX.Element;
 }
@@ -27,6 +30,12 @@ export function Modal(props: ModalProps) {
       if (e.key === "Escape") {
         e.stopPropagation();
         props.onClose();
+        return;
+      }
+      if (e.key === "Enter" && props.onConfirm) {
+        e.preventDefault();
+        e.stopPropagation();
+        props.onConfirm();
         return;
       }
       if (e.key !== "Tab") return;
@@ -104,13 +113,14 @@ export function ConfirmModal(props: {
       onClose={props.onClose}
       width={400}
       hideClose
+      onConfirm={props.onConfirm}
       footer={
         <>
           <Button variant="ghost" onClick={props.onClose}>
-            Cancel
+            Cancel <Kbd keys="Esc" size="sm" />
           </Button>
           <Button variant={props.danger ? "danger" : "primary"} onClick={props.onConfirm}>
-            {props.confirmLabel ?? "Confirm"}
+            {props.confirmLabel ?? "Confirm"} <Kbd keys="Enter" size="sm" variant="inverted" />
           </Button>
         </>
       }

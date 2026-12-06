@@ -1,7 +1,9 @@
-import { For, Show } from "solid-js";
+import { createEffect, For, on, Show } from "solid-js";
 import { Badge, EmptyState, Tabs } from "../ui";
 import { formatCell } from "../../lib/sql";
 import { useWorkspace, type InspectorTab } from "../../stores/workspace";
+import { useKeybinds } from "../../lib/keybinds/manager";
+import { useRegisterCommands } from "../../lib/commands/registry";
 import "./Inspector.css";
 
 const TABS = [
@@ -45,9 +47,34 @@ function RowPreview() {
 /** Right panel: selected row detail, DDL viewer, table info. */
 export function Inspector() {
   const ws = useWorkspace();
+  const keys = useKeybinds();
+  let root: HTMLElement | undefined;
+
+  createEffect(on(
+    () => ws.state.focusRequest.id,
+    () => {
+      if (ws.state.focusRequest.section === "inspector" && ws.state.inspectorVisible) root?.focus();
+    },
+    { defer: true },
+  ));
+
+  useRegisterCommands({
+    id: "inspector.back",
+    title: "Back to editor",
+    group: "Focus",
+    keys: "Escape",
+    scope: "inspector",
+    run: () => ws.requestFocus("editor"),
+  });
 
   return (
-    <aside class="inspector" aria-label="Inspector">
+    <aside
+      ref={root}
+      class="inspector"
+      aria-label="Inspector"
+      tabIndex={-1}
+      onFocusIn={() => keys.setScope("inspector")}
+    >
       <header class="inspector-header">
         <span class="inspector-title">Inspector</span>
       </header>

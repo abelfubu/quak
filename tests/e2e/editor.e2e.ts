@@ -1,0 +1,75 @@
+/**
+ * Editor workflows: real Monaco + monaco-vim in Chromium.
+ * Covers: Cmd+T tab creation, Vim insert mode, Cmd+Enter execution,
+ * and Cmd+K completion inside (and outside) the editor.
+ */
+import { test, expect } from "@playwright/test";
+import {
+  connectToFixtureDb,
+  enterVimInsert,
+  installBackendMock,
+  invokeCalls,
+  openQueryTab,
+  runSql,
+  vimStatus,
+} from "./fixtures";
+
+test.beforeEach(async ({ page }) => {
+  await installBackendMock(page);
+  await connectToFixtureDb(page);
+  await openQueryTab(page);
+});
+
+test("Cmd+T opens a real Monaco editor where Vim enters and leaves insert mode", async ({ page }) => {
+  // monaco-vim starts in normal mode; "i" enters insert mode.
+  await enterVimInsert(page);
+  await expect(page.locator(".sql-editor-vim-source")).toBeHidden();
+  await page.keyboard.type("SELECT 1");
+  await page.keyboard.press("Escape");
+  await expect(vimStatus(page)).toHaveText("NORMAL");
+  await expect(page.locator(".monaco-editor .view-lines").first()).toContainText("SELECT 1");
+});
+
+test("typing SQL then Cmd+Enter invokes run_query with the SQL and shows results", async ({ page }) => {
+  const grid = await runSql(page, "SELECT * FROM users;");
+
+  // The mocked backend received the exact editor text.
+  const runs = await invokeCalls(page, "run_query");
+  expect(runs).toHaveLength(1);
+  expect(runs[0].args.sql).toBe("SELECT * FROM users;");
+  expect(runs[0].args.limit).toBe(500);
+
+  // Mocked rows render in the real grid.
+  await expect(grid.getByText("ada@example.com")).toBeVisible();
+  await expect(grid.getByText("Grace Hopper")).toBeVisible();
+  await expect(grid).toHaveAttribute("aria-rowcount", "3");
+  await expect(page.locator(".query-results-header")).toContainText("3 rows");
+});
+
+test("Cmd+K opens Monaco completion inside the editor", async ({ page }) => {
+  await enterVimInsert(page);
+  // A trailing space starts a new token; otherwise Monaco filters columns by "users".
+  await page.keyboard.type("SELECT * FROM users ");
+  await page.keyboard.press("Meta+K");
+
+  const suggest = page.locator(".monaco-editor .suggest-widget.visible");
+  await expect(suggest).toBeVisible();
+  // Column completions come from the mocked list_columns backend call.
+  await expect(suggest).toContainText("email");
+  const columnCalls = await invokeCalls(page, "list_columns");
+  expect(columnCalls.some((call) => call.args.table === "users")).toBe(true);
+});
+
+test("Cmd+K opens the command palette outside the editor", async ({ page }) => {
+  test.fail(
+    true,
+    "App bug: no command palette exists. Cmd+K is advertised on the welcome " +
+      "screen and in the status bar, but no component registers a Cmd+K " +
+      "binding or renders a palette outside the Monaco editor.",
+  );
+  // Move focus out of the editor into the results grid.
+  await runSql(page, "SELECT * FROM users;");
+  await expect(page.getByRole("grid")).toBeFocused();
+  await page.keyboard.press("Meta+K");
+  await expect(page.getByRole("dialog", { name: /command palette/i })).toBeVisible();
+});

@@ -1,7 +1,8 @@
 import { Match, Show, Switch } from "solid-js";
-import { Button, EmptyState, KbdHint } from "../ui";
+import { Button, KbdHint } from "../ui";
 import { TableWorkspace } from "../grid/TableWorkspace";
 import { PendingEditsReview } from "../edits/PendingEditsReview";
+import { QueryEditor } from "../editor/QueryEditor";
 import { useWorkspace } from "../../stores/workspace";
 import { useKeybinds } from "../../lib/keybinds/manager";
 import "./EditorArea.css";
@@ -33,16 +34,6 @@ function WelcomeScreen() {
   );
 }
 
-function EditorPlaceholder() {
-  return (
-    <EmptyState
-      icon="terminal"
-      title="SQL editor"
-      description="Monaco with vim keybinds and Cmd+K autocomplete lands here (slice 5)."
-    />
-  );
-}
-
 /** Content of the active tab. */
 export function EditorArea() {
   const ws = useWorkspace();
@@ -55,7 +46,7 @@ export function EditorArea() {
         {(tab) => (
           <Switch>
             <Match when={tab().kind === "editor"}>
-              <EditorPlaceholder />
+              <QueryEditor tabId={tab().id} />
             </Match>
             <Match when={tab().kind === "table"}>
               <Show when={tab().tableRef}>

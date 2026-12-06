@@ -81,6 +81,15 @@ export function TableWorkspace(props: TableWorkspaceProps) {
   });
   const activeValues = () => displayRows()[activeRow()];
 
+  createEffect(on(
+    () => ws.state.focusRequest,
+    (request) => {
+      if (ws.state.activeTabId === props.tabId && ["editor", "results"].includes(request.section)) {
+        gridEl?.focus();
+      }
+    },
+  ));
+
   async function load() {
     const current = ++request;
     setEditing(false);
@@ -227,8 +236,12 @@ export function TableWorkspace(props: TableWorkspaceProps) {
   }
 
   function preview() {
-    if (ws.state.inspectorVisible && ws.state.inspectorTab === "row") ws.toggleInspector();
-    else ws.setInspectorTab("row");
+    if (ws.state.inspectorVisible && ws.state.inspectorTab === "row") {
+      ws.toggleInspector();
+      return;
+    }
+    ws.setInspectorTab("row");
+    ws.requestFocus("inspector");
   }
 
   createEffect(

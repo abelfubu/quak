@@ -15,6 +15,11 @@ export function StatusBar() {
   const ws = useWorkspace();
   const registry = useCommands();
 
+  const mode = () => {
+    const tab = ws.state.tabs.find((t) => t.id === ws.state.activeTabId);
+    return tab?.kind === "editor" && keys.scope() === "editor" ? ws.state.vimMode : keys.mode();
+  };
+
   const hints = () => {
     const scope = keys.scope();
     return registry
@@ -25,7 +30,9 @@ export function StatusBar() {
 
   return (
     <footer class="statusbar">
-      <span class={`mode-pill mode-${keys.mode()}`}>{keys.mode().toUpperCase()}</span>
+      <span class={`mode-pill mode-${mode()}`} aria-live="polite" aria-label="Vim mode">
+        {mode().toUpperCase()}
+      </span>
       <Show when={keys.pending()}>
         <span class="mono pending-chord">{keys.pending()}…</span>
       </Show>

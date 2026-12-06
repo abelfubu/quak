@@ -55,11 +55,13 @@ export function SidebarConnections() {
     }
   });
 
-  // sidebar.focus command → focus the list.
+  // Shared focus command → focus the list.
   createEffect(
-    on(() => ws.state.sidebarFocusRequest, () => {
-      (treeEl ?? document.querySelector<HTMLElement>(".sidebar button"))?.focus();
-    }),
+    on(() => ws.state.focusRequest.id, () => {
+      if (ws.state.focusRequest.section === "sidebar") {
+        (treeEl ?? document.querySelector<HTMLElement>(".sidebar button"))?.focus();
+      }
+    }, { defer: true }),
   );
 
   const menuItems = (conn: ConnectionState): MenuEntry[] => [

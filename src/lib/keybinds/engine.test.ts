@@ -34,9 +34,15 @@ describe("normalizeStroke", () => {
     expect(normalizeStroke(ev("k", { ctrlKey: true }))).toBe("Cmd+K");
   });
 
-  it("keeps Shift for named keys only", () => {
+  it("keeps Shift for named keys and modified printable chords", () => {
     expect(normalizeStroke(ev("Tab", { shiftKey: true }))).toBe("Shift+Tab");
     expect(normalizeStroke(ev("?", { shiftKey: true }))).toBe("?");
+    expect(normalizeStroke(ev("e", { metaKey: true, shiftKey: true }))).toBe("Cmd+Shift+E");
+  });
+
+  it("distinguishes shifted uppercase Vim keys", () => {
+    expect(normalizeStroke(ev("G", { shiftKey: true }))).toBe("G");
+    expect(normalizeStroke(ev("g"))).toBe("g");
   });
 
   it("ignores bare modifier presses", () => {
