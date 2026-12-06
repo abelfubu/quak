@@ -37,7 +37,7 @@ test("typing SQL then Cmd+Enter invokes run_query with the SQL and shows results
   const runs = await invokeCalls(page, "run_query");
   expect(runs).toHaveLength(1);
   expect(runs[0].args.sql).toBe("SELECT * FROM users;");
-  expect(runs[0].args.limit).toBe(500);
+  expect(runs[0].args.limit).toBe(250);
 
   // Mocked rows render in the real grid.
   await expect(grid.getByText("ada@example.com")).toBeVisible();

@@ -9,6 +9,7 @@ import { ExplorerProvider } from "../../stores/explorer";
 import { KeybindProvider } from "../../lib/keybinds/manager";
 import { CommandProvider } from "../../lib/commands/registry";
 import { PreferencesProvider } from "../../stores/preferences";
+import { HistoryProvider } from "../../stores/history";
 
 const STORAGE_KEY = "quak-db.saved-queries.v1";
 
@@ -33,7 +34,9 @@ describe("saved queries", () => {
         <ConnectionsProvider>
           <ExplorerProvider>
             <QueriesProvider>
-              <SavedQueriesSidebar />
+              <HistoryProvider>
+                <SavedQueriesSidebar />
+              </HistoryProvider>
             </QueriesProvider>
           </ExplorerProvider>
         </ConnectionsProvider>

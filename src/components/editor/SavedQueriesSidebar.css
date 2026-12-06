@@ -10,6 +10,43 @@
   padding: var(--gutter-md);
 }
 
+.saved-query-modes {
+  display: flex;
+  gap: var(--gutter-xs);
+  padding: 0 var(--gutter-md) var(--gutter-sm);
+}
+
+.saved-query-modes button {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: var(--gutter-sm);
+  padding: 5px var(--gutter-sm);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--on-surface-variant);
+  font: var(--text-label-md);
+  cursor: pointer;
+}
+
+.saved-query-modes button[aria-selected="true"] {
+  background: var(--secondary-container);
+  border-color: var(--outline-variant);
+  color: var(--on-surface);
+}
+
+.saved-query-modes kbd {
+  color: var(--outline);
+  font: var(--text-mono-xs);
+}
+
+.saved-query-error > svg,
+.saved-query-error small {
+  color: var(--error);
+}
+
 .saved-queries-scroll {
   flex: 1;
   min-height: 0;

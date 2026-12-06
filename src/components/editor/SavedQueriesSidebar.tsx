@@ -1,7 +1,8 @@
-import { createEffect, createSignal, For, on, Show } from "solid-js";
+import { createEffect, createSignal, For, on, Show, type JSX } from "solid-js";
 import { ConfirmModal, FilterInput, Icon, IconButton, SectionHeader } from "../ui";
 import { useConnections } from "../../stores/connections";
 import { useExplorer } from "../../stores/explorer";
+import { useHistory, type QueryHistoryEntry } from "../../stores/history";
 import { useQueries, type SavedQuery } from "../../stores/queries";
 import { useWorkspace } from "../../stores/workspace";
 import { useKeybinds } from "../../lib/keybinds/manager";
@@ -9,71 +10,170 @@ import { useRegisterCommands } from "../../lib/commands/registry";
 import { QueryNameModal } from "./QueryNameModal";
 import "./SavedQueriesSidebar.css";
 
-/** SQL-editor sidebar: saved SQL and a compact schema reference. */
+type SidebarMode = "saved" | "history";
+interface SidebarItem {
+  id: string;
+  name: string;
+  sql: string;
+  durationMs?: number;
+  error?: string;
+  saved?: SavedQuery;
+  history?: QueryHistoryEntry;
+}
+
+/** SQL sidebar with saved queries, execution history, and schema reference. */
 export function SavedQueriesSidebar() {
   const ws = useWorkspace();
   const keys = useKeybinds();
   const queries = useQueries();
+  const history = useHistory();
   const connections = useConnections();
   const explorer = useExplorer();
+  const [mode, setMode] = createSignal<SidebarMode>("saved");
   const [filter, setFilter] = createSignal("");
   const [deleting, setDeleting] = createSignal<SavedQuery | null>(null);
   const [renaming, setRenaming] = createSignal<SavedQuery | null>(null);
   let filterEl: HTMLInputElement | undefined;
   let root: HTMLDivElement | undefined;
 
-  const activeQueryId = () => ws.state.tabs.find((tab) => tab.id === ws.state.activeTabId)?.query?.savedId;
-  const visibleQueries = () => {
+  const activeQueryId = () => mode() === "saved" ? ws.state.tabs.find((tab) => tab.id === ws.state.activeTabId)?.query?.savedId : undefined;
+  const connectionId = () => explorer.state.selection.connId ?? "";
+  const visibleItems = (): SidebarItem[] => {
     const needle = filter().toLowerCase();
-    return queries.saved.filter((query) => query.name.toLowerCase().includes(needle));
+    if (mode() === "history") {
+      return history.forConnection(connectionId())
+        .filter((entry) => entry.sql.toLowerCase().includes(needle))
+        .map((entry) => ({
+          id: entry.id,
+          name: entry.sql.replace(/\s+/g, " ").trim(),
+          sql: entry.sql,
+          durationMs: entry.durationMs,
+          error: entry.error,
+          history: entry,
+        }));
+    }
+    return queries.saved.filter((query) => query.name.toLowerCase().includes(needle)).map((query) => ({
+      id: query.id, name: query.name, sql: query.sql, durationMs: query.durationMs, saved: query,
+    }));
   };
-  const connection = () => connections.find(explorer.state.selection.connId ?? "");
+  const connection = () => connections.find(connectionId());
   const visibleTables = () => {
     const needle = filter().toLowerCase();
     return (connection()?.tables ?? []).filter((table) => table.name.toLowerCase().includes(needle));
   };
 
-  const focusedQueryId = () =>
+  const focusedItemId = () =>
     (document.activeElement as HTMLElement | null)
       ?.closest<HTMLElement>("[data-query-id]")?.dataset.queryId;
-  const focusQuery = (id: string) => {
+  const focusItem = (id: string) => {
     root?.querySelector<HTMLElement>(`[data-query-id="${CSS.escape(id)}"] .saved-query-item`)?.focus();
   };
-  const focusQueryAt = (index: number) => {
-    const list = visibleQueries();
-    const query = list[Math.min(Math.max(index, 0), list.length - 1)];
-    if (query) focusQuery(query.id);
+  const focusItemAt = (index: number) => {
+    const list = visibleItems();
+    const item = list[Math.min(Math.max(index, 0), list.length - 1)];
+    if (item) focusItem(item.id);
     else filterEl?.focus();
   };
-  const moveQuery = (delta: number, fromId = focusedQueryId() ?? activeQueryId()) => {
-    const list = visibleQueries();
-    const index = list.findIndex((query) => query.id === fromId);
-    focusQueryAt(index + delta);
+  const moveItem = (delta: number, fromId = focusedItemId() ?? activeQueryId()) => {
+    const list = visibleItems();
+    const index = list.findIndex((item) => item.id === fromId);
+    focusItemAt(index + delta);
   };
-  const focusedQuery = () =>
-    visibleQueries().find((query) => query.id === focusedQueryId()) ?? visibleQueries()[0];
+  const focusedItem = () => visibleItems().find((item) => item.id === focusedItemId()) ?? visibleItems()[0];
+
+  function removeItem(item = focusedItem()) {
+    if (!item) return;
+    if (item.saved) setDeleting(item.saved);
+    else if (item.history) {
+      const index = visibleItems().findIndex((entry) => entry.id === item.id);
+      history.remove(item.id);
+      queueMicrotask(() => focusItemAt(index));
+      ws.setStatus({ feedback: "Deleted history entry" });
+    }
+  }
+
+  function renameItem(item = focusedItem()) {
+    if (item?.saved) setRenaming(item.saved);
+  }
+
+  function switchMode(next: SidebarMode) {
+    setMode(next);
+    queueMicrotask(() => focusItemAt(0));
+  }
+
+  function openItem(item: SidebarItem) {
+    if (item.saved) {
+      ws.openTab("editor", item.name, undefined, { sql: item.sql, connId: connectionId(), savedId: item.id });
+    } else {
+      const time = item.history ? new Date(item.history.executedAt).toLocaleTimeString() : "query";
+      ws.openTab("editor", `History · ${time}`, undefined, { sql: item.sql, connId: connectionId() });
+    }
+  }
 
   useRegisterCommands(
-    { id: "saved-query.next", title: "Next query", group: "Saved queries", keys: "j", scope: "sidebar", hint: true, hintLabel: "jk", run: () => moveQuery(1) },
-    { id: "saved-query.prev", title: "Previous query", group: "Saved queries", keys: "k", scope: "sidebar", run: () => moveQuery(-1) },
-    { id: "saved-query.delete", title: "Delete query", group: "Saved queries", keys: "d", scope: "sidebar", hint: true, run: () => { const query = focusedQuery(); if (query) setDeleting(query); } },
-    { id: "saved-query.rename", title: "Rename query", group: "Saved queries", keys: "c", scope: "sidebar", hint: true, run: () => { const query = focusedQuery(); if (query) setRenaming(query); } },
+    { id: "saved-query.next", title: "Next query or history entry", group: "Saved queries", keys: "j", scope: "sidebar", hint: true, hintLabel: "jk", run: () => moveItem(1) },
+    { id: "saved-query.prev", title: "Previous query or history entry", group: "Saved queries", keys: "k", scope: "sidebar", run: () => moveItem(-1) },
+    { id: "saved-query.delete", title: "Delete query or history entry", group: "Saved queries", keys: "d", scope: "sidebar", hint: true, run: () => removeItem() },
+    { id: "saved-query.rename", title: "Rename saved query", group: "Saved queries", keys: "c", scope: "sidebar", hint: true, run: () => renameItem() },
+    { id: "saved-query.saved", title: "Show saved queries", group: "Saved queries", keys: "1", scope: "sidebar", run: () => switchMode("saved") },
+    { id: "saved-query.history", title: "Show query history", group: "Saved queries", keys: "2", scope: "sidebar", hint: true, run: () => switchMode("history") },
   );
 
-  createEffect(
-    on(
-      () => ws.state.focusRequest.id,
-      () => {
-        if (ws.state.focusRequest.section !== "sidebar") return;
-        queueMicrotask(() => {
-          const active = activeQueryId();
-          if (active && visibleQueries().some((query) => query.id === active)) focusQuery(active);
-          else focusQueryAt(0);
-        });
-      },
-      { defer: true },
-    ),
-  );
+  createEffect(on(() => ws.state.focusRequest.id, () => {
+    if (ws.state.focusRequest.section !== "sidebar") return;
+    queueMicrotask(() => {
+      const active = activeQueryId();
+      if (active && visibleItems().some((item) => item.id === active)) focusItem(active);
+      else focusItemAt(0);
+    });
+  }, { defer: true }));
+
+  function itemKeyDown(event: KeyboardEvent, item: SidebarItem) {
+    if (event.key === "Delete" || event.key === "Backspace") {
+      event.preventDefault(); event.stopPropagation(); removeItem(item);
+    } else if (event.key === "F2") {
+      event.preventDefault(); event.stopPropagation(); renameItem(item);
+    } else if (!event.metaKey && !event.ctrlKey && !event.altKey) {
+      const key = event.key;
+      if (key === "j" || key === "k") {
+        event.preventDefault(); event.stopPropagation(); moveItem(key === "j" ? 1 : -1, item.id);
+      } else if (key === "d") {
+        event.preventDefault(); event.stopPropagation(); removeItem(item);
+      } else if (key === "c") {
+        event.preventDefault(); event.stopPropagation(); renameItem(item);
+      } else if (key === "1" || key === "2") {
+        event.preventDefault(); event.stopPropagation(); switchMode(key === "1" ? "saved" : "history");
+      }
+    }
+  }
+
+  function renderList(): JSX.Element {
+    return (
+      <ul class="saved-query-list" aria-label={mode() === "saved" ? "Saved SQL queries" : "Query history"}>
+        <For each={visibleItems()}>
+          {(item) => (
+            <li class="saved-query-row" data-query-id={item.id}>
+              <button
+                class="saved-query-item"
+                classList={{ "saved-query-active": activeQueryId() === item.id, "saved-query-error": Boolean(item.error) }}
+                title={item.sql}
+                onClick={() => openItem(item)}
+                onKeyDown={(event) => itemKeyDown(event, item)}
+              >
+                <Icon name={item.history ? "play" : "code"} size={14} />
+                <span>{item.name}</span>
+                <small>{item.error ? "error" : item.durationMs !== undefined ? `${item.durationMs.toFixed(1)}ms` : ""}</small>
+              </button>
+              <Show when={item.saved}>
+                <IconButton class="saved-query-action saved-query-rename" icon="pencil" size="sm" label={`Rename ${item.name}`} onClick={() => renameItem(item)} />
+              </Show>
+              <IconButton class="saved-query-action saved-query-delete" icon="trash" size="sm" label={`Delete ${item.name}`} onClick={() => removeItem(item)} />
+            </li>
+          )}
+        </For>
+      </ul>
+    );
+  }
 
   return (
     <div ref={(element) => { root = element; }} class="saved-queries-sidebar" onFocusIn={() => keys.setScope("sidebar")}>
@@ -81,113 +181,44 @@ export function SavedQueriesSidebar() {
         <FilterInput
           ref={(element) => { filterEl = element; }}
           value={filter()}
-          placeholder="Filter queries…"
+          placeholder={mode() === "saved" ? "Filter queries…" : "Filter history…"}
           onInput={setFilter}
           onEscape={() => filterEl?.blur()}
-          onKeyDown={(event) => {
-            if (event.key === "/") return;
-            event.stopPropagation();
-          }}
+          onKeyDown={(event) => { if (event.key !== "/") event.stopPropagation(); }}
         />
+      </div>
+      <div class="saved-query-modes" role="tablist" aria-label="SQL sidebar">
+        <button role="tab" aria-selected={mode() === "saved"} onClick={() => switchMode("saved")}>Saved <kbd>1</kbd></button>
+        <button role="tab" aria-selected={mode() === "history"} onClick={() => switchMode("history")}>History <kbd>2</kbd></button>
       </div>
 
       <div class="saved-queries-scroll">
-        <SectionHeader title="Saved queries" meta={queries.saved.length} />
-        <Show
-          when={queries.saved.length}
-          fallback={<p class="saved-queries-empty">Press <kbd>⌘S</kbd> in the editor to save a query.</p>}
-        >
-          <ul class="saved-query-list" aria-label="Saved SQL queries">
-            <For each={visibleQueries()}>
-              {(query) => (
-                <li class="saved-query-row" data-query-id={query.id}>
-                  <button
-                    class="saved-query-item"
-                    classList={{ "saved-query-active": activeQueryId() === query.id }}
-                    onClick={() =>
-                      ws.openTab("editor", query.name, undefined, {
-                        sql: query.sql,
-                        connId: explorer.state.selection.connId ?? "",
-                        savedId: query.id,
-                      })
-                    }
-                    onKeyDown={(event) => {
-                      if (event.key === "Delete" || event.key === "Backspace") {
-                        event.preventDefault();
-                        event.stopPropagation();
-                        setDeleting(query);
-                      } else if (event.key === "F2") {
-                        event.preventDefault();
-                        event.stopPropagation();
-                        setRenaming(query);
-                      } else if (!event.metaKey && !event.ctrlKey && !event.altKey) {
-                        if (event.key === "j" || event.key === "k") {
-                          event.preventDefault();
-                          event.stopPropagation();
-                          moveQuery(event.key === "j" ? 1 : -1, query.id);
-                        } else if (event.key === "d") {
-                          event.preventDefault();
-                          event.stopPropagation();
-                          setDeleting(query);
-                        } else if (event.key === "c") {
-                          event.preventDefault();
-                          event.stopPropagation();
-                          setRenaming(query);
-                        }
-                      }
-                    }}
-                  >
-                    <Icon name="code" size={14} />
-                    <span>{query.name}</span>
-                    <Show when={query.durationMs !== undefined}>
-                      <small>{query.durationMs?.toFixed(1)}ms</small>
-                    </Show>
-                  </button>
-                  <IconButton
-                    class="saved-query-action saved-query-rename"
-                    icon="pencil"
-                    size="sm"
-                    label={`Rename ${query.name}`}
-                    onClick={() => setRenaming(query)}
-                  />
-                  <IconButton
-                    class="saved-query-action saved-query-delete"
-                    icon="trash"
-                    size="sm"
-                    label={`Delete ${query.name}`}
-                    onClick={() => setDeleting(query)}
-                  />
-                </li>
-              )}
+        <Show when={mode() === "saved"} fallback={
+          <>
+            <SectionHeader title="Query history" meta={history.forConnection(connectionId()).length} />
+            <Show when={history.forConnection(connectionId()).length} fallback={<p class="saved-queries-empty">Run a query to record its history.</p>}>
+              {renderList()}
+            </Show>
+          </>
+        }>
+          <SectionHeader title="Saved queries" meta={queries.saved.length} />
+          <Show when={queries.saved.length} fallback={<p class="saved-queries-empty">Press <kbd>⌘S</kbd> in the editor to save a query.</p>}>
+            {renderList()}
+          </Show>
+          <SectionHeader title={`Schema • ${connection()?.tables?.[0]?.schema ?? "public"}`} meta={visibleTables().length} />
+          <ul class="saved-query-schema">
+            <For each={visibleTables()}>
+              {(table) => <li title={`${table.schema}.${table.name}`}><span>{table.name}</span><span>{table.columnCount} cols</span></li>}
             </For>
           </ul>
         </Show>
-
-        <SectionHeader
-          title={`Schema • ${connection()?.tables?.[0]?.schema ?? "public"}`}
-          meta={visibleTables().length}
-        />
-        <ul class="saved-query-schema">
-          <For each={visibleTables()}>
-            {(table) => (
-              <li title={`${table.schema}.${table.name}`}>
-                <span>{table.name}</span>
-                <span>{table.columnCount} cols</span>
-              </li>
-            )}
-          </For>
-        </ul>
       </div>
       <QueryNameModal
         open={Boolean(renaming())}
         title="Rename query"
         initialName={renaming()?.name ?? "query"}
         confirmLabel="Rename"
-        onClose={() => {
-          const id = renaming()?.id;
-          setRenaming(null);
-          if (id) queueMicrotask(() => focusQuery(id));
-        }}
+        onClose={() => { const id = renaming()?.id; setRenaming(null); if (id) queueMicrotask(() => focusItem(id)); }}
         onSubmit={(name) => {
           const query = renaming();
           if (!query) return;
@@ -196,7 +227,7 @@ export function SavedQueriesSidebar() {
           if (saved) ws.renameSavedQuery(saved.id, saved.name);
           ws.setStatus({ feedback: `Renamed ${query.name} to ${saved?.name ?? name}` });
           setRenaming(null);
-          queueMicrotask(() => focusQuery(query.id));
+          queueMicrotask(() => focusItem(query.id));
         }}
       />
       <ConfirmModal
@@ -205,17 +236,13 @@ export function SavedQueriesSidebar() {
         message={`Delete ${deleting()?.name ?? "this query"}? Open tabs keep their SQL.`}
         confirmLabel="Delete"
         danger
-        onClose={() => {
-          const id = deleting()?.id;
-          setDeleting(null);
-          if (id) queueMicrotask(() => focusQuery(id));
-        }}
+        onClose={() => { const id = deleting()?.id; setDeleting(null); if (id) queueMicrotask(() => focusItem(id)); }}
         onConfirm={() => {
           const query = deleting();
-          const index = query ? visibleQueries().findIndex((item) => item.id === query.id) : 0;
+          const index = query ? visibleItems().findIndex((item) => item.id === query.id) : 0;
           if (query) queries.remove(query.id);
           setDeleting(null);
-          queueMicrotask(() => focusQueryAt(index));
+          queueMicrotask(() => focusItemAt(index));
           ws.setStatus({ feedback: `Deleted ${query?.name ?? "query"}` });
         }}
       />

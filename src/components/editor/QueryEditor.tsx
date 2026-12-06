@@ -12,6 +12,8 @@ import { useKeybinds } from "../../lib/keybinds/manager";
 import { useConnections, type ColumnInfo } from "../../stores/connections";
 import { useExplorer } from "../../stores/explorer";
 import { useQueries } from "../../stores/queries";
+import { useHistory } from "../../stores/history";
+import { usePreferences } from "../../stores/preferences";
 import { useWorkspace } from "../../stores/workspace";
 import { toast } from "../../lib/toast";
 import { referencedTables, SQL_KEYWORDS, type SqlCompletionItem } from "../../lib/sqlCompletion";
@@ -36,6 +38,8 @@ export function QueryEditor(props: { tabId: string }) {
   const connections = useConnections();
   const explorer = useExplorer();
   const queries = useQueries();
+  const history = useHistory();
+  const preferences = usePreferences();
   let editor: SqlEditorHandle | undefined;
   let results: { focus: () => void; copyRow: () => void; copyJson: () => void } | undefined;
   let runSequence = 0;
@@ -78,13 +82,15 @@ export function QueryEditor(props: { tabId: string }) {
         setPlan(value);
         ws.selectPlanNode(value.nodes[0] ?? null);
         ws.setInspectorTab("plan");
+        history.record({ connId: connId(), sql: statement, kind: "explain", durationMs: value.executionTimeMs ?? undefined });
         ws.setStatus({ feedback: `Explained · ${value.executionTimeMs?.toFixed(2) ?? "—"} ms execution` });
       } else {
-        const value = await invoke<QueryResult>("run_query", { id: connId(), sql: statement, limit: 500 });
+        const value = await invoke<QueryResult>("run_query", { id: connId(), sql: statement, limit: preferences.state.rowLimit });
         if (sequence !== runSequence) return;
         setPlan(null);
         setResult(value);
         queries.recordRun(tab()?.query?.savedId, value.durationMs);
+        history.record({ connId: connId(), sql: statement, kind: "query", durationMs: value.durationMs, rowCount: value.rows.length });
         const firstRow = value.rows[0];
         ws.selectRow(firstRow ? { columns: value.columns, values: firstRow } : null);
         ws.setStatus({
@@ -96,6 +102,7 @@ export function QueryEditor(props: { tabId: string }) {
       if (sequence !== runSequence) return;
       const message = cause instanceof Error ? cause.message : String(cause);
       setError(message);
+      history.record({ connId: connId(), sql: statement, kind: explain ? "explain" : "query", error: message });
       ws.setStatus({ feedback: "Query failed" });
     } finally {
       if (sequence === runSequence) setLoading(false);

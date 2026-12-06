@@ -138,10 +138,10 @@ const FIXTURE = {
  */
 export async function installBackendMock(
   page: Page,
-  options: { savedQueries?: SavedQuerySeed[] } = {},
+  options: { savedQueries?: SavedQuerySeed[]; fileConnections?: Array<Record<string, unknown>> } = {},
 ): Promise<void> {
   await page.addInitScript(
-    ({ fixture, savedQueries, storageKey }) => {
+    ({ fixture, savedQueries, storageKey, fileConnections }) => {
       if (localStorage.getItem(storageKey) === null) {
         localStorage.setItem(storageKey, JSON.stringify(savedQueries));
       }
@@ -151,6 +151,8 @@ export async function installBackendMock(
 
       const handle = (cmd: string, args: Record<string, unknown>): unknown => {
         switch (cmd) {
+          case "load_connection_config":
+            return { path: "/home/test/.config/quack-db/config.yml", connections: fileConnections };
           case "connect":
           case "disconnect":
             return null;
@@ -174,6 +176,7 @@ export async function installBackendMock(
             if (args.analyze !== true) throw new Error("E2E expected EXPLAIN ANALYZE");
             return fixture.plan;
           case "run_query":
+            if (String(args.sql).includes("FAIL")) throw new Error("fixture syntax error");
             if (String(args.sql).includes("wide_table")) return fixture.wideResult;
             if (String(args.sql).includes("many_users")) return fixture.manyResult;
             return fixture.usersResult;
@@ -199,6 +202,7 @@ export async function installBackendMock(
     {
       fixture: FIXTURE,
       savedQueries: options.savedQueries ?? [],
+      fileConnections: options.fileConnections ?? [],
       storageKey: SAVED_QUERIES_KEY,
     },
   );
