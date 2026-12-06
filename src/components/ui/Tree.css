@@ -1,0 +1,63 @@
+.tree {
+  overflow-y: auto;
+  font: var(--text-body-md);
+}
+
+/* The selected row is the focus indicator; no ring around the widget. */
+.tree:focus,
+.tree:focus-visible {
+  outline: none;
+}
+
+.tree-row {
+  display: flex;
+  align-items: center;
+  gap: var(--gutter-sm);
+  height: 26px;
+  padding-right: var(--gutter-sm);
+  border-radius: var(--radius-sm);
+  color: var(--on-surface-variant);
+  cursor: pointer;
+  white-space: nowrap;
+  user-select: none;
+  transition: background var(--motion-state);
+}
+
+.tree-row:hover {
+  background: var(--surface-container-high);
+}
+
+.tree-row-selected,
+.tree-row-selected:hover {
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+}
+
+.tree-chevron {
+  width: 12px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  color: var(--outline);
+}
+
+.tree-icon {
+  flex-shrink: 0;
+}
+
+.tree-key {
+  flex-shrink: 0;
+  color: var(--primary);
+}
+
+.tree-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tree-meta {
+  flex-shrink: 0;
+  margin-left: auto;
+  font: var(--text-mono-xs);
+  color: var(--outline);
+}

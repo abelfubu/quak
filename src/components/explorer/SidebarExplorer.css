@@ -1,0 +1,48 @@
+.sexplorer {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.sexplorer-header {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--gutter-sm) var(--gutter-md);
+  border-bottom: 1px solid var(--outline-variant);
+}
+
+.sexplorer-title {
+  font: var(--text-label-sm);
+  color: var(--on-surface-variant);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.sexplorer-conn {
+  font: var(--text-mono-xs);
+  color: var(--outline);
+}
+
+/* FilterInput primitive (ui/FilterInput) supplies field/icon/kbd styles. */
+.sexplorer-filter {
+  margin: var(--gutter-sm) var(--gutter-md);
+}
+
+.sexplorer-schema {
+  padding: 0 var(--gutter-md) var(--gutter-xs);
+}
+
+.sexplorer-schema .section-header-title {
+  color: var(--outline);
+}
+
+.sexplorer-status {
+  padding: var(--gutter-md);
+}
+
+.sexplorer-status-text {
+  font: var(--text-body-sm);
+  color: var(--on-surface-variant);
+}

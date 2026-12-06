@@ -1,0 +1,24 @@
+.section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gutter-sm);
+  min-height: 20px;
+}
+
+.section-header-title,
+.section-header-meta {
+  font: var(--text-mono-xs);
+  color: var(--on-surface-variant);
+  text-transform: uppercase;
+}
+
+.section-header-title {
+  letter-spacing: 0.5px;
+}
+
+.section-header-end {
+  display: flex;
+  align-items: center;
+  gap: var(--gutter-sm);
+}

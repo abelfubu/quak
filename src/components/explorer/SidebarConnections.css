@@ -1,0 +1,57 @@
+.sconn-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--gutter-sm) var(--gutter-md);
+  border-bottom: 1px solid var(--outline-variant);
+}
+
+.sconn-title {
+  font: var(--text-label-sm);
+  color: var(--on-surface-variant);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.sconn-count {
+  font: var(--text-mono-xs);
+  color: var(--outline);
+}
+
+/* Empty state per design: centered dashed card. */
+.sconn-empty {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--gutter-md);
+}
+
+.sconn-empty-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--gutter-sm);
+  padding: var(--gutter-lg);
+  border: 1px dashed var(--outline-variant);
+  border-radius: var(--radius-lg);
+  text-align: center;
+}
+
+.sconn-empty-title {
+  font: var(--text-title-sm);
+  color: var(--on-surface);
+}
+
+.sconn-empty-body {
+  font: var(--text-body-sm);
+  color: var(--on-surface-variant);
+}
+
+.sconn-empty-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gutter-xs);
+  font: var(--text-mono-xs);
+  color: var(--outline);
+}

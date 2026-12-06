@@ -1,0 +1,144 @@
+import {
+  createContext,
+  useContext,
+  type JSX,
+} from "solid-js";
+import { createStore } from "solid-js/store";
+
+export type TabKind = "editor" | "table";
+export type SidebarView = "explorer" | "connections" | "history";
+export type InspectorTab = "row" | "ddl" | "info";
+
+export interface WorkspaceTab {
+  id: string;
+  kind: TabKind;
+  title: string;
+  dirty: boolean;
+  /** Table tabs: qualified name for the grid slice. */
+  tableRef?: { schema: string; table: string };
+}
+
+export interface WorkspaceState {
+  tabs: WorkspaceTab[];
+  activeTabId: string | null;
+  sidebarVisible: boolean;
+  sidebarView: SidebarView;
+  inspectorVisible: boolean;
+  inspectorTab: InspectorTab;
+  /** True once any tab has been opened — center switches from connection overview to tabs. */
+  openedAnything: boolean;
+  /** Increment to ask the sidebar to grab keyboard focus. */
+  sidebarFocusRequest: number;
+  /** Status bar: cursor/row position + transient feedback ("Ready", "Copied…"). */
+  status: { position: string; feedback: string };
+}
+
+function createWorkspaceStore() {
+  let counter = 0;
+  const [state, setState] = createStore<WorkspaceState>({
+    tabs: [],
+    activeTabId: null,
+    sidebarVisible: true,
+    sidebarView: "explorer",
+    inspectorVisible: false,
+    inspectorTab: "row",
+    openedAnything: false,
+    sidebarFocusRequest: 0,
+    status: { position: "", feedback: "Ready" },
+  });
+
+  const openTab = (kind: TabKind, title?: string, tableRef?: WorkspaceTab["tableRef"]) => {
+    // Re-focus an already-open table tab instead of duplicating it.
+    if (tableRef) {
+      const existing = state.tabs.find(
+        (t) => t.tableRef?.schema === tableRef.schema && t.tableRef?.table === tableRef.table,
+      );
+      if (existing) {
+        setState("activeTabId", existing.id);
+        return;
+      }
+    }
+    const id = `tab-${++counter}`;
+    const tab: WorkspaceTab = {
+      id,
+      kind,
+      title: title ?? (kind === "editor" ? `Query ${counter}` : "table"),
+      dirty: false,
+      tableRef,
+    };
+    setState("tabs", state.tabs.length, tab);
+    setState("activeTabId", id);
+    setState("openedAnything", true);
+  };
+
+  const closeTab = (id: string) => {
+    const idx = state.tabs.findIndex((t) => t.id === id);
+    if (idx === -1) return;
+    setState("tabs", (tabs) => tabs.filter((t) => t.id !== id));
+    if (state.activeTabId === id) {
+      const neighbor = state.tabs[Math.min(idx, state.tabs.length - 1)];
+      setState("activeTabId", neighbor?.id ?? null);
+    }
+  };
+
+  const stepTab = (delta: 1 | -1) => {
+    if (state.tabs.length === 0) return;
+    const idx = state.tabs.findIndex((t) => t.id === state.activeTabId);
+    const next = state.tabs[(idx + delta + state.tabs.length) % state.tabs.length];
+    setState("activeTabId", next.id);
+  };
+
+  const setActiveTab = (id: string) => setState("activeTabId", id);
+  const markDirty = (id: string, dirty: boolean) => {
+    const idx = state.tabs.findIndex((t) => t.id === id);
+    if (idx !== -1) setState("tabs", idx, "dirty", dirty);
+  };
+
+  const toggleSidebar = (view?: SidebarView) => {
+    if (view && (state.sidebarView !== view || !state.sidebarVisible)) {
+      setState("sidebarView", view);
+      setState("sidebarVisible", true);
+    } else {
+      setState("sidebarVisible", !state.sidebarVisible);
+    }
+  };
+
+  const toggleInspector = () => setState("inspectorVisible", !state.inspectorVisible);
+  const setInspectorTab = (tab: InspectorTab) => {
+    setState("inspectorTab", tab);
+    setState("inspectorVisible", true);
+  };
+
+  return {
+    state,
+    openTab,
+    closeTab,
+    stepTab,
+    setActiveTab,
+    markDirty,
+    toggleSidebar,
+    toggleInspector,
+    setInspectorTab,
+    requestSidebarFocus() {
+      setState("sidebarFocusRequest", (n) => n + 1);
+    },
+    setStatus(status: Partial<WorkspaceState["status"]>) {
+      setState("status", status);
+    },
+  };
+}
+
+export type Workspace = ReturnType<typeof createWorkspaceStore>;
+
+const WorkspaceContext = createContext<Workspace>();
+
+export function WorkspaceProvider(props: { children: JSX.Element }) {
+  const ws = createWorkspaceStore();
+  return <WorkspaceContext.Provider value={ws}>{props.children}</WorkspaceContext.Provider>;
+}
+
+export function useWorkspace(): Workspace {
+  const ws = useContext(WorkspaceContext);
+  if (!ws) throw new Error("useWorkspace must be used inside WorkspaceProvider");
+  return ws;
+}

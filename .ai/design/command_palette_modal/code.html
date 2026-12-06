@@ -1,0 +1,384 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Quak db — Command Palette</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#238636',
+        'on-success': '#FFFFFF',
+        'warning': '#9E6A03',
+        'on-warning': '#FFFFFF',
+        'light-primary': '#C2410C',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#9A3412',
+        'light-on-primary-container': '#FFFFFF',
+        'light-secondary': '#8F4D27',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#FFEDD5',
+        'light-on-secondary-container': '#431407',
+        'light-tertiary': '#006398',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#0284C7',
+        'light-on-tertiary-container': '#131313',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F8F9FF',
+        'light-on-background': '#181C22',
+        'light-surface': '#F8F9FF',
+        'light-surface-dim': '#D7DAE3',
+        'light-surface-bright': '#F8F9FF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F1F3FC',
+        'light-surface-container': '#EBEEF7',
+        'light-surface-container-high': '#E5E8F1',
+        'light-surface-container-highest': '#DFE2EB',
+        'light-on-surface': '#181C22',
+        'light-surface-variant': '#F4E8DF',
+        'light-on-surface-variant': '#414754',
+        'light-outline': '#727785',
+        'light-outline-variant': '#DCE1EE',
+        'light-inverse-surface': '#2D3137',
+        'light-inverse-on-surface': '#EEF0F9',
+        'light-inverse-primary': '#FDBA74',
+        'dark-primary': '#FB923C',
+        'dark-on-primary': '#1A0900',
+        'dark-primary-container': '#C2410C',
+        'dark-on-primary-container': '#FFFFFF',
+        'dark-secondary': '#FDBA74',
+        'dark-on-secondary': '#2E1200',
+        'dark-secondary-container': '#4A2208',
+        'dark-on-secondary-container': '#FFEDD5',
+        'dark-tertiary': '#7DD3FC',
+        'dark-on-tertiary': '#003351',
+        'dark-tertiary-container': '#0369A1',
+        'dark-on-tertiary-container': '#E0F2FE',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#10141A',
+        'dark-on-background': '#DFE2EB',
+        'dark-surface': '#10141A',
+        'dark-surface-dim': '#10141A',
+        'dark-surface-bright': '#353940',
+        'dark-surface-container-lowest': '#0A0E14',
+        'dark-surface-container-low': '#181C22',
+        'dark-surface-container': '#1C2026',
+        'dark-surface-container-high': '#262A31',
+        'dark-surface-container-highest': '#31353C',
+        'dark-on-surface': '#DFE2EB',
+        'dark-surface-variant': '#362C25',
+        'dark-on-surface-variant': '#C1C6D6',
+        'dark-outline': '#8B909F',
+        'dark-outline-variant': '#262C36',
+        'dark-inverse-surface': '#DFE2EB',
+        'dark-inverse-on-surface': '#2D3137',
+        'dark-inverse-primary': '#C2410C',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '14px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Geist"', 'sans-serif'],
+        'headline': ['"Geist"', 'sans-serif'],
+        'title': ['"Geist"', 'sans-serif'],
+        'body': ['"Geist"', 'sans-serif'],
+        'label': ['"Geist"', 'sans-serif'],
+        'mono': ['"Geist Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-lg': ['22px', { lineHeight: '28px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.4px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+        'mono-xs': ['11px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '80ms',
+        'surface-enter': '150ms',
+        'surface-exit': '120ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600&amp;family=Geist:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body class="bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body antialiased selection:bg-light-primary/20 dark:selection:bg-dark-primary/30">
+
+  <div class="relative min-h-[1024px] flex flex-col bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Background Workspace Context -->
+    <header class="h-10 px-gutter-md flex items-center justify-between gap-gutter-md bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border-b border-light-outline-variant dark:border-dark-outline-variant">
+      <div class="flex items-center gap-gutter-md">
+        <div class="flex items-center gap-gutter-sm">
+          <svg class="w-5 h-5 text-light-primary dark:text-dark-primary shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18.5 9.5H21.5L19.5 11.5C18.8 12.2 17.5 12.3 16.5 12C16.2 14.5 14.5 19 9.5 19C5 19 2.5 16.5 2.5 12.5C2.5 11.2 3.2 10.5 4.2 11.2C5.2 11.9 6.5 12 7.8 11.5C8.5 11.2 9 10.5 9.2 9.5C9.4 7.2 11.2 5 14 5C16.5 5 18.2 6.8 18.5 9.5Z"></path>
+            <path d="M7.5 15C9.5 15.5 11.5 14.8 12.5 13.5"></path>
+            <circle cx="15" cy="8.5" r="0.8" fill="currentColor" stroke="none"></circle>
+          </svg>
+          <span class="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">Quak db</span>
+        </div>
+        <span class="text-light-outline-variant dark:text-dark-outline-variant">/</span>
+        <span class="font-mono text-mono-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">prod-analytics-db</span>
+      </div>
+      <span class="font-mono text-mono-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">public.orders</span>
+    </header>
+
+    <div class="flex-1 grid grid-cols-1 lg:grid-cols-[240px_1fr_340px] pointer-events-none select-none">
+      <aside class="border-r border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest p-gutter-md">
+        <div class="font-mono text-mono-xs uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant mb-gutter-sm">public</div>
+        <div class="flex flex-col gap-gutter-xs font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+          <div class="px-gutter-sm py-1.5 rounded bg-light-secondary-container/40 dark:bg-dark-secondary-container/50 text-light-on-surface dark:text-dark-on-surface">orders</div>
+          <div class="px-gutter-sm py-1.5">users</div>
+          <div class="px-gutter-sm py-1.5">subscriptions</div>
+          <div class="px-gutter-sm py-1.5">audit_logs</div>
+        </div>
+      </aside>
+      <main class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest p-gutter-md">
+        <div class="h-8 rounded bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant mb-gutter-md"></div>
+        <div class="flex flex-col gap-gutter-sm font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+          <div class="py-2 border-b border-light-outline-variant dark:border-dark-outline-variant">ord_98421 • maya.lin@acme.dev • captured</div>
+          <div class="py-2 border-b border-light-outline-variant dark:border-dark-outline-variant">ord_98420 • devon.k@northstar.io • pending</div>
+          <div class="py-2 border-b border-light-outline-variant dark:border-dark-outline-variant">ord_98419 • priya.nair@cloudpeak.co • captured</div>
+        </div>
+      </main>
+      <aside class="border-l border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest p-gutter-md">
+        <div class="font-mono text-mono-xs uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant">Row Preview</div>
+      </aside>
+    </div>
+
+    <!-- Centered Floating Command Palette Modal -->
+    <div class="absolute inset-0 z-20 flex items-start justify-center pt-20 px-gutter-md bg-light-surface-container-lowest/60 dark:bg-dark-surface-container-lowest/70">
+      <section role="dialog" aria-modal="true" aria-label="Command Palette" class="w-full max-w-2xl rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant overflow-hidden flex flex-col">
+        <!-- Search Input Row -->
+        <div class="px-gutter-lg py-gutter-md flex items-center gap-gutter-sm border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest">
+          <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary" aria-hidden="true">search</span>
+          <input id="palette-input" type="text" placeholder="Jump to table, run action, or switch theme..." autofocus class="flex-1 bg-transparent border-0 p-0 font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant/60 dark:placeholder:text-dark-on-surface-variant/60 focus:outline-none focus:ring-0">
+          <!-- COMPONENT: kbd-default -->
+          <kbd data-component-id="kbd-default" data-component-type="kbd" data-component-variant="default" class="inline-flex items-center justify-center min-w-5 px-1.5 py-0.5 rounded-sm bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-mono">
+            <span data-design-text-token="mono-xs" class="text-mono-xs">Esc</span>
+          </kbd>
+        </div>
+
+        <!-- Scope Filter Tabs -->
+        <div class="px-gutter-lg py-gutter-sm flex items-center gap-gutter-xs border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest">
+          <button type="button" data-scope="all" class="scope-btn px-gutter-sm py-1 rounded-sm bg-light-secondary-container/40 dark:bg-dark-secondary-container/50 text-light-on-surface dark:text-dark-on-surface font-label text-label-sm">All</button>
+          <button type="button" data-scope="table" class="scope-btn px-gutter-sm py-1 rounded-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface font-label text-label-sm">Tables</button>
+          <button type="button" data-scope="action" class="scope-btn px-gutter-sm py-1 rounded-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface font-label text-label-sm">Actions</button>
+          <button type="button" data-scope="theme" class="scope-btn px-gutter-sm py-1 rounded-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface font-label text-label-sm">Themes</button>
+          <button type="button" data-scope="connection" class="scope-btn px-gutter-sm py-1 rounded-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface font-label text-label-sm">Connections</button>
+        </div>
+
+        <!-- Results List -->
+        <div id="palette-results" class="max-h-96 overflow-y-auto p-gutter-sm flex flex-col gap-0.5" role="listbox" aria-label="Command palette results">
+          <!-- Populated by JS -->
+        </div>
+
+        <!-- Modal Footer Keybind Bar -->
+        <div class="px-gutter-lg py-gutter-sm border-t border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest flex items-center justify-between gap-gutter-md font-body">
+          <span id="palette-feedback" class="font-body text-body-sm text-light-primary dark:text-dark-primary">
+            8 commands
+          </span>
+
+          <div class="flex items-center gap-gutter-md font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            <span class="inline-flex items-center gap-1">
+              <kbd data-component-id="kbd-default" data-component-type="kbd" data-component-variant="default" class="inline-flex items-center justify-center min-w-5 px-1.5 py-0.5 rounded-sm bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-mono"><span data-design-text-token="mono-xs" class="text-mono-xs">↑↓</span></kbd>
+              <span>navigate</span>
+            </span>
+            <span class="inline-flex items-center gap-1">
+              <kbd data-component-id="kbd-default" data-component-type="kbd" data-component-variant="default" aria-label="Enter" class="inline-flex items-center justify-center min-w-5 px-1.5 py-0.5 rounded-sm bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-mono"><span class="material-symbols-outlined text-body-sm" aria-hidden="true">keyboard_return</span></kbd>
+              <span>run</span>
+            </span>
+            <span class="inline-flex items-center gap-1">
+              <kbd data-component-id="kbd-default" data-component-type="kbd" data-component-variant="default" class="inline-flex items-center justify-center min-w-5 px-1.5 py-0.5 rounded-sm bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-mono"><span data-design-text-token="mono-xs" class="text-mono-xs">Tab</span></kbd>
+              <span>scope</span>
+            </span>
+          </div>
+        </div>
+      </section>
+    </div>
+
+  </div>
+
+  <script>
+    (function () {
+      const items = [
+        { scope: 'table', icon: 'table_rows', title: 'public.orders', meta: '14.8k rows', keys: ['o'] },
+        { scope: 'table', icon: 'table_rows', title: 'public.users', meta: '3,290 rows', keys: ['u'] },
+        { scope: 'table', icon: 'table_rows', title: 'public.subscriptions', meta: '1,142 rows', keys: ['s'] },
+        { scope: 'action', icon: 'content_copy', title: 'Copy selected row as JSON', meta: 'Action', keys: ['y', 'j'] },
+        { scope: 'action', icon: 'filter_list', title: 'Focus WHERE filter bar', meta: 'Action', keys: ['/'] },
+        { scope: 'theme', icon: 'dark_mode', title: 'Theme: GitHub Dark (Default)', meta: 'Theme', keys: ['t', 'd'], theme: 'dark' },
+        { scope: 'theme', icon: 'light_mode', title: 'Theme: GitHub Light', meta: 'Theme', keys: ['t', 'l'], theme: 'light' },
+        { scope: 'connection', icon: 'database', title: 'Switch connection: staging-core-db', meta: 'PostgreSQL 16.4', keys: ['c'] }
+      ];
+
+      let activeScope = 'all';
+      let activeIdx = 0;
+
+      const input = document.getElementById('palette-input');
+      const resultsEl = document.getElementById('palette-results');
+      const feedbackEl = document.getElementById('palette-feedback');
+
+      function getFiltered() {
+        const q = input.value.trim().toLowerCase();
+        return items.filter(it => {
+          const matchScope = activeScope === 'all' || it.scope === activeScope;
+          const matchQ = !q || it.title.toLowerCase().includes(q) || it.meta.toLowerCase().includes(q);
+          return matchScope && matchQ;
+        });
+      }
+
+      function executeItem(it) {
+        if (!it) return;
+        if (it.theme === 'dark') {
+          document.documentElement.classList.add('dark');
+        } else if (it.theme === 'light') {
+          document.documentElement.classList.remove('dark');
+        }
+        feedbackEl.textContent = `Executed: ${it.title}`;
+      }
+
+      function render() {
+        const list = getFiltered();
+        if (activeIdx >= list.length) activeIdx = Math.max(0, list.length - 1);
+        resultsEl.innerHTML = '';
+
+        if (!list.length) {
+          resultsEl.innerHTML = '<div class="px-gutter-md py-gutter-lg text-center font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">No matching commands</div>';
+          feedbackEl.textContent = '0 commands';
+          return;
+        }
+
+        list.forEach((it, idx) => {
+          const isSelected = idx === activeIdx;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.setAttribute('role', 'option');
+          btn.setAttribute('aria-selected', String(isSelected));
+          btn.className = isSelected
+            ? 'w-full flex items-center justify-between gap-gutter-md px-gutter-md py-gutter-sm rounded bg-light-secondary-container/40 dark:bg-dark-secondary-container/50 text-light-on-surface dark:text-dark-on-surface text-left'
+            : 'w-full flex items-center justify-between gap-gutter-md px-gutter-md py-gutter-sm rounded hover:bg-light-surface-container dark:hover:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface text-left';
+
+          const keysHtml = it.keys.map(k =>
+            `<kbd class="inline-flex items-center justify-center min-w-5 px-1.5 py-0.5 rounded-sm bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-mono text-mono-xs">${k}</kbd>`
+          ).join('');
+
+          btn.innerHTML = `
+            <span class="flex items-center gap-gutter-sm min-w-0">
+              <span class="material-symbols-outlined text-body-md ${isSelected ? 'text-light-primary dark:text-dark-primary' : ''}" aria-hidden="true">${it.icon}</span>
+              <span class="font-mono text-mono-sm font-medium">${it.title}</span>
+              <span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">${it.meta}</span>
+            </span>
+            <span class="inline-flex items-center gap-1 shrink-0">${keysHtml}</span>
+          `;
+
+          btn.addEventListener('click', () => {
+            activeIdx = idx;
+            render();
+            executeItem(it);
+          });
+          resultsEl.appendChild(btn);
+        });
+
+        feedbackEl.textContent = `${list.length} command${list.length === 1 ? '' : 's'}`;
+      }
+
+      document.querySelectorAll('.scope-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          activeScope = btn.dataset.scope;
+          activeIdx = 0;
+          document.querySelectorAll('.scope-btn').forEach(b => {
+            b.className = 'scope-btn px-gutter-sm py-1 rounded-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface font-label text-label-sm';
+          });
+          btn.className = 'scope-btn px-gutter-sm py-1 rounded-sm bg-light-secondary-container/40 dark:bg-dark-secondary-container/50 text-light-on-surface dark:text-dark-on-surface font-label text-label-sm';
+          render();
+        });
+      });
+
+      input.addEventListener('input', () => {
+        activeIdx = 0;
+        render();
+      });
+
+      document.addEventListener('keydown', (e) => {
+        const list = getFiltered();
+        if (e.key === 'ArrowDown' || (e.ctrlKey && e.key === 'j')) {
+          e.preventDefault();
+          activeIdx = Math.min(list.length - 1, activeIdx + 1);
+          render();
+        } else if (e.key === 'ArrowUp' || (e.ctrlKey && e.key === 'k')) {
+          e.preventDefault();
+          activeIdx = Math.max(0, activeIdx - 1);
+          render();
+        } else if (e.key === 'Enter') {
+          e.preventDefault();
+          executeItem(list[activeIdx]);
+        } else if (e.key === 'Tab') {
+          e.preventDefault();
+          const scopes = ['all', 'table', 'action', 'theme', 'connection'];
+          const next = scopes[(scopes.indexOf(activeScope) + 1) % scopes.length];
+          document.querySelector(`.scope-btn[data-scope="${next}"]`).click();
+        }
+      });
+
+      render();
+    })();
+  </script>
+
+
+</body></html>

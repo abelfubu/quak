@@ -1,0 +1,68 @@
+.topbar {
+  height: var(--topbar-h);
+  display: flex;
+  align-items: center;
+  gap: var(--gutter-md);
+  /* Left padding clears the macOS traffic lights (Overlay titlebar style):
+     semaphore sits left of the duck logo. */
+  padding: 0 var(--gutter-md) 0 84px;
+  background: var(--surface-container-lowest);
+  border-bottom: 1px solid var(--outline-variant);
+  /* Whole bar drags the window (data-tauri-drag-region). */
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.topbar-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--gutter-sm);
+}
+
+.topbar-logo {
+  width: 20px;
+  height: 20px;
+  color: var(--primary);
+}
+
+.topbar-wordmark {
+  font: var(--text-title-md);
+  color: var(--on-surface);
+}
+
+.topbar-sep {
+  color: var(--outline);
+  font: var(--text-body-sm);
+}
+
+.topbar-connection {
+  display: flex;
+  align-items: center;
+  gap: var(--gutter-xs);
+}
+
+.topbar-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-full);
+  background: var(--outline);
+}
+
+.topbar-dot-on {
+  background: var(--success);
+}
+
+.topbar-conn-name {
+  font: var(--text-mono-xs);
+  color: var(--on-surface);
+}
+
+.topbar-conn-off {
+  font: var(--text-mono-xs);
+  color: var(--on-surface-variant);
+}
+
+.topbar-breadcrumb {
+  font: var(--text-mono-xs);
+  color: var(--on-surface-variant);
+}

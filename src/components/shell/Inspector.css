@@ -1,0 +1,29 @@
+.inspector {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--surface-container-low);
+  border-left: 1px solid var(--outline-variant);
+}
+
+.inspector-header {
+  height: var(--toolbar-h);
+  display: flex;
+  align-items: center;
+  padding: 0 var(--gutter-md);
+  border-bottom: 1px solid var(--outline-variant);
+}
+
+.inspector-title {
+  font: var(--text-label-lg);
+  color: var(--on-surface-variant);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  font-size: 11px;
+}
+
+.inspector-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--gutter-md);
+}

@@ -1,0 +1,202 @@
+import { invoke } from "@tauri-apps/api/core";
+import { createContext, useContext, type JSX } from "solid-js";
+import { createStore, produce } from "solid-js/store";
+
+/** Matches ConnectionConfig in src-tauri/src/db/mod.rs. */
+export interface ConnectionConfig {
+  id: string;
+  name: string;
+  host: string;
+  port: number;
+  database: string;
+  username: string;
+  password: string;
+  sslMode: "disable" | "allow" | "prefer" | "require" | "verify-full";
+  readOnly: boolean;
+}
+
+/** Matches SchemaInfo in src-tauri/src/db/mod.rs. */
+export interface SchemaInfo {
+  name: string;
+}
+
+/** Matches ColumnInfo in src-tauri/src/db/mod.rs. */
+export interface ColumnInfo {
+  name: string;
+  dataType: string;
+  nullable: boolean;
+  default: string | null;
+  isPk: boolean;
+  isFk: boolean;
+}
+
+/** Matches TableInfo in src-tauri/src/db/mod.rs. */
+export interface TableInfo {
+  name: string;
+  kind: "table" | "partitioned_table" | "view" | "materialized_view" | "foreign_table";
+  rowEstimate: number | null;
+}
+
+export interface ConnectionState {
+  config: ConnectionConfig;
+  status: "connecting" | "connected" | "error";
+  error?: string;
+  latencyMs?: number;
+  /** Epoch ms of the last successful connect (uptime display). */
+  connectedAt?: number;
+  tables?: TableInfo[];
+  tablesError?: string;
+}
+
+interface ConnectionsState {
+  connections: ConnectionState[];
+  /** "Connecting…" modal target: config id being connected. */
+  busyId: string | null;
+  modalOpen: boolean;
+  /** Config being edited, or null for a new connection. */
+  editing: ConnectionConfig | null;
+}
+
+const newId = () => crypto.randomUUID();
+
+const DEFAULTS: Omit<ConnectionConfig, "id" | "name"> = {
+  host: "localhost",
+  port: 5432,
+  database: "postgres",
+  username: "postgres",
+  password: "",
+  sslMode: "prefer",
+  readOnly: false,
+};
+
+function createConnectionsStore() {
+  const [state, setState] = createStore<ConnectionsState>({
+    connections: [],
+    busyId: null,
+    modalOpen: false,
+    editing: null,
+  });
+
+  const find = (id: string) => state.connections.find((c) => c.config.id === id);
+
+  async function refreshTables(id: string) {
+    try {
+      const tables = await invoke<TableInfo[]>("list_tables", { id, schema: "public" });
+      setState(
+        produce((s) => {
+          const conn = s.connections.find((c) => c.config.id === id);
+          if (conn) {
+            conn.tables = tables;
+            conn.tablesError = undefined;
+          }
+        }),
+      );
+    } catch (e) {
+      setState(
+        produce((s) => {
+          const conn = s.connections.find((c) => c.config.id === id);
+          if (conn) conn.tablesError = String(e);
+        }),
+      );
+    }
+  }
+
+  async function connect(config: ConnectionConfig) {
+    setState("busyId", config.id);
+    setState(
+      produce((s) => {
+        const existing = s.connections.find((c) => c.config.id === config.id);
+        if (existing) {
+          existing.config = config;
+          existing.status = "connecting";
+          existing.error = undefined;
+        } else {
+          s.connections.push({ config, status: "connecting" });
+        }
+      }),
+    );
+    try {
+      await invoke("connect", { config });
+      setState(
+        produce((s) => {
+          const conn = s.connections.find((c) => c.config.id === config.id);
+          if (conn) {
+            conn.status = "connected";
+            conn.connectedAt = Date.now();
+          }
+        }),
+      );
+      void refreshTables(config.id);
+    } catch (e) {
+      setState(
+        produce((s) => {
+          const conn = s.connections.find((c) => c.config.id === config.id);
+          if (conn) {
+            conn.status = "error";
+            conn.error = String(e);
+          }
+        }),
+      );
+    } finally {
+      setState("busyId", null);
+    }
+  }
+
+  async function disconnect(id: string) {
+    await invoke("disconnect", { id }).catch(() => {});
+    setState(
+      produce((s) => {
+        const conn = s.connections.find((c) => c.config.id === id);
+        if (conn) {
+          conn.status = "error";
+          conn.error = undefined;
+          conn.tables = undefined;
+        }
+      }),
+    );
+  }
+
+  async function remove(id: string) {
+    await invoke("disconnect", { id }).catch(() => {});
+    setState("connections", (list) => list.filter((c) => c.config.id !== id));
+  }
+
+  async function test(config: ConnectionConfig): Promise<number> {
+    return invoke<number>("test_connection", { config });
+  }
+
+  return {
+    state,
+    defaults: DEFAULTS,
+    newId,
+    find,
+    connect,
+    disconnect,
+    remove,
+    test,
+    refreshTables,
+    openModal(editing: ConnectionConfig | null = null) {
+      setState({ modalOpen: true, editing });
+    },
+    closeModal() {
+      setState({ modalOpen: false, editing: null });
+    },
+  };
+}
+
+type ConnectionsStore = ReturnType<typeof createConnectionsStore>;
+const ConnectionsContext = createContext<ConnectionsStore>();
+
+export function ConnectionsProvider(props: { children: JSX.Element }) {
+  return (
+    <ConnectionsContext.Provider value={createConnectionsStore()}>
+      {props.children}
+    </ConnectionsContext.Provider>
+  );
+}
+
+export function useConnections(): ConnectionsStore {
+  const ctx = useContext(ConnectionsContext);
+  if (!ctx) throw new Error("useConnections must be used within ConnectionsProvider");
+  return ctx;
+}

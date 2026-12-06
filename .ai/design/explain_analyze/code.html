@@ -1,0 +1,587 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Quak db — EXPLAIN ANALYZE</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#238636',
+        'on-success': '#FFFFFF',
+        'warning': '#9E6A03',
+        'on-warning': '#FFFFFF',
+        'light-primary': '#C2410C',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#9A3412',
+        'light-on-primary-container': '#FFFFFF',
+        'light-secondary': '#8F4D27',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#FFEDD5',
+        'light-on-secondary-container': '#431407',
+        'light-tertiary': '#006398',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#0284C7',
+        'light-on-tertiary-container': '#131313',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F8F9FF',
+        'light-on-background': '#181C22',
+        'light-surface': '#F8F9FF',
+        'light-surface-dim': '#D7DAE3',
+        'light-surface-bright': '#F8F9FF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F1F3FC',
+        'light-surface-container': '#EBEEF7',
+        'light-surface-container-high': '#E5E8F1',
+        'light-surface-container-highest': '#DFE2EB',
+        'light-on-surface': '#181C22',
+        'light-surface-variant': '#F4E8DF',
+        'light-on-surface-variant': '#414754',
+        'light-outline': '#727785',
+        'light-outline-variant': '#DCE1EE',
+        'light-inverse-surface': '#2D3137',
+        'light-inverse-on-surface': '#EEF0F9',
+        'light-inverse-primary': '#FDBA74',
+        'dark-primary': '#FB923C',
+        'dark-on-primary': '#1A0900',
+        'dark-primary-container': '#C2410C',
+        'dark-on-primary-container': '#FFFFFF',
+        'dark-secondary': '#FDBA74',
+        'dark-on-secondary': '#2E1200',
+        'dark-secondary-container': '#4A2208',
+        'dark-on-secondary-container': '#FFEDD5',
+        'dark-tertiary': '#7DD3FC',
+        'dark-on-tertiary': '#003351',
+        'dark-tertiary-container': '#0369A1',
+        'dark-on-tertiary-container': '#E0F2FE',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#10141A',
+        'dark-on-background': '#DFE2EB',
+        'dark-surface': '#10141A',
+        'dark-surface-dim': '#10141A',
+        'dark-surface-bright': '#353940',
+        'dark-surface-container-lowest': '#0A0E14',
+        'dark-surface-container-low': '#181C22',
+        'dark-surface-container': '#1C2026',
+        'dark-surface-container-high': '#262A31',
+        'dark-surface-container-highest': '#31353C',
+        'dark-on-surface': '#DFE2EB',
+        'dark-surface-variant': '#362C25',
+        'dark-on-surface-variant': '#C1C6D6',
+        'dark-outline': '#8B909F',
+        'dark-outline-variant': '#262C36',
+        'dark-inverse-surface': '#DFE2EB',
+        'dark-inverse-on-surface': '#2D3137',
+        'dark-inverse-primary': '#C2410C',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '14px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Geist"', 'sans-serif'],
+        'headline': ['"Geist"', 'sans-serif'],
+        'title': ['"Geist"', 'sans-serif'],
+        'body': ['"Geist"', 'sans-serif'],
+        'label': ['"Geist"', 'sans-serif'],
+        'mono': ['"Geist Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-lg': ['22px', { lineHeight: '28px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.4px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+        'mono-xs': ['11px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '80ms',
+        'surface-enter': '150ms',
+        'surface-exit': '120ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600&amp;family=Geist:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body class="bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body antialiased selection:bg-light-primary/20 dark:selection:bg-dark-primary/30">
+
+  <div class="min-h-[1024px] flex flex-col bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Top Titlebar / Command Header -->
+    <header class="h-10 px-gutter-md flex items-center justify-between gap-gutter-md bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border-b border-light-outline-variant dark:border-dark-outline-variant">
+      <div class="flex items-center gap-gutter-md">
+        <div class="flex items-center gap-gutter-sm">
+          <svg class="w-5 h-5 text-light-primary dark:text-dark-primary shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18.5 9.5H21.5L19.5 11.5C18.8 12.2 17.5 12.3 16.5 12C16.2 14.5 14.5 19 9.5 19C5 19 2.5 16.5 2.5 12.5C2.5 11.2 3.2 10.5 4.2 11.2C5.2 11.9 6.5 12 7.8 11.5C8.5 11.2 9 10.5 9.2 9.5C9.4 7.2 11.2 5 14 5C16.5 5 18.2 6.8 18.5 9.5Z"></path>
+            <path d="M7.5 15C9.5 15.5 11.5 14.8 12.5 13.5"></path>
+            <circle cx="15" cy="8.5" r="0.8" fill="currentColor" stroke="none"></circle>
+          </svg>
+          <span class="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">Quak db</span>
+        </div>
+
+        <span class="text-light-outline-variant dark:text-dark-outline-variant">/</span>
+
+        <!-- Minimal Connection Indicator -->
+        <div class="flex items-center gap-gutter-xs">
+          <!-- COMPONENT: badge-dot -->
+          <span data-component-id="badge-dot" data-component-type="badge" data-component-variant="dot" role="status" aria-label="Database connected" class="inline-block w-2 h-2 rounded-full bg-success"></span>
+          <span class="font-mono text-mono-xs text-light-on-surface dark:text-dark-on-surface">prod-analytics-db</span>
+          <span class="font-mono text-mono-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">pg 16.4</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main 3-Pane IDE Body -->
+    <div id="workspace-grid" class="flex-1 grid grid-cols-1 lg:grid-cols-[240px_1fr_340px] min-h-0">
+
+      <!-- 1. Saved Queries & Plan Summary Sidebar -->
+      <aside class="flex flex-col bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border-b lg:border-b-0 lg:border-r border-light-outline-variant dark:border-dark-outline-variant">
+        <div class="p-gutter-md flex flex-col gap-gutter-md">
+          <div class="flex items-center justify-between">
+            <span class="font-mono text-mono-xs uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant">Analyzed Query</span>
+            <span class="px-1.5 py-0.5 rounded-sm bg-light-surface-container-high dark:bg-dark-surface-container-high font-mono text-mono-xs text-light-primary dark:text-dark-primary">BUFFERS</span>
+          </div>
+
+          <ul class="flex flex-col gap-0.5">
+            <li>
+              <div class="w-full flex items-center justify-between px-gutter-sm py-1.5 rounded bg-light-secondary-container/40 dark:bg-dark-secondary-container/50 text-light-on-surface dark:text-dark-on-surface">
+                <span class="font-mono text-mono-sm font-medium">mrr_by_plan.sql</span>
+                <span class="font-mono text-mono-xs text-light-primary dark:text-dark-primary tabular-nums">18.6ms</span>
+              </div>
+            </li>
+            <li>
+              <div class="w-full flex items-center justify-between px-gutter-sm py-1.5 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                <span class="font-mono text-mono-sm">failed_orders_24h.sql</span>
+                <span class="font-mono text-mono-xs tabular-nums">11.4ms</span>
+              </div>
+            </li>
+            <li>
+              <div class="w-full flex items-center justify-between px-gutter-sm py-1.5 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                <span class="font-mono text-mono-sm">active_seats.sql</span>
+                <span class="font-mono text-mono-xs tabular-nums">24.1ms</span>
+              </div>
+            </li>
+          </ul>
+        </div>
+
+        <div class="px-gutter-md py-gutter-md border-t border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-gutter-sm">
+          <span class="font-mono text-mono-xs uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant">Plan Summary</span>
+
+          <div class="flex flex-col gap-gutter-xs font-mono text-mono-xs tabular-nums">
+            <div class="flex items-center justify-between">
+              <span class="text-light-on-surface-variant dark:text-dark-on-surface-variant">Planning time</span>
+              <span class="text-light-on-surface dark:text-dark-on-surface">0.42 ms</span>
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="text-light-on-surface-variant dark:text-dark-on-surface-variant">Execution time</span>
+              <span class="text-light-primary dark:text-dark-primary font-semibold">18.18 ms</span>
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="text-light-on-surface-variant dark:text-dark-on-surface-variant">Shared hit</span>
+              <span class="text-light-on-surface dark:text-dark-on-surface">1,420 blks</span>
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="text-light-on-surface-variant dark:text-dark-on-surface-variant">Temp reads</span>
+              <span class="text-light-on-surface dark:text-dark-on-surface">0 blks</span>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- 2. Center Execution Plan Tree -->
+      <main class="flex flex-col min-w-0 bg-light-surface dark:bg-dark-surface">
+
+        <!-- Compact Open Tabs -->
+        <div class="flex items-center justify-between px-gutter-md bg-light-surface-container-low dark:bg-dark-surface-container-low border-b border-light-outline-variant dark:border-dark-outline-variant">
+          <div class="flex items-center">
+            <div class="flex items-center gap-gutter-xs px-gutter-md py-1 bg-light-surface dark:bg-dark-surface border-t-2 border-t-light-primary dark:border-t-dark-primary border-r border-r-light-outline-variant dark:border-r-dark-outline-variant">
+              <span class="material-symbols-outlined text-body-sm text-light-primary dark:text-dark-primary" aria-hidden="true">account_tree</span>
+              <span class="font-mono text-mono-sm font-medium text-light-on-surface dark:text-dark-on-surface">mrr_by_plan.sql • plan</span>
+            </div>
+            <div class="flex items-center gap-gutter-xs px-gutter-md py-1 text-light-on-surface-variant dark:text-dark-on-surface-variant border-r border-r-light-outline-variant dark:border-r-dark-outline-variant">
+              <span class="material-symbols-outlined text-body-sm" aria-hidden="true">code</span>
+              <span class="font-mono text-mono-sm">mrr_by_plan.sql</span>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-gutter-sm">
+            <span class="font-mono text-mono-xs text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">Total: 18.60 ms</span>
+          </div>
+        </div>
+
+        <!-- Toolbar -->
+        <div class="px-gutter-md py-gutter-sm bg-light-surface dark:bg-dark-surface border-b border-light-outline-variant dark:border-dark-outline-variant flex flex-wrap items-center justify-between gap-gutter-sm">
+          <div class="flex items-center gap-gutter-xs" role="tablist" aria-label="Plan view">
+            <button type="button" role="tab" aria-selected="true" data-view="tree" class="plan-view-tab inline-flex items-center gap-gutter-xs h-7 px-gutter-sm rounded bg-light-secondary-container/40 dark:bg-dark-secondary-container/50 border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label">
+              <span class="text-label-lg" data-design-text-token="label-lg">Plan Tree</span>
+            </button>
+            <button type="button" role="tab" aria-selected="false" data-view="json" class="plan-view-tab inline-flex items-center gap-gutter-xs h-7 px-gutter-sm rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface font-label">
+              <span class="text-label-lg" data-design-text-token="label-lg">Raw JSON</span>
+            </button>
+
+            <!-- COMPONENT: button-primary -->
+            <button id="rerun-plan-btn" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="inline-flex items-center justify-center gap-gutter-xs h-7 px-gutter-sm rounded border border-transparent bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary transition-opacity duration-state-change ease-state-change">
+              <span class="text-label-lg" data-design-text-token="label-lg">Re-run</span>
+              <kbd data-component-id="kbd-inverted" data-component-type="kbd" data-component-variant="inverted" aria-label="Enter" class="inline-flex items-center justify-center min-w-5 px-1.5 py-0.5 rounded-sm bg-light-on-primary/15 dark:bg-dark-on-primary/20 border border-light-on-primary/30 dark:border-dark-on-primary/30 text-light-on-primary dark:text-dark-on-primary font-mono">
+                <span class="material-symbols-outlined text-body-sm" aria-hidden="true">keyboard_return</span>
+              </kbd>
+            </button>
+          </div>
+
+          <div class="flex items-center gap-gutter-xs">
+            <!-- COMPONENT: button-with-icon -->
+            <button id="copy-plan-btn" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center justify-center gap-gutter-xs h-7 px-gutter-sm rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary transition-colors duration-state-change ease-state-change">
+              <span class="material-symbols-outlined text-body-md" aria-hidden="true">content_copy</span>
+              <span class="text-label-lg" data-design-text-token="label-lg">Copy Plan</span>
+              <kbd data-component-id="kbd-default" data-component-type="kbd" data-component-variant="default" class="inline-flex items-center justify-center min-w-5 px-1.5 py-0.5 rounded-sm bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-mono">
+                <span data-design-text-token="mono-xs" class="text-mono-xs">yp</span>
+              </kbd>
+            </button>
+
+            <!-- COMPONENT: button-with-icon -->
+            <button id="toggle-preview-btn" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" aria-pressed="true" aria-label="Toggle node inspector" class="inline-flex items-center justify-center gap-gutter-xs h-7 px-gutter-sm rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary transition-colors duration-state-change ease-state-change">
+              <span id="toggle-preview-icon" class="material-symbols-outlined text-body-md text-light-primary dark:text-dark-primary" aria-hidden="true">right_panel_close</span>
+              <span class="text-label-lg" data-design-text-token="label-lg">Inspector</span>
+              <kbd data-component-id="kbd-default" data-component-type="kbd" data-component-variant="default" class="inline-flex items-center justify-center min-w-5 px-1.5 py-0.5 rounded-sm bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-mono">
+                <span data-design-text-token="mono-xs" class="text-mono-xs">p</span>
+              </kbd>
+            </button>
+          </div>
+        </div>
+
+        <!-- Panel 1: Execution Plan Tree Table -->
+        <div id="panel-tree" class="flex-1 overflow-auto bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest">
+          <table class="w-full border-collapse text-left">
+            <thead class="sticky top-0 z-10 bg-light-surface-container-low dark:bg-dark-surface-container-low border-b border-light-outline-variant dark:border-dark-outline-variant">
+              <tr>
+                <th scope="col" class="px-gutter-md py-2 font-mono text-mono-xs text-light-on-surface-variant dark:text-dark-on-surface-variant border-r border-light-outline-variant dark:border-dark-outline-variant">Operator / Relation</th>
+                <th scope="col" class="w-40 px-gutter-md py-2 font-mono text-mono-xs text-light-on-surface-variant dark:text-dark-on-surface-variant border-r border-light-outline-variant dark:border-dark-outline-variant">Time</th>
+                <th scope="col" class="w-24 px-gutter-md py-2 font-mono text-mono-xs text-light-on-surface-variant dark:text-dark-on-surface-variant border-r border-light-outline-variant dark:border-dark-outline-variant">Rows</th>
+                <th scope="col" class="w-24 px-gutter-md py-2 font-mono text-mono-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">Buffers</th>
+              </tr>
+            </thead>
+            <tbody id="plan-tree-body" class="divide-y divide-light-outline-variant dark:divide-dark-outline-variant font-mono text-mono-sm tabular-nums"></tbody>
+          </table>
+        </div>
+
+        <!-- Panel 2: Raw JSON Plan -->
+        <div id="panel-json" class="hidden flex-1 overflow-auto p-gutter-md bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest">
+          <pre id="raw-plan-json" class="p-gutter-md rounded bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-xs text-light-on-surface dark:text-dark-on-surface leading-relaxed overflow-x-auto"></pre>
+        </div>
+      </main>
+
+      <!-- 3. Plan Node Inspector -->
+      <aside id="row-preview-aside" aria-label="Plan node inspector" class="flex flex-col bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border-t lg:border-t-0 lg:border-l border-light-outline-variant dark:border-dark-outline-variant">
+        <div class="px-gutter-md py-gutter-sm border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-gutter-sm">
+          <div class="flex flex-col">
+            <span class="font-label text-label-sm uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant">Node Inspector</span>
+            <span id="inspector-node-title" class="font-mono text-mono-sm font-medium text-light-on-surface dark:text-dark-on-surface">Seq Scan on orders</span>
+          </div>
+
+          <button id="close-preview-btn" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Hide node inspector" class="inline-flex items-center justify-center w-7 h-7 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-body-md" aria-hidden="true">close</span>
+          </button>
+        </div>
+
+        <div id="inspector-body" class="flex-1 p-gutter-md flex flex-col gap-gutter-md overflow-y-auto"></div>
+      </aside>
+    </div>
+
+    <!-- Bottom Vim Status Bar -->
+    <footer class="h-8 px-gutter-md flex items-center justify-between gap-gutter-md bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border-t border-light-outline-variant dark:border-dark-outline-variant font-body">
+      <div class="flex items-center gap-gutter-md">
+        <!-- COMPONENT: badge-status -->
+        <span id="vim-mode-pill" data-component-id="badge-status" data-component-type="badge" data-component-variant="status" role="status" class="inline-flex items-center px-gutter-sm py-0.5 rounded-sm bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label">
+          <span id="vim-mode-text" data-design-text-token="label-sm" class="text-label-sm">NORMAL</span>
+        </span>
+
+        <span id="cursor-coords" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+          Node 4/6 • Seq Scan
+        </span>
+
+        <span id="status-feedback" class="font-body text-body-sm text-light-primary dark:text-dark-primary">
+          Ready
+        </span>
+      </div>
+
+      <div class="hidden md:flex items-center gap-gutter-md font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+        <span class="inline-flex items-center gap-1">
+          <kbd data-component-id="kbd-default" data-component-type="kbd" data-component-variant="default" class="inline-flex items-center justify-center min-w-5 px-1.5 py-0.5 rounded-sm bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-mono"><span data-design-text-token="mono-xs" class="text-mono-xs">jk</span></kbd>
+          <span>nav</span>
+        </span>
+        <span class="inline-flex items-center gap-1">
+          <kbd data-component-id="kbd-default" data-component-type="kbd" data-component-variant="default" class="inline-flex items-center justify-center min-w-5 px-1.5 py-0.5 rounded-sm bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-mono"><span data-design-text-token="mono-xs" class="text-mono-xs">1-2</span></kbd>
+          <span>view</span>
+        </span>
+        <span class="inline-flex items-center gap-1">
+          <kbd data-component-id="kbd-default" data-component-type="kbd" data-component-variant="default" class="inline-flex items-center justify-center min-w-5 px-1.5 py-0.5 rounded-sm bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-mono"><span data-design-text-token="mono-xs" class="text-mono-xs">yp</span></kbd>
+          <span>copy plan</span>
+        </span>
+        <span class="inline-flex items-center gap-1">
+          <kbd data-component-id="kbd-default" data-component-type="kbd" data-component-variant="default" class="inline-flex items-center justify-center min-w-5 px-1.5 py-0.5 rounded-sm bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-mono"><span data-design-text-token="mono-xs" class="text-mono-xs">p</span></kbd>
+          <span>inspector</span>
+        </span>
+        <span class="inline-flex items-center gap-1">
+          <kbd data-component-id="kbd-default" data-component-type="kbd" data-component-variant="default" class="inline-flex items-center justify-center min-w-5 px-1.5 py-0.5 rounded-sm bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-mono"><span data-design-text-token="mono-xs" class="text-mono-xs">?</span></kbd>
+          <span>help</span>
+        </span>
+        <span class="text-light-on-surface dark:text-dark-on-surface">18.60 ms</span>
+      </div>
+    </footer>
+
+  </div>
+
+  <script>
+    (function () {
+      const nodes = [
+        { op: 'Sort', detail: 'Sort Key: mrr_cents DESC', depth: 0, excl: '0.24 ms', incl: '18.18 ms', pct: 2, rows: '4', est: '4', buffers: 'hit=1,420', hotspot: false, filter: 'quicksort • Memory: 25kB', hint: 'Negligible sort cost on 4 aggregated rows.' },
+        { op: 'HashAggregate', detail: 'Group Key: s.tier', depth: 1, excl: '1.54 ms', incl: '17.94 ms', pct: 9, rows: '4', est: '4', buffers: 'hit=1,420', hotspot: false, filter: 'Batches: 1 • Memory: 40kB', hint: 'All groups fit in work_mem without spilling to disk.' },
+        { op: 'Hash Join', detail: "Hash Cond: (o.status = 'captured')", depth: 2, excl: '2.44 ms', incl: '16.40 ms', pct: 13, rows: '11,420', est: '11,200', buffers: 'hit=1,420', hotspot: false, filter: 'Inner Unique: false', hint: 'Row estimate matches actual rows within 2%.' },
+        { op: 'Seq Scan on orders', detail: "Filter: (status = 'captured')", depth: 3, excl: '12.84 ms', incl: '12.84 ms', pct: 71, rows: '11,420', est: '11,200', buffers: 'hit=984', hotspot: true, filter: 'Rows Removed by Filter: 3,400', hint: '71% of execution time. Add a partial index on orders(status) WHERE status = \'captured\' if selectivity drops.' },
+        { op: 'Hash', detail: 'Buckets: 2048 • Batches: 1', depth: 3, excl: '0.32 ms', incl: '1.12 ms', pct: 2, rows: '1,142', est: '1,142', buffers: 'hit=436', hotspot: false, filter: 'Memory Usage: 88kB', hint: 'Single-batch in-memory hash table.' },
+        { op: 'Seq Scan on subscriptions', detail: 'public.subscriptions s', depth: 4, excl: '0.80 ms', incl: '0.80 ms', pct: 4, rows: '1,142', est: '1,142', buffers: 'hit=436', hotspot: false, filter: 'none', hint: 'Small dimension table; sequential scan is optimal.' }
+      ];
+
+      let activeIdx = 3;
+      let previewVisible = true;
+      const planBody = document.getElementById('plan-tree-body');
+      const inspectorTitle = document.getElementById('inspector-node-title');
+      const inspectorBody = document.getElementById('inspector-body');
+      const cursorCoords = document.getElementById('cursor-coords');
+      const statusFeedback = document.getElementById('status-feedback');
+      const rawPlanJson = document.getElementById('raw-plan-json');
+
+      rawPlanJson.textContent = JSON.stringify({
+        Plan: {
+          "Node Type": "Sort",
+          "Actual Total Time": 18.18,
+          "Actual Rows": 4,
+          "Sort Key": ["(sum(o.total_cents)) DESC"],
+          "Plans": [{
+            "Node Type": "HashAggregate",
+            "Group Key": ["s.tier"],
+            "Actual Total Time": 17.94,
+            "Plans": [{
+              "Node Type": "Seq Scan",
+              "Relation Name": "orders",
+              "Actual Total Time": 12.84,
+              "Actual Rows": 11420,
+              "Rows Removed by Filter": 3400,
+              "Shared Hit Blocks": 984
+            }]
+          }]
+        },
+        "Planning Time": 0.42,
+        "Execution Time": 18.18
+      }, null, 2);
+
+      function renderTree() {
+        planBody.innerHTML = nodes.map((n, idx) => {
+          const isSelected = idx === activeIdx;
+          const indentPx = n.depth * 18;
+          const prefix = n.depth > 0 ? '└─ ' : '';
+          const hotspotPill = n.hotspot
+            ? '<span class="ml-2 px-1.5 py-0.5 rounded-sm bg-warning text-on-warning text-mono-xs font-semibold">71%</span>'
+            : '';
+
+          return `
+            <tr data-idx="${idx}" class="plan-row cursor-pointer ${isSelected ? 'bg-light-secondary-container/25 dark:bg-dark-secondary-container/30' : 'hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low'}">
+              <td class="px-gutter-md py-2.5 border-r border-light-outline-variant dark:border-dark-outline-variant">
+                <div class="flex flex-col gap-0.5" style="padding-left: ${indentPx}px">
+                  <div class="flex items-center">
+                    <span class="text-light-on-surface-variant dark:text-dark-on-surface-variant">${prefix}</span>
+                    <span class="font-medium ${isSelected || n.hotspot ? 'text-light-primary dark:text-dark-primary' : 'text-light-on-surface dark:text-dark-on-surface'}">${n.op}</span>
+                    ${hotspotPill}
+                  </div>
+                  <span class="text-mono-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">${n.detail}</span>
+                </div>
+              </td>
+              <td class="px-gutter-md py-2.5 border-r border-light-outline-variant dark:border-dark-outline-variant">
+                <div class="flex flex-col gap-1">
+                  <span class="text-mono-xs text-light-on-surface dark:text-dark-on-surface">${n.excl} <span class="text-light-on-surface-variant dark:text-dark-on-surface-variant">(${n.pct}%)</span></span>
+                  <div class="w-full h-1.5 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high overflow-hidden">
+                    <div class="h-full bg-light-primary dark:bg-dark-primary" style="width: ${n.pct}%"></div>
+                  </div>
+                </div>
+              </td>
+              <td class="px-gutter-md py-2.5 border-r border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface">${n.rows}</td>
+              <td class="px-gutter-md py-2.5 text-mono-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">${n.buffers}</td>
+            </tr>`;
+        }).join('');
+
+        planBody.querySelectorAll('.plan-row').forEach(r => {
+          r.addEventListener('click', () => {
+            activeIdx = Number(r.dataset.idx);
+            renderTree();
+            renderInspector();
+          });
+        });
+
+        cursorCoords.textContent = `Node ${activeIdx + 1}/${nodes.length} • ${nodes[activeIdx].op}`;
+      }
+
+      function renderInspector() {
+        const n = nodes[activeIdx];
+        inspectorTitle.textContent = n.op;
+        inspectorBody.innerHTML = `
+          <div class="grid grid-cols-2 gap-gutter-sm pb-gutter-sm border-b border-light-outline-variant dark:border-dark-outline-variant">
+            <div class="flex flex-col gap-1">
+              <span class="font-label text-label-sm uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant">Exclusive</span>
+              <span class="font-mono text-mono-sm font-medium text-light-primary dark:text-dark-primary tabular-nums">${n.excl}</span>
+            </div>
+            <div class="flex flex-col gap-1">
+              <span class="font-label text-label-sm uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant">Inclusive</span>
+              <span class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums">${n.incl}</span>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-gutter-sm pb-gutter-sm border-b border-light-outline-variant dark:border-dark-outline-variant">
+            <div class="flex flex-col gap-1">
+              <span class="font-label text-label-sm uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant">Actual Rows</span>
+              <span class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums">${n.rows}</span>
+            </div>
+            <div class="flex flex-col gap-1">
+              <span class="font-label text-label-sm uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant">Planned Rows</span>
+              <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">${n.est}</span>
+            </div>
+          </div>
+          <div class="flex flex-col gap-1 pb-gutter-sm border-b border-light-outline-variant dark:border-dark-outline-variant">
+            <span class="font-label text-label-sm uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant">Node Details</span>
+            <span class="font-mono text-mono-xs text-light-on-surface dark:text-dark-on-surface">${n.filter}</span>
+          </div>
+          <div class="flex flex-col gap-1 pb-gutter-sm border-b border-light-outline-variant dark:border-dark-outline-variant">
+            <span class="font-label text-label-sm uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant">Buffers</span>
+            <span class="font-mono text-mono-xs text-light-on-surface dark:text-dark-on-surface">${n.buffers}</span>
+          </div>
+          <div class="p-gutter-sm rounded bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-1">
+            <span class="font-label text-label-sm uppercase text-light-primary dark:text-dark-primary">Planner Note</span>
+            <span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">${n.hint}</span>
+          </div>
+        `;
+      }
+
+      function switchView(view) {
+        document.getElementById('panel-tree').classList.toggle('hidden', view !== 'tree');
+        document.getElementById('panel-json').classList.toggle('hidden', view !== 'json');
+        document.querySelectorAll('.plan-view-tab').forEach(tab => {
+          const isSelected = tab.dataset.view === view;
+          tab.setAttribute('aria-selected', String(isSelected));
+          tab.className = isSelected
+            ? 'plan-view-tab inline-flex items-center gap-gutter-xs h-7 px-gutter-sm rounded bg-light-secondary-container/40 dark:bg-dark-secondary-container/50 border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label'
+            : 'plan-view-tab inline-flex items-center gap-gutter-xs h-7 px-gutter-sm rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface font-label';
+        });
+      }
+
+      document.querySelectorAll('.plan-view-tab').forEach(tab => {
+        tab.addEventListener('click', () => switchView(tab.dataset.view));
+      });
+
+      const workspaceGrid = document.getElementById('workspace-grid');
+      const rowPreviewAside = document.getElementById('row-preview-aside');
+      const togglePreviewBtn = document.getElementById('toggle-preview-btn');
+      const togglePreviewIcon = document.getElementById('toggle-preview-icon');
+
+      function toggleInspector() {
+        previewVisible = !previewVisible;
+        rowPreviewAside.classList.toggle('hidden', !previewVisible);
+        workspaceGrid.classList.toggle('lg:grid-cols-[240px_1fr_340px]', previewVisible);
+        workspaceGrid.classList.toggle('lg:grid-cols-[240px_1fr]', !previewVisible);
+        togglePreviewBtn.setAttribute('aria-pressed', String(previewVisible));
+        togglePreviewIcon.textContent = previewVisible ? 'right_panel_close' : 'right_panel_open';
+        togglePreviewIcon.classList.toggle('text-light-primary', previewVisible);
+        togglePreviewIcon.classList.toggle('dark:text-dark-primary', previewVisible);
+        statusFeedback.textContent = previewVisible ? 'Inspector visible' : 'Inspector hidden';
+      }
+
+      togglePreviewBtn.addEventListener('click', toggleInspector);
+      document.getElementById('close-preview-btn').addEventListener('click', toggleInspector);
+
+      document.getElementById('rerun-plan-btn').addEventListener('click', () => {
+        statusFeedback.textContent = 'Re-ran EXPLAIN (ANALYZE, BUFFERS)';
+      });
+      document.getElementById('copy-plan-btn').addEventListener('click', () => {
+        statusFeedback.textContent = 'Copied EXPLAIN JSON';
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (document.activeElement.tagName === 'INPUT') return;
+        if (e.key === 'j' || e.key === 'ArrowDown') {
+          e.preventDefault();
+          activeIdx = Math.min(nodes.length - 1, activeIdx + 1);
+          renderTree();
+          renderInspector();
+        } else if (e.key === 'k' || e.key === 'ArrowUp') {
+          e.preventDefault();
+          activeIdx = Math.max(0, activeIdx - 1);
+          renderTree();
+          renderInspector();
+        } else if (e.key === 'p') {
+          e.preventDefault();
+          toggleInspector();
+        } else if (e.key === '1') {
+          switchView('tree');
+        } else if (e.key === '2') {
+          switchView('json');
+        }
+      });
+
+      renderTree();
+      renderInspector();
+    })();
+  </script>
+
+
+</body></html>

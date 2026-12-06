@@ -1,0 +1,85 @@
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--gutter-sm);
+  height: 32px;
+  padding: 0 var(--gutter-md);
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  font: var(--text-label-lg);
+  white-space: nowrap;
+  transition:
+    background var(--motion-state),
+    border-color var(--motion-state),
+    color var(--motion-state);
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.btn-sm {
+  height: 24px;
+  padding: 0 var(--gutter-sm);
+  font: var(--text-label-sm);
+  border-radius: var(--radius-sm);
+}
+
+.btn-icon {
+  width: 32px;
+  padding: 0;
+}
+
+.btn-sm.btn-icon {
+  width: 24px;
+}
+
+.btn-primary {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+.btn-primary:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
+
+.btn-tonal {
+  background: var(--surface-container-high);
+  color: var(--on-surface);
+  border-color: var(--outline-variant);
+}
+.btn-tonal:hover:not(:disabled) {
+  background: var(--surface-container-highest);
+}
+
+/* Design "button-secondary": container background + outline border. */
+.btn-secondary {
+  background: var(--surface-container);
+  color: var(--on-surface);
+  border-color: var(--outline-variant);
+}
+.btn-secondary:hover:not(:disabled) {
+  background: var(--surface-container-high);
+}
+
+.btn-ghost {
+  background: transparent;
+  color: var(--on-surface-variant);
+}
+.btn-ghost:hover:not(:disabled) {
+  background: var(--surface-container-high);
+  color: var(--on-surface);
+}
+
+.btn-danger {
+  background: var(--error-container);
+  color: var(--on-error-container);
+}
+.btn-danger:hover:not(:disabled) {
+  filter: brightness(1.15);
+}
+
+.btn-icon.btn-ghost {
+  width: 32px;
+}

@@ -1,0 +1,484 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Quak db — Settings &amp; Keybind Preferences</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#238636',
+        'on-success': '#FFFFFF',
+        'warning': '#9E6A03',
+        'on-warning': '#FFFFFF',
+        'light-primary': '#C2410C',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#9A3412',
+        'light-on-primary-container': '#FFFFFF',
+        'light-secondary': '#8F4D27',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#FFEDD5',
+        'light-on-secondary-container': '#431407',
+        'light-tertiary': '#006398',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#0284C7',
+        'light-on-tertiary-container': '#131313',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F8F9FF',
+        'light-on-background': '#181C22',
+        'light-surface': '#F8F9FF',
+        'light-surface-dim': '#D7DAE3',
+        'light-surface-bright': '#F8F9FF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F1F3FC',
+        'light-surface-container': '#EBEEF7',
+        'light-surface-container-high': '#E5E8F1',
+        'light-surface-container-highest': '#DFE2EB',
+        'light-on-surface': '#181C22',
+        'light-surface-variant': '#F4E8DF',
+        'light-on-surface-variant': '#414754',
+        'light-outline': '#727785',
+        'light-outline-variant': '#DCE1EE',
+        'light-inverse-surface': '#2D3137',
+        'light-inverse-on-surface': '#EEF0F9',
+        'light-inverse-primary': '#FDBA74',
+        'dark-primary': '#FB923C',
+        'dark-on-primary': '#1A0900',
+        'dark-primary-container': '#C2410C',
+        'dark-on-primary-container': '#FFFFFF',
+        'dark-secondary': '#FDBA74',
+        'dark-on-secondary': '#2E1200',
+        'dark-secondary-container': '#4A2208',
+        'dark-on-secondary-container': '#FFEDD5',
+        'dark-tertiary': '#7DD3FC',
+        'dark-on-tertiary': '#003351',
+        'dark-tertiary-container': '#0369A1',
+        'dark-on-tertiary-container': '#E0F2FE',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#10141A',
+        'dark-on-background': '#DFE2EB',
+        'dark-surface': '#10141A',
+        'dark-surface-dim': '#10141A',
+        'dark-surface-bright': '#353940',
+        'dark-surface-container-lowest': '#0A0E14',
+        'dark-surface-container-low': '#181C22',
+        'dark-surface-container': '#1C2026',
+        'dark-surface-container-high': '#262A31',
+        'dark-surface-container-highest': '#31353C',
+        'dark-on-surface': '#DFE2EB',
+        'dark-surface-variant': '#362C25',
+        'dark-on-surface-variant': '#C1C6D6',
+        'dark-outline': '#8B909F',
+        'dark-outline-variant': '#262C36',
+        'dark-inverse-surface': '#DFE2EB',
+        'dark-inverse-on-surface': '#2D3137',
+        'dark-inverse-primary': '#C2410C',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '14px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Geist"', 'sans-serif'],
+        'headline': ['"Geist"', 'sans-serif'],
+        'title': ['"Geist"', 'sans-serif'],
+        'body': ['"Geist"', 'sans-serif'],
+        'label': ['"Geist"', 'sans-serif'],
+        'mono': ['"Geist Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-lg': ['22px', { lineHeight: '28px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.4px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+        'mono-xs': ['11px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '80ms',
+        'surface-enter': '150ms',
+        'surface-exit': '120ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600&amp;family=Geist:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body class="bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body antialiased selection:bg-light-primary/20 dark:selection:bg-dark-primary/30">
+
+  <div class="min-h-[1024px] flex flex-col bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Top Titlebar / Command Header -->
+    <header class="h-10 px-gutter-md flex items-center justify-between gap-gutter-md bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border-b border-light-outline-variant dark:border-dark-outline-variant">
+      <div class="flex items-center gap-gutter-md">
+        <div class="flex items-center gap-gutter-sm">
+          <svg class="w-5 h-5 text-light-primary dark:text-dark-primary shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18.5 9.5H21.5L19.5 11.5C18.8 12.2 17.5 12.3 16.5 12C16.2 14.5 14.5 19 9.5 19C5 19 2.5 16.5 2.5 12.5C2.5 11.2 3.2 10.5 4.2 11.2C5.2 11.9 6.5 12 7.8 11.5C8.5 11.2 9 10.5 9.2 9.5C9.4 7.2 11.2 5 14 5C16.5 5 18.2 6.8 18.5 9.5Z"></path>
+            <path d="M7.5 15C9.5 15.5 11.5 14.8 12.5 13.5"></path>
+            <circle cx="15" cy="8.5" r="0.8" fill="currentColor" stroke="none"></circle>
+          </svg>
+          <span class="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">Quak db</span>
+        </div>
+
+        <span class="text-light-outline-variant dark:text-dark-outline-variant">/</span>
+
+        <!-- Minimal Connection Indicator -->
+        <div class="flex items-center gap-gutter-xs">
+          <!-- COMPONENT: badge-dot -->
+          <span data-component-id="badge-dot" data-component-type="badge" data-component-variant="dot" role="status" aria-label="Database connected" class="inline-block w-2 h-2 rounded-full bg-success"></span>
+          <span class="font-mono text-mono-xs text-light-on-surface dark:text-dark-on-surface">prod-analytics-db</span>
+          <span class="font-mono text-mono-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">pg 16.4</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main 2-Pane Settings Body -->
+    <div class="flex-1 grid grid-cols-1 lg:grid-cols-[240px_1fr] min-h-0">
+
+      <!-- 1. Settings Categories Sidebar -->
+      <aside class="flex flex-col bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border-b lg:border-b-0 lg:border-r border-light-outline-variant dark:border-dark-outline-variant">
+        <div class="p-gutter-md flex flex-col gap-gutter-sm">
+          <!-- COMPONENT: input-field-icon -->
+          <label data-component-id="input-field-icon" data-component-type="input-field" data-component-variant="with-icon" class="flex flex-col gap-gutter-xs w-full">
+            <span data-design-text-token="label-sm" class="sr-only text-label-sm">Filter settings</span>
+            <div class="relative flex items-center">
+              <span aria-hidden="true" class="material-symbols-outlined text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant absolute left-2.5 pointer-events-none">search</span>
+              <input id="settings-search-input" type="search" placeholder="Filter keybinds..." class="w-full pl-8 pr-gutter-sm py-1.5 rounded bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-sm text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant/60 dark:placeholder:text-dark-on-surface-variant/60 focus:outline-none focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary">
+            </div>
+          </label>
+        </div>
+
+        <div class="flex-1 px-gutter-sm pb-gutter-md flex flex-col gap-gutter-xs overflow-y-auto">
+          <div class="px-gutter-sm py-1 text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            <span class="font-mono text-mono-xs uppercase">Preferences</span>
+          </div>
+
+          <ul class="flex flex-col gap-0.5" role="tablist" aria-label="Settings sections">
+            <li>
+              <button type="button" role="tab" aria-selected="true" data-cat="vim" class="cat-btn w-full flex items-center justify-between px-gutter-sm py-1.5 rounded bg-light-secondary-container/40 dark:bg-dark-secondary-container/50 text-light-on-surface dark:text-dark-on-surface text-left">
+                <span class="font-body text-body-sm font-medium">Vim Keybinds</span>
+                <span class="font-mono text-mono-xs text-light-primary dark:text-dark-primary">1</span>
+              </button>
+            </li>
+            <li>
+              <button type="button" role="tab" aria-selected="false" data-cat="themes" class="cat-btn w-full flex items-center justify-between px-gutter-sm py-1.5 rounded hover:bg-light-surface-container dark:hover:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface text-left">
+                <span class="font-body text-body-sm">Appearance &amp; Themes</span>
+                <span class="font-mono text-mono-xs">2</span>
+              </button>
+            </li>
+            <li>
+              <button type="button" role="tab" aria-selected="false" data-cat="grid" class="cat-btn w-full flex items-center justify-between px-gutter-sm py-1.5 rounded hover:bg-light-surface-container dark:hover:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface text-left">
+                <span class="font-body text-body-sm">Query &amp; Grid</span>
+                <span class="font-mono text-mono-xs">3</span>
+              </button>
+            </li>
+          </ul>
+        </div>
+      </aside>
+
+      <!-- 2. Main Settings Content -->
+      <main class="flex flex-col min-w-0 bg-light-surface dark:bg-dark-surface overflow-y-auto p-gutter-xl">
+        <div class="max-w-3xl w-full mx-auto flex flex-col gap-gutter-xl">
+
+          <!-- Page Header -->
+          <div class="flex flex-wrap items-center justify-between gap-gutter-md pb-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant">
+            <div class="flex flex-col gap-1">
+              <h1 id="section-title" class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">Vim Keybinds</h1>
+              <p id="section-subtitle" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Modal navigation, cell editing, and clipboard chords active across grids, schemas, and query results.
+              </p>
+            </div>
+
+            <div class="flex items-center gap-gutter-xs">
+              <button id="reset-btn" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="inline-flex items-center justify-center gap-gutter-xs h-7 px-gutter-sm rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary transition-colors duration-state-change ease-state-change">
+                <span class="text-label-lg" data-design-text-token="label-lg">Reset defaults</span>
+                <kbd data-component-id="kbd-default" data-component-type="kbd" data-component-variant="default" class="inline-flex items-center justify-center min-w-5 px-1.5 py-0.5 rounded-sm bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-mono"><span data-design-text-token="mono-xs" class="text-mono-xs">r</span></kbd>
+              </button>
+
+              <button id="save-btn" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="inline-flex items-center justify-center gap-gutter-xs h-7 px-gutter-sm rounded border border-transparent bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary transition-opacity duration-state-change ease-state-change">
+                <span class="text-label-lg" data-design-text-token="label-lg">Save</span>
+                <kbd data-component-id="kbd-inverted" data-component-type="kbd" data-component-variant="inverted" class="inline-flex items-center justify-center min-w-5 px-1.5 py-0.5 rounded-sm bg-light-on-primary/15 dark:bg-dark-on-primary/20 border border-light-on-primary/30 dark:border-dark-on-primary/30 text-light-on-primary dark:text-dark-on-primary font-mono"><span data-design-text-token="mono-xs" class="text-mono-xs">s</span></kbd>
+              </button>
+            </div>
+          </div>
+
+          <!-- Panel 1: Vim Keybinds -->
+          <section id="panel-vim" class="flex flex-col gap-gutter-lg">
+            <!-- Modal Behavior Toggles -->
+            <div class="rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
+              <div class="px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-md">
+                <div class="flex flex-col">
+                  <span class="font-body text-body-md font-medium text-light-on-surface dark:text-dark-on-surface">Modal Vim navigation</span>
+                  <span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Use NORMAL, INSERT, and VISUAL modes in data grids and inspectors.</span>
+                </div>
+                <button type="button" role="switch" aria-checked="true" class="toggle-switch w-10 h-5 rounded-full bg-light-primary dark:bg-dark-primary p-0.5 flex items-center justify-end transition-colors duration-state-change">
+                  <span class="w-4 h-4 rounded-full bg-light-on-primary dark:bg-dark-on-primary"></span>
+                </button>
+              </div>
+
+              <div class="px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-md">
+                <div class="flex flex-col">
+                  <span class="font-body text-body-md font-medium text-light-on-surface dark:text-dark-on-surface">Escape exits cell editing</span>
+                  <span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Return to NORMAL mode immediately on Esc without committing to Postgres.</span>
+                </div>
+                <button type="button" role="switch" aria-checked="true" class="toggle-switch w-10 h-5 rounded-full bg-light-primary dark:bg-dark-primary p-0.5 flex items-center justify-end transition-colors duration-state-change">
+                  <span class="w-4 h-4 rounded-full bg-light-on-primary dark:bg-dark-on-primary"></span>
+                </button>
+              </div>
+
+              <div class="px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-md">
+                <div class="flex flex-col">
+                  <span class="font-body text-body-md font-medium text-light-on-surface dark:text-dark-on-surface">Relative row numbers</span>
+                  <span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Show distance from the active row for count-prefixed motions (e.g. 5j).</span>
+                </div>
+                <button type="button" role="switch" aria-checked="false" class="toggle-switch w-10 h-5 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high p-0.5 flex items-center justify-start transition-colors duration-state-change">
+                  <span class="w-4 h-4 rounded-full bg-light-on-surface-variant dark:bg-dark-on-surface-variant"></span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Keybind Reference Table -->
+            <div class="rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest overflow-hidden">
+              <table class="w-full border-collapse text-left">
+                <thead class="bg-light-surface-container-low dark:bg-dark-surface-container-low border-b border-light-outline-variant dark:border-dark-outline-variant">
+                  <tr>
+                    <th scope="col" class="px-gutter-md py-2 font-mono text-mono-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">Action</th>
+                    <th scope="col" class="px-gutter-md py-2 font-mono text-mono-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">Context</th>
+                    <th scope="col" class="px-gutter-md py-2 text-right font-mono text-mono-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">Keybind</th>
+                  </tr>
+                </thead>
+                <tbody id="keymap-body" class="divide-y divide-light-outline-variant dark:divide-dark-outline-variant text-body-sm"></tbody>
+              </table>
+            </div>
+          </section>
+
+          <!-- Panel 2: Appearance & Themes -->
+          <section id="panel-themes" class="hidden flex flex-col gap-gutter-lg">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
+              <button type="button" class="theme-card p-gutter-md rounded border-2 border-light-primary dark:border-dark-primary bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest text-left flex flex-col gap-1">
+                <span class="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">GitHub Dark (Default)</span>
+                <span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Obsidian neutrals with vibrant orange focus accents.</span>
+              </button>
+              <button type="button" class="theme-card p-gutter-md rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest text-left flex flex-col gap-1 hover:border-light-primary dark:hover:border-dark-primary">
+                <span class="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">GitHub Light</span>
+                <span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Crisp daylight surfaces for high-ambient rooms.</span>
+              </button>
+            </div>
+          </section>
+
+          <!-- Panel 3: Query & Grid -->
+          <section id="panel-grid" class="hidden flex flex-col gap-gutter-lg">
+            <div class="rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
+              <div class="px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-md">
+                <div class="flex flex-col">
+                  <span class="font-body text-body-md font-medium text-light-on-surface dark:text-dark-on-surface">Default row limit</span>
+                  <span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Applied automatically when previewing large tables.</span>
+                </div>
+                <span class="font-mono text-mono-sm text-light-primary dark:text-dark-primary tabular-nums">250 rows</span>
+              </div>
+              <div class="px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-md">
+                <div class="flex flex-col">
+                  <span class="font-body text-body-md font-medium text-light-on-surface dark:text-dark-on-surface">Wrap staged edits in transaction</span>
+                  <span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Execute cell updates inside BEGIN / COMMIT so partial failures roll back.</span>
+                </div>
+                <span class="font-mono text-mono-sm text-success">Enabled</span>
+              </div>
+            </div>
+          </section>
+
+        </div>
+      </main>
+    </div>
+
+    <!-- Bottom Vim Status Bar -->
+    <footer class="h-8 px-gutter-md flex items-center justify-between gap-gutter-md bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border-t border-light-outline-variant dark:border-dark-outline-variant font-body">
+      <div class="flex items-center gap-gutter-md">
+        <!-- COMPONENT: badge-status -->
+        <span id="vim-mode-pill" data-component-id="badge-status" data-component-type="badge" data-component-variant="status" role="status" class="inline-flex items-center px-gutter-sm py-0.5 rounded-sm bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label">
+          <span id="vim-mode-text" data-design-text-token="label-sm" class="text-label-sm">NORMAL</span>
+        </span>
+
+        <span id="cursor-coords" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+          Settings • Vim Keybinds
+        </span>
+
+        <span id="status-feedback" class="font-body text-body-sm text-light-primary dark:text-dark-primary">
+          Ready
+        </span>
+      </div>
+
+      <div class="hidden md:flex items-center gap-gutter-md font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+        <span class="inline-flex items-center gap-1">
+          <kbd data-component-id="kbd-default" data-component-type="kbd" data-component-variant="default" class="inline-flex items-center justify-center min-w-5 px-1.5 py-0.5 rounded-sm bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-mono"><span data-design-text-token="mono-xs" class="text-mono-xs">1-3</span></kbd>
+          <span>section</span>
+        </span>
+        <span class="inline-flex items-center gap-1">
+          <kbd data-component-id="kbd-default" data-component-type="kbd" data-component-variant="default" class="inline-flex items-center justify-center min-w-5 px-1.5 py-0.5 rounded-sm bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-mono"><span data-design-text-token="mono-xs" class="text-mono-xs">/</span></kbd>
+          <span>filter</span>
+        </span>
+        <span class="inline-flex items-center gap-1">
+          <kbd data-component-id="kbd-default" data-component-type="kbd" data-component-variant="default" class="inline-flex items-center justify-center min-w-5 px-1.5 py-0.5 rounded-sm bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-mono"><span data-design-text-token="mono-xs" class="text-mono-xs">s</span></kbd>
+          <span>save</span>
+        </span>
+        <span class="inline-flex items-center gap-1">
+          <kbd data-component-id="kbd-default" data-component-type="kbd" data-component-variant="default" class="inline-flex items-center justify-center min-w-5 px-1.5 py-0.5 rounded-sm bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-mono"><span data-design-text-token="mono-xs" class="text-mono-xs">?</span></kbd>
+          <span>help</span>
+        </span>
+      </div>
+    </footer>
+
+  </div>
+
+  <script>
+    (function () {
+      const keymaps = [
+        { action: 'Navigate grid / list', context: 'Global', keys: ['hjkl'] },
+        { action: 'Edit selected cell (INSERT)', context: 'Table Grid', keys: ['i'] },
+        { action: 'Visual row selection', context: 'Table Grid', keys: ['v'] },
+        { action: 'Copy active row (TSV)', context: 'Table / Query', keys: ['yy'] },
+        { action: 'Copy active row as JSON', context: 'Table / Query', keys: ['yj'] },
+        { action: 'Toggle Row Preview / Inspector', context: 'Workspace', keys: ['p'] },
+        { action: 'Focus WHERE filter bar', context: 'Table Grid', keys: ['/'] },
+        { action: 'Run query / Commit edits', context: 'Editor / Diff', keys: ['↵'] },
+        { action: 'Open Command Palette', context: 'Global', keys: ['Cmd', 'K'] }
+      ];
+
+      const keymapBody = document.getElementById('keymap-body');
+      const searchInput = document.getElementById('settings-search-input');
+      const statusFeedback = document.getElementById('status-feedback');
+      const cursorCoords = document.getElementById('cursor-coords');
+
+      function renderKeymaps() {
+        const q = searchInput.value.trim().toLowerCase();
+        const filtered = keymaps.filter(k =>
+          !q || k.action.toLowerCase().includes(q) || k.context.toLowerCase().includes(q) || k.keys.join(' ').toLowerCase().includes(q)
+        );
+        keymapBody.innerHTML = filtered.map(k => {
+          const caps = k.keys.map(key =>
+            `<kbd class="inline-flex items-center justify-center min-w-5 px-1.5 py-0.5 rounded-sm bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-mono"><span class="text-mono-xs">${key}</span></kbd>`
+          ).join(' ');
+          return `
+            <tr class="hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low">
+              <td class="px-gutter-md py-2.5 font-medium text-light-on-surface dark:text-dark-on-surface">${k.action}</td>
+              <td class="px-gutter-md py-2.5 font-mono text-mono-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">${k.context}</td>
+              <td class="px-gutter-md py-2.5 text-right"><span class="inline-flex items-center gap-1">${caps}</span></td>
+            </tr>`;
+        }).join('');
+      }
+
+      const meta = {
+        vim: ['Vim Keybinds', 'Modal navigation, cell editing, and clipboard chords active across grids, schemas, and query results.'],
+        themes: ['Appearance & Themes', 'Switch between GitHub Dark and GitHub Light polarity and typography presets.'],
+        grid: ['Query & Grid', 'Configure default row limits, transaction wrapping, and export formatting.']
+      };
+
+      function switchCat(cat) {
+        ['vim', 'themes', 'grid'].forEach(c => {
+          document.getElementById(`panel-${c}`).classList.toggle('hidden', c !== cat);
+        });
+        document.querySelectorAll('.cat-btn').forEach(btn => {
+          const active = btn.dataset.cat === cat;
+          btn.setAttribute('aria-selected', String(active));
+          btn.className = active
+            ? 'cat-btn w-full flex items-center justify-between px-gutter-sm py-1.5 rounded bg-light-secondary-container/40 dark:bg-dark-secondary-container/50 text-light-on-surface dark:text-dark-on-surface text-left'
+            : 'cat-btn w-full flex items-center justify-between px-gutter-sm py-1.5 rounded hover:bg-light-surface-container dark:hover:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface text-left';
+        });
+        document.getElementById('section-title').textContent = meta[cat][0];
+        document.getElementById('section-subtitle').textContent = meta[cat][1];
+        cursorCoords.textContent = `Settings • ${meta[cat][0]}`;
+      }
+
+      document.querySelectorAll('.cat-btn').forEach(btn => {
+        btn.addEventListener('click', () => switchCat(btn.dataset.cat));
+      });
+
+      document.querySelectorAll('.toggle-switch').forEach(sw => {
+        sw.addEventListener('click', () => {
+          const checked = sw.getAttribute('aria-checked') === 'true';
+          const next = !checked;
+          sw.setAttribute('aria-checked', String(next));
+          sw.className = next
+            ? 'toggle-switch w-10 h-5 rounded-full bg-light-primary dark:bg-dark-primary p-0.5 flex items-center justify-end transition-colors duration-state-change'
+            : 'toggle-switch w-10 h-5 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high p-0.5 flex items-center justify-start transition-colors duration-state-change';
+          sw.firstElementChild.className = next
+            ? 'w-4 h-4 rounded-full bg-light-on-primary dark:bg-dark-on-primary'
+            : 'w-4 h-4 rounded-full bg-light-on-surface-variant dark:bg-dark-on-surface-variant';
+        });
+      });
+
+      searchInput.addEventListener('input', renderKeymaps);
+      document.getElementById('save-btn').addEventListener('click', () => { statusFeedback.textContent = 'Preferences saved'; });
+      document.getElementById('reset-btn').addEventListener('click', () => { statusFeedback.textContent = 'Defaults restored'; });
+
+      document.addEventListener('keydown', (e) => {
+        if (document.activeElement.tagName === 'INPUT') {
+          if (e.key === 'Escape') document.activeElement.blur();
+          return;
+        }
+        if (e.key === '/') { e.preventDefault(); searchInput.focus(); }
+        else if (e.key === '1') switchCat('vim');
+        else if (e.key === '2') switchCat('themes');
+        else if (e.key === '3') switchCat('grid');
+        else if (e.key === 's') { statusFeedback.textContent = 'Preferences saved'; }
+        else if (e.key === 'r') { statusFeedback.textContent = 'Defaults restored'; }
+      });
+
+      renderKeymaps();
+    })();
+  </script>
+
+
+</body></html>

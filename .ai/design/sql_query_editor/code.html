@@ -1,0 +1,759 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Quak db — SQL Query Editor</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#238636',
+        'on-success': '#FFFFFF',
+        'warning': '#9E6A03',
+        'on-warning': '#FFFFFF',
+        'light-primary': '#C2410C',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#9A3412',
+        'light-on-primary-container': '#FFFFFF',
+        'light-secondary': '#8F4D27',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#FFEDD5',
+        'light-on-secondary-container': '#431407',
+        'light-tertiary': '#006398',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#0284C7',
+        'light-on-tertiary-container': '#131313',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F8F9FF',
+        'light-on-background': '#181C22',
+        'light-surface': '#F8F9FF',
+        'light-surface-dim': '#D7DAE3',
+        'light-surface-bright': '#F8F9FF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F1F3FC',
+        'light-surface-container': '#EBEEF7',
+        'light-surface-container-high': '#E5E8F1',
+        'light-surface-container-highest': '#DFE2EB',
+        'light-on-surface': '#181C22',
+        'light-surface-variant': '#F4E8DF',
+        'light-on-surface-variant': '#414754',
+        'light-outline': '#727785',
+        'light-outline-variant': '#DCE1EE',
+        'light-inverse-surface': '#2D3137',
+        'light-inverse-on-surface': '#EEF0F9',
+        'light-inverse-primary': '#FDBA74',
+        'dark-primary': '#FB923C',
+        'dark-on-primary': '#1A0900',
+        'dark-primary-container': '#C2410C',
+        'dark-on-primary-container': '#FFFFFF',
+        'dark-secondary': '#FDBA74',
+        'dark-on-secondary': '#2E1200',
+        'dark-secondary-container': '#4A2208',
+        'dark-on-secondary-container': '#FFEDD5',
+        'dark-tertiary': '#7DD3FC',
+        'dark-on-tertiary': '#003351',
+        'dark-tertiary-container': '#0369A1',
+        'dark-on-tertiary-container': '#E0F2FE',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#10141A',
+        'dark-on-background': '#DFE2EB',
+        'dark-surface': '#10141A',
+        'dark-surface-dim': '#10141A',
+        'dark-surface-bright': '#353940',
+        'dark-surface-container-lowest': '#0A0E14',
+        'dark-surface-container-low': '#181C22',
+        'dark-surface-container': '#1C2026',
+        'dark-surface-container-high': '#262A31',
+        'dark-surface-container-highest': '#31353C',
+        'dark-on-surface': '#DFE2EB',
+        'dark-surface-variant': '#362C25',
+        'dark-on-surface-variant': '#C1C6D6',
+        'dark-outline': '#8B909F',
+        'dark-outline-variant': '#262C36',
+        'dark-inverse-surface': '#DFE2EB',
+        'dark-inverse-on-surface': '#2D3137',
+        'dark-inverse-primary': '#C2410C',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '14px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Geist"', 'sans-serif'],
+        'headline': ['"Geist"', 'sans-serif'],
+        'title': ['"Geist"', 'sans-serif'],
+        'body': ['"Geist"', 'sans-serif'],
+        'label': ['"Geist"', 'sans-serif'],
+        'mono': ['"Geist Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-lg': ['22px', { lineHeight: '28px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.4px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+        'mono-xs': ['11px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '80ms',
+        'surface-enter': '150ms',
+        'surface-exit': '120ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600&amp;family=Geist:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body class="bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body antialiased selection:bg-light-primary/20 dark:selection:bg-dark-primary/30">
+
+  <div class="min-h-[1024px] flex flex-col bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Top Titlebar / Command Header -->
+    <header class="h-10 px-gutter-md flex items-center justify-between gap-gutter-md bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border-b border-light-outline-variant dark:border-dark-outline-variant">
+      <div class="flex items-center gap-gutter-md">
+        <div class="flex items-center gap-gutter-sm">
+          <svg class="w-5 h-5 text-light-primary dark:text-dark-primary shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18.5 9.5H21.5L19.5 11.5C18.8 12.2 17.5 12.3 16.5 12C16.2 14.5 14.5 19 9.5 19C5 19 2.5 16.5 2.5 12.5C2.5 11.2 3.2 10.5 4.2 11.2C5.2 11.9 6.5 12 7.8 11.5C8.5 11.2 9 10.5 9.2 9.5C9.4 7.2 11.2 5 14 5C16.5 5 18.2 6.8 18.5 9.5Z"></path>
+            <path d="M7.5 15C9.5 15.5 11.5 14.8 12.5 13.5"></path>
+            <circle cx="15" cy="8.5" r="0.8" fill="currentColor" stroke="none"></circle>
+          </svg>
+          <span class="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">Quak db</span>
+        </div>
+
+        <span class="text-light-outline-variant dark:text-dark-outline-variant">/</span>
+
+        <!-- Minimal Connection Indicator -->
+        <div class="flex items-center gap-gutter-xs">
+          <!-- COMPONENT: badge-dot -->
+          <span data-component-id="badge-dot" data-component-type="badge" data-component-variant="dot" role="status" aria-label="Database connected" class="inline-block w-2 h-2 rounded-full bg-success"></span>
+          <span class="font-mono text-mono-xs text-light-on-surface dark:text-dark-on-surface">prod-analytics-db</span>
+          <span class="font-mono text-mono-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">pg 16.4</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main 3-Pane IDE Body -->
+    <div id="workspace-grid" class="flex-1 grid grid-cols-1 lg:grid-cols-[240px_1fr_340px] min-h-0">
+
+      <!-- 1. Saved Queries & Schema Reference Sidebar -->
+      <aside class="flex flex-col bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border-b lg:border-b-0 lg:border-r border-light-outline-variant dark:border-dark-outline-variant">
+        <div class="p-gutter-md flex flex-col gap-gutter-sm">
+          <!-- COMPONENT: input-field-icon -->
+          <label data-component-id="input-field-icon" data-component-type="input-field" data-component-variant="with-icon" class="flex flex-col gap-gutter-xs w-full">
+            <span data-design-text-token="label-sm" class="sr-only text-label-sm">Filter queries or tables</span>
+            <div class="relative flex items-center">
+              <span aria-hidden="true" class="material-symbols-outlined text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant absolute left-2.5 pointer-events-none">search</span>
+              <input id="sidebar-search-input" type="search" placeholder="Filter queries..." class="w-full pl-8 pr-gutter-sm py-1.5 rounded bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-sm text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant/60 dark:placeholder:text-dark-on-surface-variant/60 focus:outline-none focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary">
+            </div>
+          </label>
+        </div>
+
+        <div class="flex-1 px-gutter-sm pb-gutter-md flex flex-col gap-gutter-xs overflow-y-auto">
+          <div class="flex items-center justify-between px-gutter-sm py-1 text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            <span class="font-mono text-mono-xs uppercase">Saved queries</span>
+            <span class="font-mono text-mono-xs tabular-nums">3</span>
+          </div>
+
+          <ul id="query-list" class="flex flex-col gap-0.5" role="listbox" aria-label="Saved SQL queries">
+            <li>
+              <button type="button" data-query="mrr" class="query-nav-item w-full flex items-center justify-between px-gutter-sm py-1.5 rounded bg-light-secondary-container/40 dark:bg-dark-secondary-container/50 text-light-on-surface dark:text-dark-on-surface text-left">
+                <span class="font-mono text-mono-sm font-medium">mrr_by_plan.sql</span>
+                <span class="font-mono text-mono-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">18ms</span>
+              </button>
+            </li>
+            <li>
+              <button type="button" data-query="failed" class="query-nav-item w-full flex items-center justify-between px-gutter-sm py-1.5 rounded hover:bg-light-surface-container dark:hover:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface text-left">
+                <span class="font-mono text-mono-sm">failed_orders_24h.sql</span>
+                <span class="font-mono text-mono-xs">11ms</span>
+              </button>
+            </li>
+            <li>
+              <button type="button" data-query="seats" class="query-nav-item w-full flex items-center justify-between px-gutter-sm py-1.5 rounded hover:bg-light-surface-container dark:hover:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface text-left">
+                <span class="font-mono text-mono-sm">active_seats.sql</span>
+                <span class="font-mono text-mono-xs">24ms</span>
+              </button>
+            </li>
+          </ul>
+
+          <div class="mt-gutter-sm flex items-center justify-between px-gutter-sm py-1 text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            <span class="font-mono text-mono-xs uppercase">Schema • public</span>
+            <span class="font-mono text-mono-xs tabular-nums">4</span>
+          </div>
+
+          <ul class="flex flex-col gap-0.5 text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            <li class="flex items-center justify-between px-gutter-sm py-1">
+              <span class="font-mono text-mono-xs">orders</span>
+              <span class="font-mono text-mono-xs tabular-nums">6 cols</span>
+            </li>
+            <li class="flex items-center justify-between px-gutter-sm py-1">
+              <span class="font-mono text-mono-xs">subscriptions</span>
+              <span class="font-mono text-mono-xs tabular-nums">5 cols</span>
+            </li>
+            <li class="flex items-center justify-between px-gutter-sm py-1">
+              <span class="font-mono text-mono-xs">users</span>
+              <span class="font-mono text-mono-xs tabular-nums">5 cols</span>
+            </li>
+            <li class="flex items-center justify-between px-gutter-sm py-1">
+              <span class="font-mono text-mono-xs">webhook_events</span>
+              <span class="font-mono text-mono-xs tabular-nums">5 cols</span>
+            </li>
+          </ul>
+        </div>
+      </aside>
+
+      <!-- 2. Center SQL Editor & Results Split -->
+      <main class="flex flex-col min-w-0 bg-light-surface dark:bg-dark-surface">
+
+        <!-- Compact Open Query Tabs -->
+        <div class="flex items-center justify-between px-gutter-md bg-light-surface-container-low dark:bg-dark-surface-container-low border-b border-light-outline-variant dark:border-dark-outline-variant">
+          <div class="flex items-center">
+            <div class="flex items-center gap-gutter-xs px-gutter-md py-1 bg-light-surface dark:bg-dark-surface border-t-2 border-t-light-primary dark:border-t-dark-primary border-r border-r-light-outline-variant dark:border-r-dark-outline-variant">
+              <span class="material-symbols-outlined text-body-sm text-light-primary dark:text-dark-primary" aria-hidden="true">code</span>
+              <span id="active-tab-name" class="font-mono text-mono-sm font-medium text-light-on-surface dark:text-dark-on-surface">mrr_by_plan.sql</span>
+            </div>
+            <div class="flex items-center gap-gutter-xs px-gutter-md py-1 text-light-on-surface-variant dark:text-dark-on-surface-variant border-r border-r-light-outline-variant dark:border-r-dark-outline-variant">
+              <span class="material-symbols-outlined text-body-sm" aria-hidden="true">code</span>
+              <span class="font-mono text-mono-sm">scratch_2.sql</span>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-gutter-sm">
+            <span class="font-mono text-mono-xs text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">PostgreSQL 16.4</span>
+          </div>
+        </div>
+
+        <!-- SQL Execution Toolbar -->
+        <div class="px-gutter-md py-gutter-sm bg-light-surface dark:bg-dark-surface border-b border-light-outline-variant dark:border-dark-outline-variant flex flex-wrap items-center justify-between gap-gutter-sm">
+          <div class="flex items-center gap-gutter-xs">
+            <!-- COMPONENT: button-primary -->
+            <button id="run-sql-btn" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="inline-flex items-center justify-center gap-gutter-xs h-7 px-gutter-sm rounded border border-transparent bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary transition-opacity duration-state-change ease-state-change">
+              <span class="text-label-lg" data-design-text-token="label-lg">Run query</span>
+              <!-- COMPONENT: kbd-inverted -->
+              <kbd data-component-id="kbd-inverted" data-component-type="kbd" data-component-variant="inverted" aria-label="Enter" class="inline-flex items-center justify-center min-w-5 px-1.5 py-0.5 rounded-sm bg-light-on-primary/15 dark:bg-dark-on-primary/20 border border-light-on-primary/30 dark:border-dark-on-primary/30 text-light-on-primary dark:text-dark-on-primary font-mono">
+                <span class="material-symbols-outlined text-body-sm" aria-hidden="true">keyboard_return</span>
+              </kbd>
+            </button>
+
+            <!-- COMPONENT: button-secondary -->
+            <button id="format-sql-btn" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="inline-flex items-center justify-center gap-gutter-xs h-7 px-gutter-sm rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary transition-colors duration-state-change ease-state-change">
+              <span class="text-label-lg" data-design-text-token="label-lg">Format</span>
+              <kbd data-component-id="kbd-default" data-component-type="kbd" data-component-variant="default" class="inline-flex items-center justify-center min-w-5 px-1.5 py-0.5 rounded-sm bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-mono">
+                <span data-design-text-token="mono-xs" class="text-mono-xs">=</span>
+              </kbd>
+            </button>
+
+            <!-- COMPONENT: button-secondary -->
+            <button id="explain-sql-btn" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="inline-flex items-center justify-center gap-gutter-xs h-7 px-gutter-sm rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary transition-colors duration-state-change ease-state-change">
+              <span class="text-label-lg" data-design-text-token="label-lg">Explain</span>
+              <kbd data-component-id="kbd-default" data-component-type="kbd" data-component-variant="default" class="inline-flex items-center justify-center min-w-5 px-1.5 py-0.5 rounded-sm bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-mono">
+                <span data-design-text-token="mono-xs" class="text-mono-xs">e</span>
+              </kbd>
+            </button>
+          </div>
+
+          <div class="flex items-center gap-gutter-xs">
+            <!-- COMPONENT: button-with-icon -->
+            <button id="copy-row-btn" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center justify-center gap-gutter-xs h-7 px-gutter-sm rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary transition-colors duration-state-change ease-state-change">
+              <span class="material-symbols-outlined text-body-md" aria-hidden="true">content_copy</span>
+              <span class="text-label-lg" data-design-text-token="label-lg">Copy row</span>
+              <kbd data-component-id="kbd-default" data-component-type="kbd" data-component-variant="default" class="inline-flex items-center justify-center min-w-5 px-1.5 py-0.5 rounded-sm bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-mono">
+                <span data-design-text-token="mono-xs" class="text-mono-xs">yy</span>
+              </kbd>
+            </button>
+
+            <!-- COMPONENT: button-secondary -->
+            <button id="copy-json-btn" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="inline-flex items-center justify-center gap-gutter-xs h-7 px-gutter-sm rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary transition-colors duration-state-change ease-state-change">
+              <span class="text-label-lg" data-design-text-token="label-lg">Copy as JSON</span>
+              <kbd data-component-id="kbd-default" data-component-type="kbd" data-component-variant="default" class="inline-flex items-center justify-center min-w-5 px-1.5 py-0.5 rounded-sm bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-mono">
+                <span data-design-text-token="mono-xs" class="text-mono-xs">yj</span>
+              </kbd>
+            </button>
+
+            <!-- COMPONENT: button-with-icon -->
+            <button id="toggle-preview-btn" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" aria-pressed="true" aria-label="Toggle row preview" class="inline-flex items-center justify-center gap-gutter-xs h-7 px-gutter-sm rounded bg-light-secondary-container/40 dark:bg-dark-secondary-container/50 border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary transition-colors duration-state-change ease-state-change">
+              <span id="toggle-preview-icon" class="material-symbols-outlined text-body-md text-light-primary dark:text-dark-primary" aria-hidden="true">right_panel_close</span>
+              <span class="text-label-lg" data-design-text-token="label-lg">Preview</span>
+              <kbd data-component-id="kbd-default" data-component-type="kbd" data-component-variant="default" class="inline-flex items-center justify-center min-w-5 px-1.5 py-0.5 rounded-sm bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-mono">
+                <span data-design-text-token="mono-xs" class="text-mono-xs">p</span>
+              </kbd>
+            </button>
+          </div>
+        </div>
+
+        <!-- SQL Code Editor Well -->
+        <section aria-label="SQL Editor" class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border-b border-light-outline-variant dark:border-dark-outline-variant">
+          <div id="sql-code-view" class="py-gutter-sm font-mono text-mono-md leading-6">
+            <div class="grid grid-cols-[44px_1fr] px-gutter-sm">
+              <span class="text-right pr-gutter-md text-light-on-surface-variant/60 dark:text-dark-on-surface-variant/60 select-none tabular-nums">1</span>
+              <span class="text-light-on-surface-variant dark:text-dark-on-surface-variant">-- Active MRR grouped by subscription tier</span>
+            </div>
+            <div class="grid grid-cols-[44px_1fr] px-gutter-sm">
+              <span class="text-right pr-gutter-md text-light-on-surface-variant/60 dark:text-dark-on-surface-variant/60 select-none tabular-nums">2</span>
+              <span>
+                <span class="text-light-primary dark:text-dark-primary font-semibold">SELECT</span>
+                <span class="text-light-on-surface dark:text-dark-on-surface"> s.tier,</span>
+              </span>
+            </div>
+            <div class="grid grid-cols-[44px_1fr] px-gutter-sm">
+              <span class="text-right pr-gutter-md text-light-on-surface-variant/60 dark:text-dark-on-surface-variant/60 select-none tabular-nums">3</span>
+              <span>
+                <span class="text-light-on-surface dark:text-dark-on-surface">  </span>
+                <span class="text-light-tertiary dark:text-dark-tertiary">COUNT</span><span class="text-light-on-surface dark:text-dark-on-surface">(</span><span class="text-light-primary dark:text-dark-primary font-semibold">DISTINCT</span><span class="text-light-on-surface dark:text-dark-on-surface"> s.org_slug) </span><span class="text-light-primary dark:text-dark-primary font-semibold">AS</span><span class="text-light-on-surface dark:text-dark-on-surface"> active_orgs,</span>
+              </span>
+            </div>
+            <div class="grid grid-cols-[44px_1fr] px-gutter-sm bg-light-secondary-container/25 dark:bg-dark-secondary-container/30 border-l-2 border-l-light-primary dark:border-l-dark-primary">
+              <span class="text-right pr-gutter-md text-light-primary dark:text-dark-primary select-none tabular-nums">4</span>
+              <span>
+                <span class="text-light-on-surface dark:text-dark-on-surface">  </span>
+                <span class="text-light-tertiary dark:text-dark-tertiary">SUM</span><span class="text-light-on-surface dark:text-dark-on-surface">(o.total_cents) </span><span class="text-light-primary dark:text-dark-primary font-semibold">AS</span><span class="text-light-on-surface dark:text-dark-on-surface"> mrr_cents,</span>
+              </span>
+            </div>
+            <div class="grid grid-cols-[44px_1fr] px-gutter-sm">
+              <span class="text-right pr-gutter-md text-light-on-surface-variant/60 dark:text-dark-on-surface-variant/60 select-none tabular-nums">5</span>
+              <span>
+                <span class="text-light-on-surface dark:text-dark-on-surface">  </span>
+                <span class="text-light-tertiary dark:text-dark-tertiary">ROUND</span><span class="text-light-on-surface dark:text-dark-on-surface">(</span><span class="text-light-tertiary dark:text-dark-tertiary">AVG</span><span class="text-light-on-surface dark:text-dark-on-surface">(s.seats), 1) </span><span class="text-light-primary dark:text-dark-primary font-semibold">AS</span><span class="text-light-on-surface dark:text-dark-on-surface"> avg_seats</span>
+              </span>
+            </div>
+            <div class="grid grid-cols-[44px_1fr] px-gutter-sm">
+              <span class="text-right pr-gutter-md text-light-on-surface-variant/60 dark:text-dark-on-surface-variant/60 select-none tabular-nums">6</span>
+              <span>
+                <span class="text-light-primary dark:text-dark-primary font-semibold">FROM</span>
+                <span class="text-light-on-surface dark:text-dark-on-surface"> public.subscriptions s</span>
+              </span>
+            </div>
+            <div class="grid grid-cols-[44px_1fr] px-gutter-sm">
+              <span class="text-right pr-gutter-md text-light-on-surface-variant/60 dark:text-dark-on-surface-variant/60 select-none tabular-nums">7</span>
+              <span>
+                <span class="text-light-primary dark:text-dark-primary font-semibold">JOIN</span>
+                <span class="text-light-on-surface dark:text-dark-on-surface"> public.orders o </span>
+                <span class="text-light-primary dark:text-dark-primary font-semibold">ON</span>
+                <span class="text-light-on-surface dark:text-dark-on-surface"> o.status = </span>
+                <span class="text-light-secondary dark:text-dark-secondary">&#39;captured&#39;</span>
+              </span>
+            </div>
+            <div class="grid grid-cols-[44px_1fr] px-gutter-sm">
+              <span class="text-right pr-gutter-md text-light-on-surface-variant/60 dark:text-dark-on-surface-variant/60 select-none tabular-nums">8</span>
+              <span>
+                <span class="text-light-primary dark:text-dark-primary font-semibold">GROUP BY</span>
+                <span class="text-light-on-surface dark:text-dark-on-surface"> s.tier </span>
+                <span class="text-light-primary dark:text-dark-primary font-semibold">ORDER BY</span>
+                <span class="text-light-on-surface dark:text-dark-on-surface"> mrr_cents </span>
+                <span class="text-light-primary dark:text-dark-primary font-semibold">DESC</span><span class="text-light-on-surface dark:text-dark-on-surface">;</span>
+              </span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Results Header Strip -->
+        <div class="px-gutter-md py-1.5 bg-light-surface-container-low dark:bg-dark-surface-container-low border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between">
+          <div class="flex items-center gap-gutter-sm">
+            <span class="font-label text-label-sm uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant">Query Results</span>
+            <span id="results-count-pill" class="px-gutter-sm py-0.5 rounded-sm bg-light-surface-container-high dark:bg-dark-surface-container-high font-mono text-mono-xs text-light-on-surface dark:text-dark-on-surface tabular-nums">4 rows</span>
+          </div>
+          <span id="results-timing" class="font-mono text-mono-xs text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">18.6 ms</span>
+        </div>
+
+        <!-- Results Data Grid -->
+        <div class="flex-1 overflow-auto">
+          <table id="data-grid" class="w-full border-collapse text-left">
+            <thead id="grid-head" class="sticky top-0 z-10 bg-light-surface-container-low dark:bg-dark-surface-container-low border-b border-light-outline-variant dark:border-dark-outline-variant"></thead>
+            <tbody id="grid-body" class="divide-y divide-light-outline-variant dark:divide-dark-outline-variant font-mono text-mono-sm tabular-nums"></tbody>
+          </table>
+        </div>
+      </main>
+
+      <!-- 3. Row Preview Inspector -->
+      <aside id="row-preview-aside" aria-label="Row preview" class="flex flex-col bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border-t lg:border-t-0 lg:border-l border-light-outline-variant dark:border-dark-outline-variant">
+        <div class="px-gutter-md py-gutter-sm border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-gutter-sm">
+          <div class="flex flex-col">
+            <span class="font-label text-label-sm uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant">Row Preview</span>
+            <span id="preview-pk-label" class="font-mono text-mono-sm font-medium text-light-on-surface dark:text-dark-on-surface">enterprise</span>
+          </div>
+
+          <div class="flex items-center gap-gutter-xs">
+            <div class="inline-flex rounded bg-light-surface-container-low dark:bg-dark-surface-container-low p-0.5 border border-light-outline-variant dark:border-dark-outline-variant">
+              <button id="preview-tab-formatted" type="button" class="px-gutter-sm py-1 rounded-sm font-label text-label-lg bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface">Formatted</button>
+              <button id="preview-tab-json" type="button" class="px-gutter-sm py-1 rounded-sm font-label text-label-lg text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface">JSON</button>
+            </div>
+
+            <button id="close-preview-btn" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Hide row preview" class="inline-flex items-center justify-center w-7 h-7 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary transition-colors duration-state-change ease-state-change">
+              <span class="material-symbols-outlined text-body-md" aria-hidden="true">close</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="preview-formatted-panel" class="flex-1 p-gutter-md flex flex-col gap-gutter-md overflow-y-auto"></div>
+
+        <div id="preview-json-panel" class="hidden flex-1 p-gutter-md overflow-y-auto">
+          <pre id="preview-json-code" class="p-gutter-md rounded bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-xs text-light-on-surface dark:text-dark-on-surface overflow-x-auto leading-relaxed"></pre>
+        </div>
+      </aside>
+    </div>
+
+    <!-- Bottom Vim Status Bar -->
+    <footer class="h-8 px-gutter-md flex items-center justify-between gap-gutter-md bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border-t border-light-outline-variant dark:border-dark-outline-variant font-body">
+      <div class="flex items-center gap-gutter-md">
+        <!-- COMPONENT: badge-status -->
+        <span id="vim-mode-pill" data-component-id="badge-status" data-component-type="badge" data-component-variant="status" role="status" class="inline-flex items-center px-gutter-sm py-0.5 rounded-sm bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label">
+          <span id="vim-mode-text" data-design-text-token="label-sm" class="text-label-sm">NORMAL</span>
+        </span>
+
+        <span id="cursor-coords" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+          Ln 4, Col 18 • Row 1/4
+        </span>
+
+        <span id="status-feedback" class="font-body text-body-sm text-light-primary dark:text-dark-primary">
+          Ready
+        </span>
+      </div>
+
+      <div class="hidden md:flex items-center gap-gutter-md font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+        <span class="inline-flex items-center gap-1">
+          <kbd data-component-id="kbd-default" data-component-type="kbd" data-component-variant="default" class="inline-flex items-center justify-center min-w-5 px-1.5 py-0.5 rounded-sm bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-mono"><span data-design-text-token="mono-xs" class="text-mono-xs">hjkl</span></kbd>
+          <span>nav</span>
+        </span>
+        <span class="inline-flex items-center gap-1">
+          <kbd data-component-id="kbd-default" data-component-type="kbd" data-component-variant="default" aria-label="Enter" class="inline-flex items-center justify-center min-w-5 px-1.5 py-0.5 rounded-sm bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-mono"><span class="material-symbols-outlined text-body-sm" aria-hidden="true">keyboard_return</span></kbd>
+          <span>run</span>
+        </span>
+        <span class="inline-flex items-center gap-1">
+          <kbd data-component-id="kbd-default" data-component-type="kbd" data-component-variant="default" class="inline-flex items-center justify-center min-w-5 px-1.5 py-0.5 rounded-sm bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-mono"><span data-design-text-token="mono-xs" class="text-mono-xs">yy</span></kbd>
+          <span>copy row</span>
+        </span>
+        <span class="inline-flex items-center gap-1">
+          <kbd data-component-id="kbd-default" data-component-type="kbd" data-component-variant="default" class="inline-flex items-center justify-center min-w-5 px-1.5 py-0.5 rounded-sm bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-mono"><span data-design-text-token="mono-xs" class="text-mono-xs">yj</span></kbd>
+          <span>JSON</span>
+        </span>
+        <span class="inline-flex items-center gap-1">
+          <kbd data-component-id="kbd-default" data-component-type="kbd" data-component-variant="default" class="inline-flex items-center justify-center min-w-5 px-1.5 py-0.5 rounded-sm bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-mono"><span data-design-text-token="mono-xs" class="text-mono-xs">=</span></kbd>
+          <span>format</span>
+        </span>
+        <span class="inline-flex items-center gap-1">
+          <kbd data-component-id="kbd-default" data-component-type="kbd" data-component-variant="default" class="inline-flex items-center justify-center min-w-5 px-1.5 py-0.5 rounded-sm bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-mono"><span data-design-text-token="mono-xs" class="text-mono-xs">?</span></kbd>
+          <span>help</span>
+        </span>
+        <span id="footer-timing" class="text-light-on-surface dark:text-dark-on-surface">18.6 ms</span>
+      </div>
+    </footer>
+
+  </div>
+
+  <script>
+    (function () {
+      const queries = {
+        mrr: {
+          title: 'mrr_by_plan.sql',
+          timing: '18.6 ms',
+          columns: [
+            { key: 'tier', type: 'text' },
+            { key: 'active_orgs', type: 'int4' },
+            { key: 'mrr_cents', type: 'int8' },
+            { key: 'avg_seats', type: 'numeric' }
+          ],
+          rows: [
+            { tier: 'enterprise', active_orgs: '18', mrr_cents: '468000', avg_seats: '24.5' },
+            { tier: 'team_5', active_orgs: '64', mrr_cents: '191360', avg_seats: '6.2' },
+            { tier: 'pro_annual', active_orgs: '142', mrr_cents: '183180', avg_seats: '1.8' },
+            { tier: 'starter', active_orgs: '310', mrr_cents: '151900', avg_seats: '1.0' }
+          ]
+        },
+        failed: {
+          title: 'failed_orders_24h.sql',
+          timing: '11.4 ms',
+          columns: [
+            { key: 'id', type: 'text' },
+            { key: 'customer_email', type: 'text' },
+            { key: 'total_cents', type: 'int4' },
+            { key: 'reason', type: 'text' }
+          ],
+          rows: [
+            { id: 'ord_98417', customer_email: 'hana.sato@tokyostack.jp', total_cents: '12900', reason: 'card_declined' },
+            { id: 'ord_98404', customer_email: 'liam.chen@verve.io', total_cents: '29900', reason: 'insufficient_funds' }
+          ]
+        },
+        seats: {
+          title: 'active_seats.sql',
+          timing: '24.1 ms',
+          columns: [
+            { key: 'org_slug', type: 'text' },
+            { key: 'tier', type: 'text' },
+            { key: 'seats', type: 'int4' },
+            { key: 'renews_at', type: 'date' }
+          ],
+          rows: [
+            { org_slug: 'acme-corp', tier: 'enterprise', seats: '24', renews_at: '2027-01-01' },
+            { org_slug: 'northstar-labs', tier: 'pro', seats: '6', renews_at: '2026-12-19' }
+          ]
+        }
+      };
+
+      let activeQueryKey = 'mrr';
+      let activeRow = 0;
+      let activeCol = 1;
+      let previewMode = 'formatted';
+      let lastKey = '';
+
+      const gridHead = document.getElementById('grid-head');
+      const gridBody = document.getElementById('grid-body');
+      const previewFormatted = document.getElementById('preview-formatted-panel');
+      const previewJson = document.getElementById('preview-json-panel');
+      const previewJsonCode = document.getElementById('preview-json-code');
+      const previewPkLabel = document.getElementById('preview-pk-label');
+      const cursorCoords = document.getElementById('cursor-coords');
+      const statusFeedback = document.getElementById('status-feedback');
+      const activeTabName = document.getElementById('active-tab-name');
+      const resultsCountPill = document.getElementById('results-count-pill');
+      const resultsTiming = document.getElementById('results-timing');
+      const footerTiming = document.getElementById('footer-timing');
+
+      function renderGrid() {
+        const q = queries[activeQueryKey];
+        if (activeRow >= q.rows.length) activeRow = 0;
+        if (activeCol >= q.columns.length) activeCol = 0;
+
+        let headHtml = '<tr><th scope="col" class="w-10 px-gutter-sm py-2 text-center font-mono text-mono-xs text-light-on-surface-variant dark:text-dark-on-surface-variant border-r border-light-outline-variant dark:border-dark-outline-variant">#</th>';
+        q.columns.forEach((col, cIdx) => {
+          const isColActive = cIdx === activeCol;
+          headHtml += `
+            <th scope="col" class="px-gutter-md py-2 border-r border-light-outline-variant dark:border-dark-outline-variant ${isColActive ? 'text-light-primary dark:text-dark-primary' : 'text-light-on-surface dark:text-dark-on-surface'}">
+              <div class="flex items-center justify-between gap-gutter-sm">
+                <span class="font-mono text-mono-sm font-semibold">${col.key}</span>
+                <span class="font-mono text-mono-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">${col.type}</span>
+              </div>
+            </th>`;
+        });
+        headHtml += '</tr>';
+        gridHead.innerHTML = headHtml;
+
+        let bodyHtml = '';
+        q.rows.forEach((row, rIdx) => {
+          const isRowSelected = rIdx === activeRow;
+          bodyHtml += `<tr class="${isRowSelected ? 'bg-light-secondary-container/25 dark:bg-dark-secondary-container/30' : 'hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low'}">`;
+          bodyHtml += `<td class="px-gutter-sm py-2 text-center font-mono text-mono-xs border-r border-light-outline-variant dark:border-dark-outline-variant ${isRowSelected ? 'text-light-primary dark:text-dark-primary font-semibold' : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'}">${rIdx + 1}</td>`;
+
+          q.columns.forEach((col, cIdx) => {
+            const isCellActive = isRowSelected && cIdx === activeCol;
+            const ringCls = isCellActive
+              ? 'ring-2 ring-inset ring-light-primary dark:ring-dark-primary bg-light-surface-container-high/50 dark:bg-dark-surface-container-high/50'
+              : '';
+            bodyHtml += `
+              <td data-row="${rIdx}" data-col="${cIdx}" class="grid-cell px-gutter-md py-2 border-r border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface cursor-pointer ${ringCls}">
+                <span class="block truncate max-w-[220px]">${row[col.key]}</span>
+              </td>`;
+          });
+          bodyHtml += '</tr>';
+        });
+        gridBody.innerHTML = bodyHtml;
+
+        gridBody.querySelectorAll('.grid-cell').forEach(cell => {
+          cell.addEventListener('click', () => {
+            activeRow = Number(cell.dataset.row);
+            activeCol = Number(cell.dataset.col);
+            renderGrid();
+            renderPreview();
+          });
+        });
+
+        cursorCoords.textContent = `Ln 4, Col 18 • Row ${activeRow + 1}/${q.rows.length}`;
+        resultsCountPill.textContent = `${q.rows.length} rows`;
+        resultsTiming.textContent = q.timing;
+        footerTiming.textContent = q.timing;
+      }
+
+      function renderPreview() {
+        const q = queries[activeQueryKey];
+        const row = q.rows[activeRow];
+        if (!row) return;
+
+        previewPkLabel.textContent = row[q.columns[0].key];
+        previewFormatted.innerHTML = q.columns.map(col => `
+          <div class="flex flex-col gap-1 pb-gutter-sm border-b border-light-outline-variant dark:border-dark-outline-variant">
+            <div class="flex items-center justify-between gap-gutter-sm">
+              <span class="font-mono text-mono-xs font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant">${col.key}</span>
+              <span class="font-mono text-mono-xs text-light-primary dark:text-dark-primary">${col.type}</span>
+            </div>
+            <div class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface break-all">${row[col.key]}</div>
+          </div>
+        `).join('');
+
+        previewJsonCode.textContent = JSON.stringify(row, null, 2);
+      }
+
+      document.querySelectorAll('.query-nav-item').forEach(btn => {
+        btn.addEventListener('click', () => {
+          activeQueryKey = btn.dataset.query;
+          activeRow = 0;
+          activeCol = 0;
+          activeTabName.textContent = queries[activeQueryKey].title;
+
+          document.querySelectorAll('.query-nav-item').forEach(b => {
+            const isActive = b.dataset.query === activeQueryKey;
+            b.className = isActive
+              ? 'query-nav-item w-full flex items-center justify-between px-gutter-sm py-1.5 rounded bg-light-secondary-container/40 dark:bg-dark-secondary-container/50 text-light-on-surface dark:text-dark-on-surface text-left'
+              : 'query-nav-item w-full flex items-center justify-between px-gutter-sm py-1.5 rounded hover:bg-light-surface-container dark:hover:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface text-left';
+          });
+
+          statusFeedback.textContent = `Loaded ${queries[activeQueryKey].title}`;
+          renderGrid();
+          renderPreview();
+        });
+      });
+
+      document.getElementById('run-sql-btn').addEventListener('click', () => {
+        statusFeedback.textContent = `Executed (${queries[activeQueryKey].timing})`;
+        renderGrid();
+        renderPreview();
+      });
+
+      document.getElementById('format-sql-btn').addEventListener('click', () => {
+        statusFeedback.textContent = 'Formatted SQL';
+      });
+
+      document.getElementById('explain-sql-btn').addEventListener('click', () => {
+        statusFeedback.textContent = 'EXPLAIN ANALYZE ready';
+      });
+
+      document.getElementById('copy-row-btn').addEventListener('click', () => {
+        statusFeedback.textContent = 'Copied row (tsv)';
+      });
+
+      document.getElementById('copy-json-btn').addEventListener('click', () => {
+        statusFeedback.textContent = 'Copied row as JSON';
+      });
+
+      document.getElementById('preview-tab-formatted').addEventListener('click', () => {
+        previewMode = 'formatted';
+        previewFormatted.classList.remove('hidden');
+        previewJson.classList.add('hidden');
+      });
+
+      document.getElementById('preview-tab-json').addEventListener('click', () => {
+        previewMode = 'json';
+        previewJson.classList.remove('hidden');
+        previewFormatted.classList.add('hidden');
+      });
+
+      const workspaceGrid = document.getElementById('workspace-grid');
+      const rowPreviewAside = document.getElementById('row-preview-aside');
+      const togglePreviewBtn = document.getElementById('toggle-preview-btn');
+      const togglePreviewIcon = document.getElementById('toggle-preview-icon');
+      let previewVisible = true;
+
+      function toggleRowPreview() {
+        previewVisible = !previewVisible;
+        rowPreviewAside.classList.toggle('hidden', !previewVisible);
+        workspaceGrid.classList.toggle('lg:grid-cols-[240px_1fr_340px]', previewVisible);
+        workspaceGrid.classList.toggle('lg:grid-cols-[240px_1fr]', !previewVisible);
+        togglePreviewBtn.setAttribute('aria-pressed', String(previewVisible));
+        togglePreviewIcon.textContent = previewVisible ? 'right_panel_close' : 'right_panel_open';
+        togglePreviewIcon.classList.toggle('text-light-primary', previewVisible);
+        togglePreviewIcon.classList.toggle('dark:text-dark-primary', previewVisible);
+        togglePreviewBtn.classList.toggle('bg-light-secondary-container/40', previewVisible);
+        togglePreviewBtn.classList.toggle('dark:bg-dark-secondary-container/50', previewVisible);
+        togglePreviewBtn.classList.toggle('bg-light-surface-container', !previewVisible);
+        togglePreviewBtn.classList.toggle('dark:bg-dark-surface-container', !previewVisible);
+        statusFeedback.textContent = previewVisible ? 'Row preview visible' : 'Row preview hidden';
+      }
+
+      togglePreviewBtn.addEventListener('click', toggleRowPreview);
+      document.getElementById('close-preview-btn').addEventListener('click', toggleRowPreview);
+
+      document.addEventListener('keydown', (e) => {
+        if (document.activeElement.tagName === 'INPUT') return;
+        const q = queries[activeQueryKey];
+        if (e.key === 'j' || e.key === 'ArrowDown') {
+          e.preventDefault();
+          activeRow = Math.min(q.rows.length - 1, activeRow + 1);
+          renderGrid();
+          renderPreview();
+        } else if (e.key === 'k' || e.key === 'ArrowUp') {
+          e.preventDefault();
+          activeRow = Math.max(0, activeRow - 1);
+          renderGrid();
+          renderPreview();
+        } else if (e.key === 'h' || e.key === 'ArrowLeft') {
+          e.preventDefault();
+          activeCol = Math.max(0, activeCol - 1);
+          renderGrid();
+        } else if (e.key === 'l' || e.key === 'ArrowRight') {
+          e.preventDefault();
+          activeCol = Math.min(q.columns.length - 1, activeCol + 1);
+          renderGrid();
+        } else if (e.key === 'p') {
+          e.preventDefault();
+          toggleRowPreview();
+        } else if (e.key === 'y') {
+          if (lastKey === 'y') {
+            statusFeedback.textContent = 'Copied row (tsv)';
+            lastKey = '';
+          } else {
+            lastKey = 'y';
+          }
+          return;
+        } else if (e.key === 'j' && lastKey === 'y') {
+          statusFeedback.textContent = 'Copied row as JSON';
+        }
+        lastKey = e.key;
+      });
+
+      renderGrid();
+      renderPreview();
+    })();
+  </script>
+
+
+</body></html>

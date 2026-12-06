@@ -1,0 +1,60 @@
+.statusbar {
+  height: var(--statusbar-h);
+  display: flex;
+  align-items: center;
+  gap: var(--gutter-md);
+  padding: 0 var(--gutter-md);
+  background: var(--surface-container-lowest);
+  border-top: 1px solid var(--outline-variant);
+  font: var(--text-mono-xs);
+}
+
+.statusbar .spacer {
+  flex: 1;
+}
+
+.statusbar-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gutter-sm);
+}
+
+.statusbar-position,
+.statusbar-feedback {
+  color: var(--on-surface-variant);
+  font: var(--text-mono-xs);
+}
+
+.statusbar .hint {
+  color: var(--on-surface-variant);
+  font: var(--text-mono-xs);
+}
+
+/* Mode pill per design: NORMAL primary, INSERT warning, VISUAL tertiary. */
+.mode-pill {
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  font: var(--text-label-sm);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  transition: background var(--motion-state);
+}
+
+.mode-normal {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.mode-insert {
+  background: var(--warning);
+  color: var(--on-warning);
+}
+
+.mode-visual {
+  background: var(--tertiary);
+  color: var(--on-tertiary);
+}
+
+.pending-chord {
+  color: var(--primary);
+}

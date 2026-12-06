@@ -1,0 +1,46 @@
+/* FilterInput — search icon + field + key hint (connection & table filters).
+   Layout spacing (margins) belongs to the parent's class. */
+.filter-input {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.filter-input-icon {
+  position: absolute;
+  left: 10px;
+  color: var(--on-surface-variant);
+  pointer-events: none;
+}
+
+.filter-input-field {
+  width: 100%;
+  padding: 6px 30px 6px 32px;
+  border: 1px solid var(--outline-variant);
+  border-radius: var(--radius-md);
+  background: var(--surface-container-low);
+  color: var(--on-surface);
+  font: var(--text-body-sm);
+  outline: none;
+}
+
+.filter-input-field::placeholder {
+  color: var(--on-surface-variant);
+  opacity: 0.6;
+}
+
+.filter-input-field:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 1px var(--primary);
+}
+
+/* The field owns its focus style — no extra global :focus-visible outline. */
+.filter-input-field:focus-visible {
+  outline: none;
+}
+
+.filter-input-kbd {
+  position: absolute;
+  right: 8px;
+  pointer-events: none;
+}

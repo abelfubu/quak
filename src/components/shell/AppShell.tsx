@@ -1,0 +1,174 @@
+import { createEffect, on, Show } from "solid-js";
+import { SplitPane, ToastHost } from "../ui";
+import { toast } from "../../lib/toast";
+import { useRegisterCommands } from "../../lib/commands/registry";
+import { useKeybinds } from "../../lib/keybinds/manager";
+import { useWorkspace } from "../../stores/workspace";
+import { useExplorer } from "../../stores/explorer";
+import { EditorArea } from "./EditorArea";
+import { EditorTabs } from "./EditorTabs";
+import { Inspector } from "./Inspector";
+import { ConnectionManager } from "../connections/ConnectionManager";
+import { Sidebar } from "./Sidebar";
+import { StatusBar } from "./StatusBar";
+import { TopBar } from "./TopBar";
+import "./AppShell.css";
+
+/** Full application layout + global shell commands. */
+export function AppShell() {
+  const ws = useWorkspace();
+  const keys = useKeybinds();
+  const explorer = useExplorer();
+
+  // Connection manager is a full-width page until a connection is selected.
+  const inManager = () => !explorer.state.selection.connId;
+
+  // Leaving insert mode (Esc) returns focus scope to the editor surface.
+  createEffect(
+    on(keys.mode, (mode, prev) => {
+      if (prev === "insert" && mode === "normal") keys.setScope("editor");
+    }),
+  );
+
+  // Entering the manager page activates its keybind scope.
+  createEffect(
+    on(inManager, (manager) => {
+      if (manager) keys.setScope("connections");
+    }),
+  );
+
+  useRegisterCommands(
+    {
+      id: "sidebar.toggle",
+      title: "Toggle sidebar",
+      group: "Global",
+      keys: "Cmd+B",
+      modes: ["normal", "insert", "visual"],
+      run: () => {
+        ws.toggleSidebar();
+        // Keyboard flow: opening the sidebar focuses it; closing returns to the editor.
+        if (ws.state.sidebarVisible) {
+          ws.requestSidebarFocus();
+          keys.setScope("sidebar");
+        } else {
+          keys.setScope("editor");
+        }
+      },
+    },
+    {
+      id: "sidebar.focus",
+      title: "Focus sidebar",
+      group: "Global",
+      keys: "Cmd+Shift+B",
+      modes: ["normal", "insert", "visual"],
+      run: () => {
+        if (!ws.state.sidebarVisible) ws.toggleSidebar();
+        ws.requestSidebarFocus();
+        keys.setScope("sidebar");
+      },
+    },
+    {
+      id: "inspector.toggle",
+      title: "Toggle inspector",
+      group: "Global",
+      keys: "Cmd+I",
+      modes: ["normal", "insert", "visual"],
+      run: () => ws.toggleInspector(),
+    },
+    {
+      id: "tab.new",
+      title: "New query tab",
+      group: "Global",
+      keys: "Cmd+T",
+      modes: ["normal", "insert", "visual"],
+      run: () => ws.openTab("editor"),
+    },
+    {
+      id: "tab.close",
+      title: "Close current tab",
+      group: "Global",
+      keys: "Cmd+W",
+      modes: ["normal", "insert", "visual"],
+      run: () => {
+        if (ws.state.activeTabId) ws.closeTab(ws.state.activeTabId);
+      },
+    },
+    {
+      id: "tab.next",
+      title: "Next tab",
+      group: "Global",
+      keys: "Ctrl+Tab",
+      modes: ["normal", "insert", "visual"],
+      run: () => ws.stepTab(1),
+    },
+    {
+      id: "tab.prev",
+      title: "Previous tab",
+      group: "Global",
+      keys: "Ctrl+Shift+Tab",
+      modes: ["normal", "insert", "visual"],
+      run: () => ws.stepTab(-1),
+    },
+    {
+      id: "connections.home",
+      title: "Back to connections",
+      group: "Connections",
+      keys: "Cmd+N",
+      modes: ["normal", "insert", "visual"],
+      run: () => explorer.select(null),
+    },
+  );
+
+  return (
+    <div class="app-shell">
+      <TopBar />
+      <div class="app-shell-main">
+        <Show when={!inManager()} fallback={<ConnectionManager />}>
+          <div class="app-shell-content">
+            <SplitPane
+              initial={260}
+              min={180}
+              max={480}
+              collapsed={!ws.state.sidebarVisible}
+              first={<Sidebar />}
+              second={
+                <SplitPane
+                  side="second"
+                  initial={300}
+                  min={220}
+                  max={520}
+                  collapsed={!ws.state.inspectorVisible}
+                  first={
+                    <div class="app-shell-editor">
+                      <Show when={ws.state.openedAnything} fallback={<WelcomeBack />}>
+                        <EditorTabs />
+                        <EditorArea />
+                      </Show>
+                    </div>
+                  }
+                  second={<Inspector />}
+                />
+              }
+            />
+          </div>
+        </Show>
+      </div>
+      <StatusBar />
+      <ToastHost toaster={toast} />
+    </div>
+  );
+}
+
+/** Center shown when a connection is selected but no tab is open yet. */
+function WelcomeBack() {
+  const ws = useWorkspace();
+  return (
+    <div class="welcome">
+      <div class="welcome-logo">quak db</div>
+      <p class="welcome-tagline">Keyboard-first PostgreSQL client</p>
+      <p class="welcome-tagline">
+        Pick a table in the explorer, or <a onClick={() => ws.openTab("editor")}>open a query</a>.
+      </p>
+    </div>
+  );
+}

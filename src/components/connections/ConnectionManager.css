@@ -1,0 +1,222 @@
+/* Connection manager — two panes per .ai/design/connection_manager. */
+.cm {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 340px 1fr;
+  outline: none;
+}
+
+/* ---- Left pane: saved connections ---- */
+.cm-list-pane {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--surface-container-lowest);
+  border-right: 1px solid var(--outline-variant);
+}
+
+.cm-list-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--gutter-sm);
+  padding: var(--gutter-md);
+  border-bottom: 1px solid var(--outline-variant);
+}
+
+/* FilterInput primitive (ui/FilterInput) supplies field/icon/kbd styles. */
+.cm-search {
+  flex: 1;
+}
+
+.cm-list-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--gutter-md);
+}
+
+.cm-group > .section-header {
+  padding: 0 var(--gutter-sm);
+  margin-bottom: var(--gutter-xs);
+}
+
+.cm-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cm-list-empty {
+  padding: var(--gutter-sm);
+  font: var(--text-body-sm);
+  color: var(--on-surface-variant);
+}
+
+.cm-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gutter-sm);
+  padding: 8px var(--gutter-sm);
+  border: none;
+  border-radius: var(--radius-md);
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  color: var(--on-surface-variant);
+  transition: background var(--motion-state);
+}
+
+.cm-item:hover {
+  background: var(--surface-container);
+  color: var(--on-surface);
+}
+
+.cm-item:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+.cm-item-selected,
+.cm-item-selected:hover {
+  /* Design: dark-secondary-container/50 amber tint. */
+  background: color-mix(in srgb, var(--secondary-container) 50%, transparent);
+  color: var(--on-surface);
+}
+
+.cm-item-main {
+  display: flex;
+  align-items: center;
+  gap: var(--gutter-sm);
+  min-width: 0;
+}
+
+.cm-item-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.cm-item-name {
+  font: var(--text-mono-sm);
+  font-weight: 500;
+  color: var(--on-surface);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cm-item-sub {
+  font: var(--text-mono-xs);
+  color: var(--on-surface-variant);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cm-item-version {
+  font: var(--text-mono-xs);
+  color: var(--on-surface-variant);
+  flex-shrink: 0;
+}
+
+/* ---- Right pane: configuration ---- */
+.cm-detail {
+  min-height: 0;
+  overflow-y: auto;
+  background: var(--surface);
+  padding: var(--gutter-xl);
+}
+
+.cm-detail-inner {
+  max-width: 640px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gutter-xl);
+}
+
+.cm-detail-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gutter-md);
+  padding-bottom: var(--gutter-md);
+  border-bottom: 1px solid var(--outline-variant);
+}
+
+.cm-detail-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cm-detail-title-row {
+  display: flex;
+  align-items: center;
+  gap: var(--gutter-sm);
+}
+
+.cm-detail-title {
+  font: var(--text-headline-lg);
+  color: var(--on-surface);
+}
+
+.cm-detail-subtitle {
+  font: var(--text-mono-sm);
+  color: var(--on-surface-variant);
+}
+
+.cm-readonly {
+  padding: 4px var(--gutter-sm);
+  border: 1px solid var(--outline-variant);
+  border-radius: var(--radius-sm);
+  background: var(--surface-container-high);
+  font: var(--text-mono-xs);
+  color: var(--on-surface-variant);
+}
+
+.cm-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--gutter-md);
+}
+
+.cm-grid-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--gutter-sm);
+}
+
+.cm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gutter-md);
+  padding-top: var(--gutter-md);
+  border-top: 1px solid var(--outline-variant);
+}
+
+.cm-actions-left {
+  display: flex;
+  align-items: center;
+  gap: var(--gutter-sm);
+}
+
+.cm-ping {
+  font: var(--text-mono-xs);
+  color: var(--on-surface-variant);
+}
+
+.cm-error {
+  font: var(--text-mono-xs);
+  color: var(--error);
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}

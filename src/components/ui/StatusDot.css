@@ -1,0 +1,16 @@
+.status-dot {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border-radius: var(--radius-full);
+  background: var(--outline);
+}
+
+.status-dot-md {
+  width: 10px;
+  height: 10px;
+}
+
+.status-dot-on {
+  background: var(--success);
+}
