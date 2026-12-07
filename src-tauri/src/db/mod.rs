@@ -8,10 +8,21 @@ pub mod postgres;
 
 use serde::{Deserialize, Serialize};
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DatabaseEngine {
+    #[default]
+    Postgres,
+    Mysql,
+    Sqlite,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ConnectionConfig {
     pub id: String,
+    #[serde(default)]
+    pub engine: DatabaseEngine,
     pub name: String,
     pub host: String,
     pub port: u16,
@@ -146,6 +157,8 @@ pub enum DbError {
     Query(String),
     #[error("not connected: {0}")]
     NotConnected(String),
+    #[error("unsupported database engine: {0}")]
+    Unsupported(String),
 }
 
 // Tauri commands need errors as strings across the bridge.

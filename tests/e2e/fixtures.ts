@@ -61,6 +61,11 @@ const FIXTURE = {
     { schema: "public", name: "orders", kind: "table", columnCount: 2, rowEstimate: 2, totalBytes: 8192 },
     { schema: "public", name: "wide_table", kind: "table", columnCount: 12, rowEstimate: 5, totalBytes: 16384 },
     { schema: "public", name: "many_users", kind: "table", columnCount: 2, rowEstimate: 60, totalBytes: 16384 },
+    { schema: "public", name: "orderItems", kind: "table", columnCount: 2, rowEstimate: 1, totalBytes: 8192 },
+  ],
+  orderItemsColumns: [
+    { name: "orderItemId", dataType: "bigint", nullable: false, default: null, isPk: true, isFk: false },
+    { name: "displayName", dataType: "text", nullable: false, default: null, isPk: false, isFk: false },
   ],
   usersColumns: [
     { name: "id", dataType: "integer", nullable: false, default: null, isPk: true, isFk: false },
@@ -146,6 +151,7 @@ export async function installBackendMock(
         localStorage.setItem(storageKey, JSON.stringify(savedQueries));
       }
       const calls: InvokeCall[] = [];
+      const engines: Record<string, string> = {};
       const w = window as unknown as Record<string, unknown>;
       w.__e2eInvokeCalls = calls;
 
@@ -153,7 +159,11 @@ export async function installBackendMock(
         switch (cmd) {
           case "load_connection_config":
             return { path: "/home/test/.config/quak-db/config.yml", connections: fileConnections };
-          case "connect":
+          case "connect": {
+            const config = args.config as { id: string; engine?: string };
+            engines[config.id] = config.engine ?? "postgres";
+            return null;
+          }
           case "disconnect":
             return null;
           case "test_connection":
@@ -161,11 +171,13 @@ export async function installBackendMock(
           case "ping":
             return 1;
           case "list_schemas":
-            return fixture.schemas;
+            return engines[args.id as string] === "mysql" ? [{ name: "app" }] : fixture.schemas;
           case "list_tables":
-            return fixture.tables;
+            return engines[args.id as string] === "mysql"
+              ? [{ schema: "app", name: "orderItems", kind: "table", columnCount: 2, rowEstimate: 1, totalBytes: 8192 }]
+              : fixture.tables;
           case "list_columns":
-            return args.table === "users" ? fixture.usersColumns : [];
+            return args.table === "users" ? fixture.usersColumns : args.table === "orderItems" ? fixture.orderItemsColumns : [];
           case "list_indexes":
             return args.table === "users" ? fixture.usersIndexes : [];
           case "list_constraints":

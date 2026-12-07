@@ -5,7 +5,8 @@ import { Badge, Button, Kbd, SplitPane } from "../ui";
 import { SqlEditor, type SqlEditorHandle } from "./SqlEditor";
 import { QueryResults } from "./QueryResults";
 import { QueryNameModal } from "./QueryNameModal";
-import type { QueryResult } from "../../lib/sql";
+import { type QueryResult } from "../../lib/sql";
+import { getDialect } from "../../lib/dialect";
 import { parseQueryPlan, type QueryPlan } from "../../lib/queryPlan";
 import { useRegisterCommands } from "../../lib/commands/registry";
 import { useKeybinds } from "../../lib/keybinds/manager";
@@ -21,11 +22,11 @@ import "./QueryEditor.css";
 
 const COLUMN_CACHE = new Map<string, Promise<ColumnInfo[]>>();
 
-function loadColumns(connId: string, table: string) {
-  const key = `${connId}:public.${table}`;
+function loadColumns(connId: string, table: string, schema = "public") {
+  const key = `${connId}:${schema}.${table}`;
   let request = COLUMN_CACHE.get(key);
   if (!request) {
-    request = invoke<ColumnInfo[]>("list_columns", { id: connId, schema: "public", table });
+    request = invoke<ColumnInfo[]>("list_columns", { id: connId, schema, table });
     COLUMN_CACHE.set(key, request);
     request.catch(() => COLUMN_CACHE.delete(key));
   }
@@ -53,12 +54,17 @@ export function QueryEditor(props: { tabId: string }) {
   const sql = () => tab()?.query?.sql ?? "";
   const connId = () => tab()?.query?.connId || explorer.state.selection.connId || "";
   const connection = () => connections.find(connId());
+  const dialect = () => getDialect(connection()?.config.engine);
 
   function selectedSql() {
     return editor?.selectedSql().trim() || sql().trim();
   }
 
   async function runQuery(explain = false) {
+    if (explain && !dialect().supportsTransactionalExplainAnalyze) {
+      toast.error(`${dialect().id} does not support the safe EXPLAIN ANALYZE workflow`);
+      return;
+    }
     const statement = selectedSql();
     if (!statement) {
       toast.show("Write a SQL query first");
@@ -131,7 +137,7 @@ export function QueryEditor(props: { tabId: string }) {
   function formatQuery() {
     if (!sql().trim()) return;
     try {
-      const formatted = format(sql(), { language: "postgresql", keywordCase: "upper", tabWidth: 2 });
+      const formatted = format(sql(), { language: dialect().formatterLanguage, keywordCase: "upper", tabWidth: 2 });
       ws.updateQuery(props.tabId, { sql: formatted });
       ws.markDirty(props.tabId, true);
       ws.setStatus({ feedback: "Formatted SQL" });
@@ -143,14 +149,21 @@ export function QueryEditor(props: { tabId: string }) {
   async function completions(): Promise<SqlCompletionItem[]> {
     const tables = connection()?.tables ?? [];
     const tableItems: SqlCompletionItem[] = tables.map((table) => ({
-      label: table.name,
-      kind: table.kind.includes("view") ? "View" : "Table",
-      detail: table.kind.replace(/_/g, " "),
-    }));
-    const names = referencedTables(sql()).filter((name) => tables.some((table) => table.name === name));
-    const columns = await Promise.all(names.map((name) => loadColumns(connId(), name).catch(() => [])));
+    label: table.name,
+    kind: table.kind.includes("view") ? "View" : "Table",
+    detail: `${table.schema} · ${table.kind.replace(/_/g, " ")}`,
+    insertText: dialect().quoteIdentifier(table.name),
+  }));
+    const names = referencedTables(sql(), dialect()).filter((name) => tables.some((table) => table.name === name));
+    const schema = dialect().supportsSchemas ? "public" : connection()?.config.database;
+  const columns = await Promise.all(names.map((name) => loadColumns(connId(), name, schema).catch(() => [])));
     return [
-      ...columns.flat().map((column) => ({ label: column.name, kind: "Column" as const, detail: column.dataType })),
+      ...columns.flat().map((column) => ({
+      label: column.name,
+      kind: "Column" as const,
+      detail: column.dataType,
+      insertText: dialect().quoteIdentifier(column.name),
+    })),
       ...tableItems,
       ...SQL_KEYWORDS,
     ];
@@ -197,7 +210,7 @@ export function QueryEditor(props: { tabId: string }) {
             Run query <Kbd keys="Cmd+Enter" />
           </Button>
           <Button variant="secondary" size="sm" onClick={formatQuery}>Format <Kbd keys="Cmd+F" /></Button>
-          <Button variant="secondary" size="sm" onClick={() => runQuery(true)}>Explain <Kbd keys="Cmd+E" /></Button>
+          <Show when={dialect().supportsTransactionalExplainAnalyze}><Button variant="secondary" size="sm" onClick={() => runQuery(true)}>Explain <Kbd keys="Cmd+E" /></Button></Show>
           <Button variant="secondary" size="sm" icon="save" onClick={saveQuery}>Save <Kbd keys="Cmd+S" /></Button>
         </div>
         <div class="query-toolbar-group">

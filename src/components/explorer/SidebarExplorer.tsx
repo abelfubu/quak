@@ -9,6 +9,7 @@ import {
   type TreeNode,
 } from "../ui";
 import { formatRows } from "../../lib/format";
+import { getDialect } from "../../lib/dialect";
 import { toast } from "../../lib/toast";
 import { useRegisterCommands } from "../../lib/commands/registry";
 import { useConnections, type TableInfo } from "../../stores/connections";
@@ -40,6 +41,8 @@ export function SidebarExplorer() {
     conns.state.connections.find((c) => c.config.id === connId()),
   );
   const schemaName = () => {
+    const connection = conn();
+    if (connection && !getDialect(connection.config.engine).supportsSchemas) return connection.config.database;
     const c = connId();
     const list = c ? (explorer.state.schemas[c] ?? []) : [];
     return (list.find((s) => s.name === "public") ?? list[0])?.name ?? "public";
@@ -226,6 +229,10 @@ export function SidebarExplorer() {
       </SectionHeader>
 
       <Show
+        when={!conn()?.tablesError}
+        fallback={<div class="sexplorer-status"><span class="sexplorer-status-text">{conn()?.tablesError}</span></div>}
+      >
+      <Show
         when={!loading()}
         fallback={
           <div class="sexplorer-status">
@@ -257,6 +264,7 @@ export function SidebarExplorer() {
             }}
           />
         </Show>
+      </Show>
       </Show>
 
       <Show when={menu()}>

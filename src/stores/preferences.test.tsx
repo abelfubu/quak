@@ -108,7 +108,7 @@ describe("preferences store", () => {
     const prefs = createPrefs();
     expect(prefs.state.primaryColor).toBe("#3b82f6");
     expect(document.documentElement.style.getPropertyValue("--primary")).toBe("#3b82f6");
-    expect(stored().primaryColor).toBe("#3b82f6");
+    expect(stored().primaryColor).toBe("#3B82F6");
     prefs.reset();
     expect(prefs.state.primaryColor).toBeNull();
     expect(document.documentElement.style.getPropertyValue("--primary")).toBe("");

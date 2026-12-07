@@ -1,5 +1,7 @@
 /** Database bridge types and SQL/grid helpers. */
 
+import { getDialect, type SqlDialect } from "./dialect";
+
 export type CellValue =
   | null
   | boolean
@@ -32,14 +34,14 @@ export interface QueryResult {
   truncated: boolean;
 }
 
-/** Quote a PostgreSQL identifier, including embedded double quotes. */
-export function quoteIdentifier(identifier: string): string {
-  return `"${identifier.replace(/"/g, '""')}"`;
+/** Quote an identifier with the active dialect (PostgreSQL by default). */
+export function quoteIdentifier(identifier: string, dialect: SqlDialect = getDialect()): string {
+  return dialect.quoteIdentifier(identifier);
 }
 
 /** Build a bounded-read table query. The filter is intentional raw SQL. */
-export function buildTableQuery(schema: string, table: string, filter: string): string {
-  const relation = `${quoteIdentifier(schema)}.${quoteIdentifier(table)}`;
+export function buildTableQuery(schema: string, table: string, filter: string, dialect: SqlDialect = getDialect()): string {
+  const relation = `${dialect.quoteIdentifier(schema)}.${dialect.quoteIdentifier(table)}`;
   const clause = filter.trim();
   return `SELECT * FROM ${relation}${clause ? ` WHERE ${clause}` : ""}`;
 }

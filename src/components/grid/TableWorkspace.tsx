@@ -22,6 +22,7 @@ import { useKeybinds } from "../../lib/keybinds/manager";
 import { useWorkspace } from "../../stores/workspace";
 import { usePreferences } from "../../stores/preferences";
 import { useConnections } from "../../stores/connections";
+import { getDialect } from "../../lib/dialect";
 import { useEdits } from "../../stores/edits";
 import "./TableWorkspace.css";
 
@@ -40,6 +41,7 @@ export function TableWorkspace(props: TableWorkspaceProps) {
   const keys = useKeybinds();
   const edits = useEdits();
   const connections = useConnections();
+  const dialect = () => getDialect(connections.find(props.connId)?.config.engine);
   const [result, setResult] = createSignal<QueryResult>();
   const [filter, setFilter] = createSignal("");
   const [loading, setLoading] = createSignal(true);
@@ -100,7 +102,7 @@ export function TableWorkspace(props: TableWorkspaceProps) {
       const [data, columnInfo] = await Promise.all([
         invoke<QueryResult>("run_query", {
           id: props.connId,
-          sql: buildTableQuery(props.schema, props.table, filter()),
+          sql: buildTableQuery(props.schema, props.table, filter(), dialect()),
           limit: preferences.state.rowLimit,
         }),
         invoke<ColumnInfo[]>("list_columns", {

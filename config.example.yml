@@ -1,0 +1,24 @@
+# Copy to $HOME/.config/quak-db/config.yml
+connections:
+  - id: local
+    name: Local PostgreSQL
+    host: localhost
+    port: 5432
+    database: postgres
+    username: postgres
+    # Prefer an environment variable to a plaintext password.
+    password: ${POSTGRES_PASSWORD}
+    ssl_mode: disable
+    read_only: false
+    env_tag: local
+
+  - id: production
+    name: Production (read-only)
+    host: ${PRODUCTION_DB_HOST}
+    port: 5432
+    database: app
+    username: quak_readonly
+    password: ${PRODUCTION_DB_PASSWORD}
+    ssl_mode: verify-full
+    read_only: true
+    env_tag: production

@@ -1,8 +1,9 @@
+mod config;
 mod db;
 
 use db::{
     CellEdit, ColumnInfo, ConnectionConfig, ConstraintInfo, DatabaseDriver, IndexInfo, QueryResult,
-    SchemaInfo, TableInfo, postgres::PostgresDriver,
+    SchemaInfo, TableInfo, postgres::PostgresDriver, DatabaseEngine, DbError,
 };
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -25,20 +26,31 @@ impl AppState {
     }
 }
 
-// shortcut: every connection is Postgres today. When a second database
-// lands, dispatch on a `kind` field in ConnectionConfig here.
+async fn create_driver(config: &ConnectionConfig) -> Result<Arc<dyn DatabaseDriver>, DbError> {
+    match config.engine {
+        DatabaseEngine::Postgres => Ok(Arc::new(PostgresDriver::connect(config).await?)),
+        DatabaseEngine::Mysql => Err(DbError::Unsupported("mysql; driver not implemented".into())),
+        DatabaseEngine::Sqlite => Err(DbError::Unsupported("sqlite; driver not implemented".into())),
+    }
+}
+/// Load file-managed connections from $HOME/.config/quak-db/config.yml.
+#[tauri::command]
+fn load_connection_config() -> Result<config::LoadedConfig, String> {
+    config::load_connection_config()
+}
+
 #[tauri::command]
 async fn connect(
     state: tauri::State<'_, AppState>,
     config: ConnectionConfig,
 ) -> Result<String, String> {
-    let driver = PostgresDriver::connect(&config).await?;
+    let driver = create_driver(&config).await?;
     let id = config.id.clone();
     state
         .drivers
         .lock()
         .await
-        .insert(id.clone(), Arc::new(driver));
+        .insert(id.clone(), driver);
     Ok(id)
 }
 
@@ -51,7 +63,7 @@ async fn disconnect(state: tauri::State<'_, AppState>, id: String) -> Result<(),
 /// Latency check without saving a connection (connection manager "t").
 #[tauri::command]
 async fn test_connection(config: ConnectionConfig) -> Result<f64, String> {
-    let driver = PostgresDriver::connect(&config).await?;
+    let driver = create_driver(&config).await?;
     let ms = driver.ping().await?;
     Ok(ms)
 }
@@ -165,6 +177,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .manage(AppState::default())
         .invoke_handler(tauri::generate_handler![
+            load_connection_config,
             connect,
             disconnect,
             test_connection,

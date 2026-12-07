@@ -60,6 +60,25 @@ test("Cmd+K opens Monaco completion inside the editor", async ({ page }) => {
   expect(columnCalls.some((call) => call.args.table === "users")).toBe(true);
 });
 
+test("schema completions quote mixed-case tables and columns without rewriting input", async ({ page }) => {
+  await enterVimInsert(page);
+  await page.keyboard.type("SELECT * FROM ");
+  await page.keyboard.press("Meta+K");
+  let suggest = page.locator(".monaco-editor .suggest-widget.visible");
+  await expect(suggest).toContainText("orderItems");
+  await suggest.locator(".monaco-list-row").filter({ hasText: "orderItems" }).click();
+  await expect(page.locator(".view-lines")).toContainText('"orderItems"');
+
+  await page.keyboard.type(" WHERE ");
+  await page.keyboard.press("Meta+K");
+  suggest = page.locator(".monaco-editor .suggest-widget.visible");
+  await expect(suggest).toContainText("displayName");
+  await suggest.locator(".monaco-list-row").filter({ hasText: "displayName" }).click();
+  await expect(page.locator(".view-lines")).toContainText('WHERE "displayName"');
+  const columnCalls = await invokeCalls(page, "list_columns");
+  expect(columnCalls.some((call) => call.args.table === "orderItems")).toBe(true);
+});
+
 test("Cmd+P opens the command palette outside the editor", async ({ page }) => {
   // Move focus out of the editor into the results grid.
   await runSql(page, "SELECT * FROM users;");

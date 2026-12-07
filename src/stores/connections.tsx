@@ -1,10 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
 import { createContext, onMount, useContext, type JSX } from "solid-js";
 import { createStore, produce } from "solid-js/store";
+import { getDialect, type DatabaseEngine } from "../lib/dialect";
 
 /** Matches ConnectionConfig in src-tauri/src/db/mod.rs. */
 export interface ConnectionConfig {
   id: string;
+  engine: DatabaseEngine;
   name: string;
   host: string;
   port: number;
@@ -74,6 +76,7 @@ interface ConnectionsState {
 const newId = () => crypto.randomUUID();
 
 const DEFAULTS: Omit<ConnectionConfig, "id" | "name"> = {
+  engine: "postgres",
   host: "localhost",
   port: 5432,
   database: "postgres",
@@ -98,7 +101,10 @@ function createConnectionsStore() {
 
   async function refreshTables(id: string) {
     try {
-      const tables = await invoke<TableInfo[]>("list_tables", { id, schema: "public" });
+      const conn = find(id);
+      const dialect = getDialect(conn?.config.engine);
+      const schema = conn && dialect.supportsSchemas ? "public" : conn?.config.database;
+      const tables = await invoke<TableInfo[]>("list_tables", { id, schema });
       setState(
         produce((s) => {
           const conn = s.connections.find((c) => c.config.id === id);

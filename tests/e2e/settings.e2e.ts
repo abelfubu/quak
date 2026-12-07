@@ -37,7 +37,8 @@ test("primary color applies immediately, persists, and resets to the theme defau
   await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue("--primary"))).toBe("#3b82f6");
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("quak-db.preferences.v1")!).primaryColor)).toBe("#3b82f6");
 
-  await saveSettings(dialog);
+  await dialog.getByRole("button", { name: /^Save/ }).click();
+  await expect(dialog).toHaveCount(0);
   await openSettings(page);
   await expect(page.getByLabel("Primary color", { exact: true })).toHaveValue("#3b82f6");
   await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: /Reset defaults/ }).click();

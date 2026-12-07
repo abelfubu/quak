@@ -496,11 +496,12 @@ impl DatabaseDriver for PostgresDriver {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::ConnectionConfig;
+    use crate::db::{ConnectionConfig, DatabaseEngine};
 
     fn test_config() -> ConnectionConfig {
         ConnectionConfig {
             id: "smoke".into(),
+            engine: DatabaseEngine::Postgres,
             name: "smoke".into(),
             host: "localhost".into(),
             port: 5432,
@@ -664,6 +665,60 @@ mod tests {
             let mut cfg = test_config();
             cfg.ssl_mode = mode;
             let driver = PostgresDriver::connect(&cfg).await.expect("connect");
+            let mixed_table = quote_ident("quakMixedCase");
+            sqlx::query(&format!("DROP TABLE IF EXISTS public.{mixed_table}"))
+                .execute(&driver.pool)
+                .await
+                .expect("drop old mixed-case table");
+            sqlx::query(&format!(
+                "CREATE TABLE public.{mixed_table} ({} bigint PRIMARY KEY, {} text NOT NULL)",
+                quote_ident("userId"),
+                quote_ident("displayName")
+            ))
+            .execute(&driver.pool)
+            .await
+            .expect("create mixed-case table");
+            sqlx::query(&format!(
+                "INSERT INTO public.{mixed_table} ({}, {}) VALUES (1, 'Ada')",
+                quote_ident("userId"),
+                quote_ident("displayName")
+            ))
+            .execute(&driver.pool)
+            .await
+            .expect("insert mixed-case row");
+            let mixed_columns = driver
+                .list_columns("public", "quakMixedCase")
+                .await
+                .expect("list mixed-case columns");
+            assert!(
+                mixed_columns
+                    .iter()
+                    .any(|column| column.name == "userId" && column.is_pk)
+            );
+            assert!(
+                mixed_columns
+                    .iter()
+                    .any(|column| column.name == "displayName")
+            );
+            let mixed_result = driver
+                .run_query(
+                    &format!(
+                        "SELECT {}, {} FROM public.{mixed_table}",
+                        quote_ident("userId"),
+                        quote_ident("displayName")
+                    ),
+                    250,
+                )
+                .await
+                .expect("query mixed-case identifiers");
+            assert_eq!(mixed_result.columns[0].name, "userId");
+            assert_eq!(mixed_result.columns[1].name, "displayName");
+            assert_eq!(mixed_result.rows[0][1], serde_json::json!("Ada"));
+            sqlx::query(&format!("DROP TABLE public.{mixed_table}"))
+                .execute(&driver.pool)
+                .await
+                .expect("drop mixed-case table");
+
             let tables = driver.list_tables("public").await.expect("list_tables");
             let users = tables
                 .iter()

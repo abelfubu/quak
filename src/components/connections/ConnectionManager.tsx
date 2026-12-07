@@ -11,6 +11,7 @@ import {
   StatusDot,
 } from "../ui";
 import { useKeybinds } from "../../lib/keybinds/manager";
+import { getDialect } from "../../lib/dialect";
 import { useRegisterCommands } from "../../lib/commands/registry";
 import {
   useConnections,
@@ -118,6 +119,13 @@ export function ConnectionManager() {
         setPing(`Failed: ${e instanceof Error ? e.message : String(e)}`);
       })
       .finally(() => setTesting(false));
+  };
+
+  const changeEngine = (engine: ConnectionConfig["engine"]) => {
+    setDraft({
+      engine,
+      port: engine === "mysql" ? 3306 : engine === "sqlite" ? 0 : 5432,
+    });
   };
 
   const newConnection = () => {
@@ -266,7 +274,7 @@ export function ConnectionManager() {
 
         <div class="cm-list-scroll">
           <div class="cm-group">
-            <SectionHeader title="PostgreSQL" meta={`${filtered().length} saved`} />
+            <SectionHeader title="Connections" meta={`${filtered().length} saved`} />
             <Show
               when={filtered().length > 0}
               fallback={<p class="cm-list-empty">No connections match.</p>}
@@ -297,7 +305,7 @@ export function ConnectionManager() {
                             <span class="cm-item-sub mono">{conn.config.host}</span>
                           </span>
                         </span>
-                        <span class="cm-item-version mono">5432</span>
+                        <span class="cm-item-version mono">{conn.config.port}</span>
                       </button>
                     </li>
                   )}
@@ -318,7 +326,7 @@ export function ConnectionManager() {
                 <h1 class="cm-detail-title">{draft.name || "New connection"}</h1>
               </div>
               <p class="cm-detail-subtitle mono">
-                PostgreSQL • {draft.host} • SSL {draft.sslMode}
+                {getDialect(draft.engine).id.toUpperCase()} • {draft.host} • SSL {draft.sslMode}
               </p>
             </div>
             <div class="cm-detail-badges">
@@ -341,6 +349,17 @@ export function ConnectionManager() {
               value={draft.name}
               onInput={field("name")}
               spellcheck={false}
+            />
+            <Select
+              label="Database engine"
+              mono
+              value={draft.engine}
+              options={[
+                { value: "postgres", label: "PostgreSQL" },
+                { value: "mysql", label: "MySQL (driver planned)" },
+                { value: "sqlite", label: "SQLite (driver planned)" },
+              ]}
+              onChange={(value) => changeEngine(value as ConnectionConfig["engine"])}
             />
             <Input
               label="Host"
