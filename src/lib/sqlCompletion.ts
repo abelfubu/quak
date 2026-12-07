@@ -1,4 +1,6 @@
+import { invoke } from "@tauri-apps/api/core";
 import { getDialect, type SqlDialect } from "./dialect";
+import type { ColumnInfo } from "./sql";
 
 export type SqlCompletionKind = "Keyword" | "Table" | "View" | "Column";
 
@@ -20,6 +22,35 @@ interface SqlToken {
   value: string;
   quoted: boolean;
   identifier: boolean;
+}
+
+const COLUMN_CACHE = new Map<string, Promise<ColumnInfo[]>>();
+
+/** Shared schema-column cache for query and filter editors. */
+export function loadColumns(connId: string, table: string, schema = "public") {
+  const key = `${connId}:${schema}.${table}`;
+  let request = COLUMN_CACHE.get(key);
+  if (!request) {
+    request = invoke<ColumnInfo[]>("list_columns", { id: connId, schema, table });
+    COLUMN_CACHE.set(key, request);
+    request.catch(() => COLUMN_CACHE.delete(key));
+  }
+  return request;
+}
+
+export async function columnCompletionItems(
+  connId: string,
+  schema: string,
+  tables: string[],
+  dialect: SqlDialect,
+): Promise<SqlCompletionItem[]> {
+  const columns = await Promise.all(tables.map((table) => loadColumns(connId, table, schema).catch(() => [])));
+  return columns.flat().map((column) => ({
+    label: column.name,
+    kind: "Column",
+    detail: column.dataType,
+    insertText: dialect.quoteIdentifier(column.name),
+  }));
 }
 
 const isWord = (char: string) => /[A-Za-z0-9_$\u0080-\uFFFF]/.test(char);

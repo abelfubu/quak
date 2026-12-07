@@ -12,6 +12,25 @@
   min-height: 0;
 }
 
+.sql-editor-compact {
+  height: 100%;
+  min-height: 0;
+}
+
+.sql-editor-compact .sql-editor {
+  height: 100%;
+}
+
+.sql-editor-placeholder {
+  position: absolute;
+  left: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--outline);
+  font: var(--text-mono-xs);
+  pointer-events: none;
+}
+
 .sql-editor-loading,
 .sql-editor-error {
   flex: 1;

@@ -1,10 +1,53 @@
 # quak-db
 
-Keyboard-first PostgreSQL client built with Tauri, SolidJS, and Monaco with Vim keybindings.
+A keyboard-first desktop database client built with **Tauri 2**, **SolidJS**, **Monaco**, and **Vim keybindings**.
+
+PostgreSQL is supported. MySQL and SQLite have dialect-aware frontend support, but their backend drivers are not implemented yet.
+
+## Features
+
+- PostgreSQL connections with configurable SSL and read-only metadata.
+- YAML connection configuration with environment-variable expansion.
+- Table explorer, filtering, virtualized data grids, and row previews.
+- Monaco SQL editor with Vim modes and schema-aware completions.
+- Correct quoting for mixed-case PostgreSQL identifiers.
+- Saved queries and persistent query history.
+- Typed pending edits with SQL review and atomic apply.
+- `EXPLAIN ANALYZE` plans with rollback protection for write statements.
+- Schema inspector for columns, indexes, constraints, and DDL.
+- Command palette, configurable shortcuts, and keyboard reference.
+- Persistent theme, primary color, grid, and Vim preferences.
+- Reusable UI primitives and a driver-based backend architecture.
+
+## Requirements
+
+- Node.js 22 or later.
+- A stable Rust toolchain.
+- The [Tauri system prerequisites](https://v2.tauri.app/start/prerequisites/) for your platform.
+- PostgreSQL for database use and live integration tests.
+
+## Development
+
+```bash
+npm install
+npm run tauri dev
+```
+
+Create a production frontend build:
+
+```bash
+npm run build
+```
+
+Create a desktop bundle:
+
+```bash
+npm run tauri build
+```
 
 ## Connection configuration
 
-Create `$HOME/.config/quak-db/config.yml`:
+Create the configuration file:
 
 ```bash
 mkdir -p "$HOME/.config/quak-db"
@@ -28,25 +71,106 @@ connections:
     env_tag: local
 ```
 
-Required keys: `id`, `name`, `host`, `database`, `username`.
+Required keys: `id`, `name`, `host`, `database`, and `username`.
 
-Optional keys: `port` (5432), `password`, `ssl_mode` (prefer), `read_only` (false), and `env_tag`. SSL modes: `disable`, `allow`, `prefer`, `require`, `verify-full`.
+Optional keys:
 
-Use `${ENV_VAR}` in any string field to read environment variables. Missing variables and invalid YAML produce a visible configuration error. Prefer environment variables or another secret store over plaintext passwords.
+| Key | Default | Notes |
+| --- | --- | --- |
+| `port` | `5432` | MySQL defaults to `3306`. |
+| `password` | Empty | Prefer `${ENV_VAR}` over plaintext. |
+| `ssl_mode` | `prefer` | `disable`, `allow`, `prefer`, `require`, or `verify-full`. |
+| `read_only` | `false` | Recorded as connection metadata. Enforce permissions in PostgreSQL too. |
+| `env_tag` | Unset | Display label such as `local` or `production`. |
+| `engine` | `postgres` | Only the PostgreSQL backend is currently available. |
 
-File-managed connections load at startup. Use **Reload connection config** in the connection manager after editing the file. Connections created through the UI currently last for the application session only.
+Use `${ENV_VAR}` in string fields. Missing variables and invalid YAML produce a visible configuration error.
 
-## Development
+File-managed connections load at startup. Use **Reload connection config** after editing the file. Connections created through the UI last for the current application session.
 
-```bash
-npm install
-npm run tauri dev
-```
+## Essential shortcuts
 
-Checks:
+Use `?` in normal mode for the complete, current shortcut list. Shortcuts are configurable under **Settings → Vim & Keybindings**.
+
+| Shortcut | Action |
+| --- | --- |
+| `Cmd+P` | Open command palette. |
+| `Cmd+,` | Open settings. |
+| `Cmd+T` | Open a SQL editor. |
+| `Cmd+B` | Toggle explorer. |
+| `Cmd+Shift+B` | Focus saved queries and history. |
+| `Cmd+1` / `Cmd+2` / `Cmd+3` | Focus editor, results, or inspector. |
+| `Shift+H` / `Shift+L` | Previous or next tab. |
+| `Cmd+W` | Close the current tab. |
+| `Cmd+Enter` | Run the query or selected SQL. |
+| `Cmd+S` | Save or update the current query. |
+| `Cmd+F` | Format SQL without replacing Vim's `=` motion. |
+| `Cmd+E` | Explain the query with execution analysis. |
+| `Cmd+K` | Open schema completions in Monaco. |
+| `j` / `k` | Navigate results, saved queries, schema, and previews. |
+| `h` / `l` | Navigate grid columns. |
+| `i` | Edit the selected table cell. |
+| `c` | Review pending cell edits. |
+| `p` | Toggle the row preview. |
+| `yc` | Copy the current cell. |
+| `yr` / `yy` | Copy the current row. |
+| `ya` / `yj` | Copy all rows or copy them as JSON. |
+| `/` | Focus the active filter. |
+| `s` | Open the table schema inspector. |
+
+## Editing and query safety
+
+Table edits remain local until you review and apply them. The backend uses the original primary-key value, preserves PostgreSQL value types, and applies changes in one transaction.
+
+`EXPLAIN ANALYZE` runs write statements inside a transaction that is rolled back. Read-only intent is not a substitute for database permissions. Use a PostgreSQL role with only the required privileges, especially for production connections.
+
+## Verification
+
+Frontend unit and component tests:
 
 ```bash
 npm test
-npm run test:e2e
-cd src-tauri && cargo test
 ```
+
+Browser integration tests with real Monaco and mocked Tauri commands:
+
+```bash
+npm run test:e2e:install
+npm run test:e2e
+```
+
+Rust tests:
+
+```bash
+cd src-tauri
+cargo test
+```
+
+Run PostgreSQL integration tests against a disposable local database:
+
+```bash
+cd src-tauri
+QUAK_TEST_DATABASE_URL=postgresql://postgres@localhost:5432/postgres cargo test
+```
+
+The integration suite creates and removes its own test tables. Do not use a production database.
+
+## Project structure
+
+```text
+src/
+  components/       Application features and reusable UI primitives
+  lib/              Commands, keybinds, dialects, SQL, and domain helpers
+  stores/           Workspace, connection, query, history, and preference state
+  styles/           Design tokens and global styles
+src-tauri/
+  src/config.rs     YAML connection configuration
+  src/db/           Driver contract and PostgreSQL implementation
+  src/lib.rs        Tauri command dispatch
+tests/e2e/          Playwright workflows
+.ai/design/         Source design specifications
+```
+
+## License
+
+MIT

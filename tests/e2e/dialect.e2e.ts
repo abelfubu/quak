@@ -31,9 +31,7 @@ test("MySQL connections use database metadata, backtick completions, and MySQL f
   await suggest.locator(".monaco-list-row").filter({ hasText: "displayName" }).click();
   await expect(page.locator(".view-lines")).toContainText("`displayName`");
 
-  await page.getByRole("button", { name: "Format", exact: true }).click();
-  console.log("mysql-format", await page.locator(".view-lines").innerText());
-  console.log("mysql-toast", await page.locator("body").innerText());
+  await page.keyboard.press("Meta+F");
   await expect(page.locator(".view-lines")).toContainText("`orderItems`");
   await expect(page.locator(".view-lines")).toContainText("WHERE");
 });

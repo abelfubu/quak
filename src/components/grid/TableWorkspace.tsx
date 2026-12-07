@@ -23,6 +23,8 @@ import { useWorkspace } from "../../stores/workspace";
 import { usePreferences } from "../../stores/preferences";
 import { useConnections } from "../../stores/connections";
 import { getDialect } from "../../lib/dialect";
+import { columnCompletionItems, type SqlCompletionItem } from "../../lib/sqlCompletion";
+import { SqlEditor, type SqlEditorHandle } from "../editor/SqlEditor";
 import { useEdits } from "../../stores/edits";
 import "./TableWorkspace.css";
 
@@ -52,8 +54,23 @@ export function TableWorkspace(props: TableWorkspaceProps) {
   const [draft, setDraft] = createSignal("");
   const [editOriginal, setEditOriginal] = createSignal<CellValue>(null);
   let gridEl: HTMLDivElement | undefined;
-  let filterEl: HTMLInputElement | undefined;
+  let filterEditor: SqlEditorHandle | undefined;
+  let filterFocusRequested = false;
   let request = 0;
+
+  function focusFilter() {
+    if (filterEditor) {
+      filterFocusRequested = false;
+      filterEditor.focus();
+    } else filterFocusRequested = true;
+  }
+
+  async function filterCompletions(): Promise<SqlCompletionItem[]> {
+    const columns = await columnCompletionItems(props.connId, props.schema, [props.table], dialect());
+    const operators = ["AND", "OR", "NOT", "NULL", "IS NULL", "IS NOT NULL", "LIKE", "ILIKE", "IN", "BETWEEN", "ORDER BY", "ASC", "DESC"]
+      .map((label) => ({ label, kind: "Keyword" as const }));
+    return [...columns, ...operators];
+  }
 
   const tableRef = () => ({ connId: props.connId, schema: props.schema, table: props.table });
   const tableEdits = createMemo(() => edits.forTable(tableRef()));
@@ -119,7 +136,10 @@ export function TableWorkspace(props: TableWorkspaceProps) {
       });
       setActiveRow(0);
       setActiveCol(0);
-      queueMicrotask(() => gridEl?.focus());
+      queueMicrotask(() => {
+        const active = document.activeElement;
+        if (!(active instanceof HTMLElement && active.closest(".table-where-field"))) gridEl?.focus();
+      });
     } catch (err) {
       if (current !== request) return;
       const message = err instanceof Error ? err.message : String(err);
@@ -307,7 +327,7 @@ export function TableWorkspace(props: TableWorkspaceProps) {
     { id: "grid.copy-cell", title: "Copy cell", group: "Grid", keys: "yc", scope: "grid", hint: true, run: copyCell },
     { id: "grid.copy", title: "Copy row", group: "Grid", keys: "yy", scope: "grid", run: copyRow },
     { id: "grid.copy-json", title: "Copy row as JSON", group: "Grid", keys: "yj", scope: "grid", run: copyJson },
-    { id: "grid.filter", title: "Filter rows", group: "Grid", keys: "/", scope: "grid", run: () => filterEl?.focus() },
+    { id: "grid.filter", title: "Filter rows", group: "Grid", keys: "/", scope: "grid", run: focusFilter },
     { id: "grid.refresh", title: "Refresh rows", group: "Grid", keys: "r", scope: "grid", run: load },
     { id: "grid.preview", title: "Row preview", group: "Grid", keys: "p", scope: "grid", run: preview },
     { id: "grid.schema", title: "Open table schema", group: "Grid", keys: "s", scope: "grid", run: openSchema },
@@ -337,28 +357,40 @@ export function TableWorkspace(props: TableWorkspaceProps) {
       >
         <div class="table-where-field">
           <span class="table-where-prefix">WHERE</span>
-          <input
-            ref={filterEl}
-            class="table-where-input"
-            value={filter()}
-            placeholder="status = 'active' ORDER BY created_at DESC"
-            spellcheck={false}
-            aria-label="SQL WHERE clause"
-            onInput={(event) => setFilter(event.currentTarget.value)}
-            onFocus={() => keys.setMode("insert")}
-            onBlur={() => keys.setMode("normal")}
-            onKeyDown={(event) => {
-              event.stopPropagation();
-              if (event.key === "Escape") {
-                event.preventDefault();
-                setFilter("");
-                gridEl?.focus();
+          <SqlEditor
+            ref={(handle) => {
+              filterEditor = handle;
+              if (filterFocusRequested) {
+                queueMicrotask(() => {
+                  if (filterFocusRequested) {
+                    filterFocusRequested = false;
+                    handle.focus();
+                  }
+                });
               }
             }}
+            compact
+            autoFocus={false}
+            value={filter()}
+            placeholder="status = 'active' ORDER BY created_at DESC"
+            ariaLabel="SQL WHERE clause"
+            onChange={setFilter}
+            onSubmit={() => {
+              queueMicrotask(() => gridEl?.focus());
+              void load();
+            }}
+            onEscape={() => queueMicrotask(() => gridEl?.focus())}
+            onFocus={() => keys.setScope("grid")}
+            onModeChange={(mode) => {
+              ws.setVimMode(mode);
+              if (mode === "normal" || mode === "insert" || mode === "visual") keys.setMode(mode);
+            }}
+            onCursor={(line, column) => ws.setStatus({ position: `Filter ${line}:${column}` })}
+            getCompletions={filterCompletions}
           />
         </div>
         <Button type="submit" variant="primary" size="sm" disabled={loading()}>
-          Run <Kbd keys="⏎" />
+          Run <Kbd keys="Cmd+Enter" />
         </Button>
         <Show when={loading()}>
           <span class="table-running">Running…</span>

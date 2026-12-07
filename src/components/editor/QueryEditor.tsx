@@ -10,28 +10,15 @@ import { getDialect } from "../../lib/dialect";
 import { parseQueryPlan, type QueryPlan } from "../../lib/queryPlan";
 import { useRegisterCommands } from "../../lib/commands/registry";
 import { useKeybinds } from "../../lib/keybinds/manager";
-import { useConnections, type ColumnInfo } from "../../stores/connections";
+import { useConnections } from "../../stores/connections";
 import { useExplorer } from "../../stores/explorer";
 import { useQueries } from "../../stores/queries";
 import { useHistory } from "../../stores/history";
 import { usePreferences } from "../../stores/preferences";
 import { useWorkspace } from "../../stores/workspace";
 import { toast } from "../../lib/toast";
-import { referencedTables, SQL_KEYWORDS, type SqlCompletionItem } from "../../lib/sqlCompletion";
+import { columnCompletionItems, referencedTables, SQL_KEYWORDS, type SqlCompletionItem } from "../../lib/sqlCompletion";
 import "./QueryEditor.css";
-
-const COLUMN_CACHE = new Map<string, Promise<ColumnInfo[]>>();
-
-function loadColumns(connId: string, table: string, schema = "public") {
-  const key = `${connId}:${schema}.${table}`;
-  let request = COLUMN_CACHE.get(key);
-  if (!request) {
-    request = invoke<ColumnInfo[]>("list_columns", { id: connId, schema, table });
-    COLUMN_CACHE.set(key, request);
-    request.catch(() => COLUMN_CACHE.delete(key));
-  }
-  return request;
-}
 
 export function QueryEditor(props: { tabId: string }) {
   const ws = useWorkspace();
@@ -155,15 +142,10 @@ export function QueryEditor(props: { tabId: string }) {
     insertText: dialect().quoteIdentifier(table.name),
   }));
     const names = referencedTables(sql(), dialect()).filter((name) => tables.some((table) => table.name === name));
-    const schema = dialect().supportsSchemas ? "public" : connection()?.config.database;
-  const columns = await Promise.all(names.map((name) => loadColumns(connId(), name, schema).catch(() => [])));
+    const schema = (dialect().supportsSchemas ? "public" : connection()?.config.database) ?? "public";
+  const columns = await columnCompletionItems(connId(), schema, names, dialect());
     return [
-      ...columns.flat().map((column) => ({
-      label: column.name,
-      kind: "Column" as const,
-      detail: column.dataType,
-      insertText: dialect().quoteIdentifier(column.name),
-    })),
+      ...columns,
       ...tableItems,
       ...SQL_KEYWORDS,
     ];

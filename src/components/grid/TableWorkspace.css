@@ -44,25 +44,16 @@
   letter-spacing: 0.05em;
 }
 
-.table-where-input {
+.table-where-field > .sql-editor-shell {
   flex: 1;
   min-width: 0;
   height: 100%;
-  padding: 0 var(--gutter-sm);
-  border: 0;
-  outline: none;
+}
+
+.table-where-field .monaco-editor,
+.table-where-field .monaco-editor-background,
+.table-where-field .monaco-editor .margin {
   background: transparent;
-  color: var(--on-surface);
-  font: var(--text-mono-sm);
-}
-
-/* The wrapper owns the focus ring; suppress the global input outline. */
-.table-where-input:focus-visible {
-  outline: none;
-}
-
-.table-where-input::placeholder {
-  color: var(--outline);
 }
 
 .table-running {
