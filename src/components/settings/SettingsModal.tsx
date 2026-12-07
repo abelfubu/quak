@@ -383,6 +383,27 @@ export function SettingsModal(props: SettingsModalProps) {
                     )}
                   </For>
                 </div>
+
+                <div class="settings-card">
+                  <div class="settings-row">
+                    <div class="settings-row-text">
+                      <span class="settings-row-label">Primary color</span>
+                      <span class="settings-row-hint">Accent for tabs, active cells, actions, and focus.</span>
+                    </div>
+                    <div class="settings-color-control">
+                      <input
+                        type="color"
+                        aria-label="Primary color"
+                        value={prefs.state.primaryColor ?? (prefs.state.theme === "dark" ? "#fb923c" : "#c2410c")}
+                        onInput={(event) => prefs.update({ primaryColor: event.currentTarget.value })}
+                      />
+                      <code>{prefs.state.primaryColor ?? "Theme default"}</code>
+                      <Show when={prefs.state.primaryColor}>
+                        <Button size="sm" variant="ghost" onClick={() => prefs.update({ primaryColor: null })}>Reset</Button>
+                      </Show>
+                    </div>
+                  </div>
+                </div>
               </Show>
 
               <Show when={category() === "grid"}>
@@ -395,7 +416,7 @@ export function SettingsModal(props: SettingsModalProps) {
                       </span>
                     </div>
                     <Select
-                    aria-label="Default row limit"
+                      aria-label="Default row limit"
                       class="settings-rowlimit"
                       options={ROW_LIMITS.map((n) => ({
                         value: String(n),

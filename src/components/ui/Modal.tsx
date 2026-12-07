@@ -14,6 +14,8 @@ export interface ModalProps {
   footer?: JSX.Element;
   /** Hide the header close button (confirm dialogs). */
   hideClose?: boolean;
+  /** Hide the visible title while retaining it as the accessible dialog name. */
+  hideTitle?: boolean;
   /** Enter accepts confirmation dialogs, regardless of the focused button. */
   onConfirm?: () => void;
   class?: string;
@@ -96,7 +98,7 @@ export function Modal(props: ModalProps) {
             aria-label={props.labelledBy ? undefined : props.title}
           aria-labelledby={props.labelledBy}
           >
-            <Show when={props.title || !props.hideClose}>
+            <Show when={(props.title && !props.hideTitle) || !props.hideClose}>
               <header class="modal-header">
                 <h2 id={props.labelledBy} class="modal-title">{props.title}</h2>
                 {!props.hideClose && (

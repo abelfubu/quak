@@ -3,7 +3,7 @@ import { Badge, EmptyState, Spinner } from "../ui";
 import { DataGrid } from "../grid/DataGrid";
 import { QueryPlan } from "./QueryPlan";
 import type { QueryPlan as QueryPlanData } from "../../lib/queryPlan";
-import { rowToObject, rowToTsv, type QueryResult } from "../../lib/sql";
+import { formatCell, rowToObject, rowToTsv, type QueryResult } from "../../lib/sql";
 import { useKeybinds } from "../../lib/keybinds/manager";
 import { useRegisterCommands } from "../../lib/commands/registry";
 import { useWorkspace } from "../../stores/workspace";
@@ -62,7 +62,18 @@ export function QueryResults(props: QueryResultsProps) {
     ws.selectRow({ columns: result.columns, values: result.rows[safeRow] });
   }
 
-  async function copyRow(json = false) {
+  async function copyCell() {
+  const values = currentRow();
+  if (!values) return;
+  try {
+   await navigator.clipboard.writeText(formatCell(values[col()] ?? null));
+   toast.success("Copied cell");
+  } catch {
+   toast.error("Clipboard is unavailable");
+  }
+ }
+
+ async function copyRow(json = false) {
     const result = props.result;
     const values = currentRow();
     if (!result || !values) return;
@@ -94,7 +105,8 @@ export function QueryResults(props: QueryResultsProps) {
     { id: "query-results.right", title: "Next result column", group: "Query results", keys: "l", scope: "query-results", hint: false, run: () => select(row(), col() + 1) },
     { id: "query-results.first", title: "First result row", group: "Query results", keys: "g", scope: "query-results", hint: false, run: () => select(0, col()) },
     { id: "query-results.last", title: "Last result row", group: "Query results", keys: "G", scope: "query-results", hint: false, run: () => select((result()?.rows.length ?? 1) - 1, col()) },
-    { id: "query-results.copy", title: "Copy result row", group: "Query results", keys: "yy", scope: "query-results", run: () => copyRow() },
+    { id: "query-results.copy-cell", title: "Copy result cell", group: "Query results", keys: "yc", scope: "query-results", hint: true, run: () => copyCell() },
+  { id: "query-results.copy", title: "Copy result row", group: "Query results", keys: "yy", scope: "query-results", run: () => copyRow() },
     { id: "query-results.copy-json", title: "Copy result row as JSON", group: "Query results", keys: "yj", scope: "query-results", run: () => copyRow(true) },
     { id: "query-results.preview", title: "Toggle row preview", group: "Query results", keys: "p", scope: "query-results", run: preview },
     { id: "query-results.back", title: "Back to SQL editor", group: "Query results", keys: "Escape", scope: "query-results", run: () => ws.requestFocus("editor") },

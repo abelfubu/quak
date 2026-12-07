@@ -288,6 +288,28 @@
   font: var(--text-title-md);
 }
 
+.settings-color-control {
+  display: flex;
+  align-items: center;
+  gap: var(--gutter-sm);
+}
+
+.settings-color-control input[type="color"] {
+  width: 44px;
+  height: 32px;
+  padding: 2px;
+  border: 1px solid var(--outline-variant);
+  border-radius: var(--radius-sm);
+  background: var(--surface-container-low);
+  cursor: pointer;
+}
+
+.settings-color-control code {
+  min-width: 86px;
+  color: var(--on-surface-variant);
+  font: var(--text-mono-sm);
+}
+
 .settings-theme-desc {
   font: var(--text-body-sm);
   color: var(--on-surface-variant);

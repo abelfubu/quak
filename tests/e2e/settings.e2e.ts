@@ -23,6 +23,28 @@ test("Cmd+, opens settings from Monaco and Escape restores editor focus", async 
   await expect(monacoInput(page)).toBeFocused();
 });
 
+test("primary color applies immediately, persists, and resets to the theme default", async ({ page }) => {
+  await installBackendMock(page);
+  await connectToFixtureDb(page);
+  await openSettings(page);
+  const dialog = page.getByRole("dialog", { name: "Settings" });
+  await dialog.getByRole("tab", { name: /Themes/ }).click();
+  const color = dialog.getByLabel("Primary color", { exact: true });
+  await color.evaluate((input: HTMLInputElement) => {
+    input.value = "#3b82f6";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue("--primary"))).toBe("#3b82f6");
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("quak-db.preferences.v1")!).primaryColor)).toBe("#3b82f6");
+
+  await saveSettings(dialog);
+  await openSettings(page);
+  await expect(page.getByLabel("Primary color", { exact: true })).toHaveValue("#3b82f6");
+  await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: /Reset defaults/ }).click();
+  await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue("--primary"))).toBe("");
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("quak-db.preferences.v1")!).primaryColor)).toBeNull();
+});
+
 test("settings persist appearance, grid options, and reset defaults", async ({ page }) => {
   await installBackendMock(page);
   await page.goto("/");
@@ -33,6 +55,10 @@ test("settings persist appearance, grid options, and reset defaults", async ({ p
   await dialog.getByRole("tab", { name: /Appearance & Themes/ }).click();
   await dialog.getByRole("button", { name: /GitHub Light/ }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await dialog.getByLabel("Primary color", { exact: true }).evaluate((input: HTMLInputElement) => {
+    input.value = "#3b82f6";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
 
   await dialog.getByRole("tab", { name: /Query & Grid/ }).click();
   await setRowLimit(dialog, 500);
@@ -42,8 +68,11 @@ test("settings persist appearance, grid options, and reset defaults", async ({ p
   const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("quak-db.preferences.v1")!));
   expect(stored.theme).toBe("light");
   expect(stored.rowLimit).toBe(500);
+  expect(stored.primaryColor).toBe("#3b82f6");
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue("--primary"))).toBe("#3b82f6");
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("quak-db.preferences.v1")!).primaryColor)).toBe("#3b82f6");
 
   const reopened = await openSettings(page);
   await reopened.getByRole("tab", { name: /Query & Grid/ }).click();

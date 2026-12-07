@@ -46,6 +46,7 @@ describe("preferences store", () => {
     expect(prefs.state.relativeRows).toBe(false);
     expect(prefs.state.theme).toBe("dark");
     expect(prefs.state.rowLimit).toBe(250);
+    expect(prefs.state.primaryColor).toBeNull();
   });
 
   it("defaults the theme to the current document theme", () => {
@@ -100,6 +101,22 @@ describe("preferences store", () => {
     expect(prefs.state.vimNavigation).toBe(true);
     expect(prefs.state.theme).toBe("dark");
     expect(prefs.state.rowLimit).toBe(250);
+  });
+
+  it("applies and persists a valid primary color, then resets it", () => {
+    localStorage.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify({ primaryColor: "#3B82F6" }));
+    const prefs = createPrefs();
+    expect(prefs.state.primaryColor).toBe("#3b82f6");
+    expect(document.documentElement.style.getPropertyValue("--primary")).toBe("#3b82f6");
+    expect(stored().primaryColor).toBe("#3b82f6");
+    prefs.reset();
+    expect(prefs.state.primaryColor).toBeNull();
+    expect(document.documentElement.style.getPropertyValue("--primary")).toBe("");
+  });
+
+  it("rejects an invalid primary color", () => {
+    localStorage.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify({ primaryColor: "orange" }));
+    expect(createPrefs().state.primaryColor).toBeNull();
   });
 
   it("update patches state, persists, and applies the theme", () => {

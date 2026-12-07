@@ -213,6 +213,18 @@ export function TableWorkspace(props: TableWorkspaceProps) {
     ws.openTab("edits", `${props.schema}.${props.table} • pending`, tableRef());
   }
 
+  async function copyCell() {
+    const row = activeValues();
+    const data = result();
+    if (!row || !data) return;
+    try {
+      await navigator.clipboard.writeText(formatCell(row[activeCol()] ?? null));
+      toast.success(`Copied ${data.columns[activeCol()]?.name ?? "cell"}`);
+    } catch {
+      toast.error("Clipboard is unavailable");
+    }
+  }
+
   async function copyRow() {
     const row = activeValues();
     if (!row) return;
@@ -290,6 +302,7 @@ export function TableWorkspace(props: TableWorkspaceProps) {
     { id: "grid.edit", title: "Edit cell", group: "Grid", keys: "i", scope: "grid", run: beginEdit },
     { id: "grid.edit-enter", title: "Edit cell (Enter)", group: "Grid", keys: "Enter", scope: "grid", hint: false, run: beginEdit },
     { id: "grid.review", title: "Review pending edits", group: "Grid", keys: "c", scope: "grid", run: openReview },
+    { id: "grid.copy-cell", title: "Copy cell", group: "Grid", keys: "yc", scope: "grid", hint: true, run: copyCell },
     { id: "grid.copy", title: "Copy row", group: "Grid", keys: "yy", scope: "grid", run: copyRow },
     { id: "grid.copy-json", title: "Copy row as JSON", group: "Grid", keys: "yj", scope: "grid", run: copyJson },
     { id: "grid.filter", title: "Filter rows", group: "Grid", keys: "/", scope: "grid", run: () => filterEl?.focus() },
@@ -351,6 +364,7 @@ export function TableWorkspace(props: TableWorkspaceProps) {
       </form>
 
       <div class="table-grid-toolbar">
+        <Button variant="ghost" size="sm" onClick={copyCell}>Copy cell <Kbd keys="yc" /></Button>
         <Button variant="ghost" size="sm" onClick={copyRow}>Copy row <Kbd keys="yy" /></Button>
         <Button variant="ghost" size="sm" onClick={copyJson}>Copy as JSON <Kbd keys="yj" /></Button>
         <Show when={tableEdits().length}>

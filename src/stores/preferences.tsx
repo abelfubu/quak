@@ -23,6 +23,8 @@ export interface PreferencesState {
   /** Distance-from-cursor row numbers for count motions (5j). */
   relativeRows: boolean;
   theme: Theme;
+  /** Custom accent; null uses the selected theme's default. */
+  primaryColor: string | null;
   /** Row cap applied when previewing tables. */
   rowLimit: number;
 }
@@ -37,6 +39,7 @@ const DEFAULTS: PreferencesState = {
   escapeCancels: true,
   relativeRows: false,
   theme: "dark",
+  primaryColor: null,
   rowLimit: 250,
 };
 
@@ -52,6 +55,9 @@ function sanitize(raw: unknown): PreferencesState {
     source.theme === "light" || source.theme === "dark"
       ? source.theme
       : currentDocumentTheme();
+  const primaryColor = typeof source.primaryColor === "string" && /^#[0-9a-f]{6}$/i.test(source.primaryColor)
+    ? source.primaryColor.toLowerCase()
+    : DEFAULTS.primaryColor;
   const rowLimit = ROW_LIMITS.includes(source.rowLimit as (typeof ROW_LIMITS)[number])
     ? (source.rowLimit as number)
     : DEFAULTS.rowLimit;
@@ -60,6 +66,7 @@ function sanitize(raw: unknown): PreferencesState {
     escapeCancels: bool(source.escapeCancels, DEFAULTS.escapeCancels),
     relativeRows: bool(source.relativeRows, DEFAULTS.relativeRows),
     theme,
+    primaryColor,
     rowLimit,
   };
 }
@@ -82,21 +89,43 @@ function persist(state: PreferencesState): void {
   }
 }
 
+function applyPrimaryColor(color: string | null): void {
+  const style = document.documentElement.style;
+  if (!color) {
+    for (const token of ["--primary", "--on-primary", "--primary-container", "--inverse-primary"]) {
+      style.removeProperty(token);
+    }
+    return;
+  }
+  const channels = [1, 3, 5].map((start) => Number.parseInt(color.slice(start, start + 2), 16));
+  const luminance = channels.map((channel) => channel / 255).map((channel) =>
+    channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4,
+  ).reduce((total, channel, index) => total + channel * [0.2126, 0.7152, 0.0722][index], 0);
+  const container = `#${channels.map((channel) => Math.round(channel * 0.72).toString(16).padStart(2, "0")).join("")}`;
+  style.setProperty("--primary", color);
+  style.setProperty("--on-primary", luminance > 0.35 ? "#1a0900" : "#ffffff");
+  style.setProperty("--primary-container", container);
+  style.setProperty("--inverse-primary", color);
+}
+
 function createPreferencesStore() {
   const [state, setState] = createStore<PreferencesState>(load());
   // Reflect the stored theme on the document from the first render.
   applyTheme(state.theme);
+  applyPrimaryColor(state.primaryColor);
 
   const update = (patch: Partial<PreferencesState>) => {
     setState(patch);
     persist(state);
     if (patch.theme) applyTheme(patch.theme);
+    if (patch.theme !== undefined || patch.primaryColor !== undefined) applyPrimaryColor(state.primaryColor);
   };
 
   const reset = () => {
     setState({ ...DEFAULTS });
     persist(state);
     applyTheme(DEFAULTS.theme);
+    applyPrimaryColor(DEFAULTS.primaryColor);
   };
 
   return { state, update, reset };

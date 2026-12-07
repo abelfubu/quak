@@ -170,6 +170,11 @@
   color: var(--on-surface-variant);
 }
 
+.cm-detail-badges {
+  display: flex;
+  gap: var(--gutter-xs);
+}
+
 .cm-readonly {
   padding: 4px var(--gutter-sm);
   border: 1px solid var(--outline-variant);

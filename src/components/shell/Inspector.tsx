@@ -175,6 +175,13 @@ export function Inspector() {
   const ws = useWorkspace();
   const keys = useKeybinds();
   let root: HTMLElement | undefined;
+  let body: HTMLDivElement | undefined;
+
+  function scrollPreview(delta: number) {
+    if (!body) return;
+    const top = Math.max(0, Math.min(body.scrollTop + delta * 40, body.scrollHeight - body.clientHeight));
+    body.scrollTop = top;
+  }
 
   createEffect(on(
     () => ws.state.focusRequest.id,
@@ -184,14 +191,52 @@ export function Inspector() {
     { defer: true },
   ));
 
-  useRegisterCommands({
-    id: "inspector.back",
-    title: "Back to editor",
-    group: "Focus",
-    keys: "Escape",
-    scope: "inspector",
-    run: () => ws.requestFocus("editor"),
-  });
+  useRegisterCommands(
+    {
+      id: "inspector.toggle-preview",
+      title: "Toggle row preview",
+      group: "Focus",
+      keys: "p",
+      scope: "inspector",
+      hint: true,
+      run: () => {
+        if (ws.state.inspectorVisible && ws.state.inspectorTab === "row") {
+          ws.toggleInspector();
+          const kind = ws.state.tabs.find((tab) => tab.id === ws.state.activeTabId)?.kind;
+          ws.requestFocus(kind === "schema" ? "editor" : "results");
+        } else {
+          ws.setInspectorTab("row");
+          ws.requestFocus("inspector");
+        }
+      },
+    },
+    {
+      id: "inspector.scroll-next",
+      title: "Scroll preview down",
+      group: "Preview",
+      keys: "j",
+      scope: "inspector",
+      hint: true,
+      hintLabel: "jk",
+      run: () => scrollPreview(1),
+    },
+    {
+      id: "inspector.scroll-prev",
+      title: "Scroll preview up",
+      group: "Preview",
+      keys: "k",
+      scope: "inspector",
+      run: () => scrollPreview(-1),
+    },
+    {
+      id: "inspector.back",
+      title: "Back to editor",
+      group: "Focus",
+      keys: "Escape",
+      scope: "inspector",
+      run: () => ws.requestFocus("editor"),
+    },
+  );
 
   return (
     <aside
@@ -216,7 +261,7 @@ export function Inspector() {
         active={ws.state.inspectorTab}
         onChange={(id) => ws.setInspectorTab(id as InspectorTab)}
       />
-      <div class="inspector-body">
+      <div ref={(element) => { body = element; }} class="inspector-body">
         <Show when={ws.state.inspectorTab !== "plan"} fallback={<PlanNodePreview />}>
           <Show when={ws.state.inspectorTab === "row"}><RowPreview /></Show>
           <Show when={ws.state.inspectorTab === "column"}><ColumnPreview /></Show>

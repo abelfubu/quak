@@ -10,6 +10,7 @@ test("palette scopes, searches and opens a table; Tab changes scope", async ({ p
   await expect(dialog).toBeVisible();
   const search = dialog.getByRole("textbox", { name: "Search commands" });
   await expect(search).toBeFocused();
+  await expect(dialog.locator(".modal-header")).toHaveCount(0);
   await expect(dialog.locator(".palette-item-main svg.icon").first()).toBeVisible();
   await expect(dialog).not.toContainText("table_rows");
   await expect(dialog).not.toContainText("bolt");

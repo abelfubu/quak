@@ -58,6 +58,7 @@ beforeEach(() => {
   vi.stubGlobal("alert", vi.fn());
   Object.assign(navigator, { clipboard: { writeText: vi.fn().mockResolvedValue(undefined) } });
   vi.mocked(invoke).mockImplementation(async (command) => {
+    if (command === "load_connection_config") return { path: "test-config.yml", connections: [] };
     if (command === "run_query") return result;
     if (command === "list_columns") {
       return [
@@ -154,6 +155,7 @@ describe("table editing workflow", () => {
 
   it("keeps staged edits when commit fails", async () => {
     vi.mocked(invoke).mockImplementation(async (command) => {
+      if (command === "load_connection_config") return { path: "test-config.yml", connections: [] };
       if (command === "run_query") return result;
       if (command === "list_columns") {
         return [

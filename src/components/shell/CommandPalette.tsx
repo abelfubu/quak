@@ -147,6 +147,7 @@ export function CommandPalette(props: { open: boolean; onClose: () => void }) {
     <Modal
       open={props.open}
       title="Command Palette"
+      hideTitle
       onClose={props.onClose}
       hideClose
       width={672}

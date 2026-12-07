@@ -152,7 +152,7 @@ export async function installBackendMock(
       const handle = (cmd: string, args: Record<string, unknown>): unknown => {
         switch (cmd) {
           case "load_connection_config":
-            return { path: "/home/test/.config/quack-db/config.yml", connections: fileConnections };
+            return { path: "/home/test/.config/quak-db/config.yml", connections: fileConnections };
           case "connect":
           case "disconnect":
             return null;

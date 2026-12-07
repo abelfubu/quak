@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { createContext, useContext, type JSX } from "solid-js";
+import { createContext, onMount, useContext, type JSX } from "solid-js";
 import { createStore, produce } from "solid-js/store";
 
 /** Matches ConnectionConfig in src-tauri/src/db/mod.rs. */
@@ -13,6 +13,12 @@ export interface ConnectionConfig {
   password: string;
   sslMode: "disable" | "allow" | "prefer" | "require" | "verify-full";
   readOnly: boolean;
+  envTag?: string;
+}
+
+export interface LoadedConnectionConfig {
+  path: string;
+  connections: ConnectionConfig[];
 }
 
 /** Matches SchemaInfo in src-tauri/src/db/mod.rs. */
@@ -49,6 +55,8 @@ export interface ConnectionState {
   connectedAt?: number;
   tables?: TableInfo[];
   tablesError?: string;
+  /** File-managed entries reload from config.yml; others last for this session. */
+  source: "file" | "memory";
 }
 
 interface ConnectionsState {
@@ -58,6 +66,9 @@ interface ConnectionsState {
   modalOpen: boolean;
   /** Config being edited, or null for a new connection. */
   editing: ConnectionConfig | null;
+  configPath: string;
+  configError: string | null;
+  configLoading: boolean;
 }
 
 const newId = () => crypto.randomUUID();
@@ -78,6 +89,9 @@ function createConnectionsStore() {
     busyId: null,
     modalOpen: false,
     editing: null,
+    configPath: "",
+    configError: null,
+    configLoading: false,
   });
 
   const find = (id: string) => state.connections.find((c) => c.config.id === id);
@@ -114,7 +128,7 @@ function createConnectionsStore() {
           existing.status = "connecting";
           existing.error = undefined;
         } else {
-          s.connections.push({ config, status: "connecting" });
+          s.connections.push({ config, status: "connecting", source: "memory" });
         }
       }),
     );
@@ -168,6 +182,32 @@ function createConnectionsStore() {
     return invoke<number>("test_connection", { config });
   }
 
+  async function loadConfig() {
+    setState("configLoading", true);
+    try {
+      const loaded = await invoke<LoadedConnectionConfig | null>("load_connection_config");
+      const fileConfigs = (loaded?.connections ?? []).map((config) => ({
+        ...config,
+        password: config.password ?? "",
+      }));
+      setState(produce((s) => {
+        const previous = s.connections;
+        s.connections = fileConfigs.map((config): ConnectionState => {
+          const existing = previous.find((conn) => conn.config.id === config.id);
+          return existing ? { ...existing, config, source: "file" } : { config, status: "error", source: "file" };
+        }).concat(previous.filter((conn) => conn.source === "memory"));
+        s.configPath = loaded?.path ?? "";
+        s.configError = null;
+      }));
+    } catch (error) {
+      setState("configError", error instanceof Error ? error.message : String(error));
+    } finally {
+      setState("configLoading", false);
+    }
+  }
+
+  onMount(() => void loadConfig());
+
   return {
     state,
     defaults: DEFAULTS,
@@ -177,6 +217,7 @@ function createConnectionsStore() {
     disconnect,
     remove,
     test,
+    loadConfig,
     refreshTables,
     openModal(editing: ConnectionConfig | null = null) {
       setState({ modalOpen: true, editing });

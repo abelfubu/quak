@@ -53,8 +53,36 @@ test("p focuses row detail and Escape returns to the query editor", async ({ pag
   await expect(page.locator("aside.inspector")).toBeFocused();
   await expect(page.locator("aside.inspector")).toContainText("ada@example.com");
 
+  await page.keyboard.press("p");
+  await expect(page.locator("aside.inspector").locator("..")).toHaveCSS("flex", "0 0 0px");
+  await expect(page.getByRole("grid")).toBeFocused();
+
+  await page.keyboard.press("p");
+  await expect(page.locator("aside.inspector")).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(monacoInput(page)).toBeFocused();
+});
+
+test("j/k scroll the focused preview without changing the selected row", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 500 });
+  await runSql(page, "SELECT * FROM wide_table;");
+  const grid = page.getByRole("grid");
+  await expect(grid.locator('[data-cell="0:0"]')).toHaveClass(/data-grid-cell-active/);
+  await page.keyboard.press("p");
+  const inspector = page.locator("aside.inspector");
+  const body = inspector.locator(".inspector-body");
+  await expect(inspector).toBeFocused();
+  await expect.poll(() => inspector.evaluate((element) => element.getBoundingClientRect().width)).toBe(300);
+  await page.waitForTimeout(250);
+  expect(await body.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
+
+  await page.keyboard.press("j");
+  await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBe(40);
+  await page.keyboard.press("j");
+  await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBe(80);
+  await expect(grid.locator('[data-cell="0:0"]')).toHaveClass(/data-grid-cell-active/);
+  await page.keyboard.press("k");
+  await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBe(40);
 });
 
 test("g/G vertical navigation keeps the first row below the sticky header", async ({ page }) => {

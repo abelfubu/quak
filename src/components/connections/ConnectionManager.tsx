@@ -3,6 +3,7 @@ import { createStore } from "solid-js/store";
 import {
   Button,
   FilterInput,
+  IconButton,
   Input,
   Kbd,
   SectionHeader,
@@ -252,6 +253,12 @@ export function ConnectionManager() {
             }}
             onKeyDown={(e) => e.stopPropagation()}
           />
+          <IconButton
+            icon="refresh"
+            label="Reload connection config"
+            onClick={() => void conns.loadConfig()}
+            disabled={conns.state.configLoading}
+          />
           <Button variant="secondary" size="sm" onClick={newConnection}>
             New <Kbd keys="n" size="sm" />
           </Button>
@@ -270,6 +277,8 @@ export function ConnectionManager() {
                     <li>
                       <button
                         type="button"
+                        role="option"
+                        aria-selected={conn.config.id === activeId()}
                         class={
                           conn.config.id === activeId()
                             ? "cm-item cm-item-selected"
@@ -312,9 +321,14 @@ export function ConnectionManager() {
                 PostgreSQL • {draft.host} • SSL {draft.sslMode}
               </p>
             </div>
-            <Show when={draft.readOnly}>
-              <span class="cm-readonly mono">Read-only</span>
-            </Show>
+            <div class="cm-detail-badges">
+              <Show when={active()?.source === "file"}>
+                <span class="cm-readonly mono" title={conns.state.configPath}>config.yml</span>
+              </Show>
+              <Show when={draft.readOnly}>
+                <span class="cm-readonly mono">Read-only</span>
+              </Show>
+            </div>
           </div>
 
           <Input label="Connection URI" mono value={uri()} readOnly spellcheck={false} />
@@ -391,6 +405,9 @@ export function ConnectionManager() {
 
           <Show when={active()?.error}>
             <p class="cm-error mono">{active()?.error}</p>
+          </Show>
+          <Show when={conns.state.configError}>
+            <p class="cm-error mono" role="alert">{conns.state.configError}</p>
           </Show>
         </div>
       </main>

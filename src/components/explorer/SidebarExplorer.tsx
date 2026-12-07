@@ -76,6 +76,17 @@ export function SidebarExplorer() {
     })),
   );
 
+  const focusTree = (direction: 1 | -1) => {
+    const tables = visible();
+    if (!tables.length) return;
+    const current = tables.findIndex((table) => table.name === selectedId());
+    const index = current === -1
+      ? (direction === 1 ? 0 : tables.length - 1)
+      : Math.min(Math.max(current + direction, 0), tables.length - 1);
+    setSelectedId(tables[index].name);
+    treeEl?.querySelector<HTMLElement>(`[data-node="${CSS.escape(tables[index].name)}"]`)?.scrollIntoView({ block: "nearest" });
+  };
+
   const openTable = (node: TreeNode) => {
     const c = connId();
     if (!c) return;
@@ -178,17 +189,28 @@ export function SidebarExplorer() {
         placeholder="Filter tables..."
         kbd="/"
         value={filter()}
-        onInput={setFilter}
+        onInput={(value) => {
+          setFilter(value);
+          setSelectedId(null);
+        }}
         onSubmit={() => {
-          const first = visible()[0];
-          if (first) openTable({ id: first.name } as TreeNode);
+          const table = visible().find((item) => item.name === selectedId()) ?? visible()[0];
+          if (table) openTable({ id: table.name } as TreeNode);
         }}
         onEscape={() => {
           setFilter("");
           filterEl?.blur();
           treeEl?.focus();
         }}
-        onKeyDown={(e) => e.stopPropagation()}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            e.preventDefault();
+            e.stopPropagation();
+            focusTree(e.key === "ArrowDown" ? 1 : -1);
+            return;
+          }
+          e.stopPropagation();
+        }}
       />
 
       <SectionHeader
