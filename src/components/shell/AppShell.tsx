@@ -143,6 +143,7 @@ export function AppShell() {
       modes: ["normal", "insert", "visual"],
       run: () => {
         if (!ws.state.sidebarVisible) ws.toggleSidebar();
+        ws.setSidebarView("history");
         ws.requestFocus("sidebar");
         keys.setScope("sidebar");
       },

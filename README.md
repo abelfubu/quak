@@ -11,7 +11,8 @@ PostgreSQL is supported. MySQL and SQLite have dialect-aware frontend support, b
 - Table explorer, filtering, virtualized data grids, and row previews.
 - Monaco SQL editor with Vim modes and schema-aware completions.
 - Correct quoting for mixed-case PostgreSQL identifiers.
-- Saved queries and persistent query history.
+- Connection-scoped or global saved queries and persistent query history.
+- Persistent UI-created connections without plaintext password storage.
 - Typed pending edits with SQL review and atomic apply.
 - `EXPLAIN ANALYZE` plans with rollback protection for write statements.
 - Schema inspector for columns, indexes, constraints, and DDL.
@@ -86,7 +87,7 @@ Optional keys:
 
 Use `${ENV_VAR}` in string fields. Missing variables and invalid YAML produce a visible configuration error.
 
-File-managed connections load at startup. Use **Reload connection config** after editing the file. Connections created through the UI last for the current application session.
+File-managed connections load at startup. Use **Reload connection config** after editing the file. Connections created through the UI keep a stable ID and persist locally, but their passwords are never written to local storage. Enter the password when reconnecting, or use file-managed environment variables for non-interactive startup.
 
 ## Essential shortcuts
 
@@ -112,6 +113,7 @@ Use `?` in normal mode for the complete, current shortcut list. Shortcuts are co
 | `i` | Edit the selected table cell. |
 | `c` | Review pending cell edits. |
 | `p` | Toggle the row preview. |
+| `m` | Move the selected saved query between this connection and global. |
 | `yc` | Copy the current cell. |
 | `yr` / `yy` | Copy the current row. |
 | `ya` / `yj` | Copy all rows or copy them as JSON. |

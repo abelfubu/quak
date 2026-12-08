@@ -5,10 +5,11 @@ import { useCommands } from "../../lib/commands/registry";
 import { applyTheme, type Theme } from "../../lib/theme";
 import { useConnections } from "../../stores/connections";
 import { useExplorer } from "../../stores/explorer";
+import { useQueries } from "../../stores/queries";
 import { useWorkspace } from "../../stores/workspace";
 import "./CommandPalette.css";
 
-type Scope = "all" | "table" | "action" | "theme" | "connection";
+type Scope = "all" | "table" | "query" | "action" | "theme" | "connection";
 interface PaletteItem {
   id: string;
   scope: Exclude<Scope, "all">;
@@ -23,6 +24,7 @@ interface PaletteItem {
 const SCOPES: { id: Scope; label: string }[] = [
   { id: "all", label: "All" },
   { id: "table", label: "Tables" },
+  { id: "query", label: "Queries" },
   { id: "action", label: "Actions" },
   { id: "theme", label: "Themes" },
   { id: "connection", label: "Connections" },
@@ -35,6 +37,7 @@ export function CommandPalette(props: { open: boolean; onClose: () => void }) {
   const registry = useCommands();
   const connections = useConnections();
   const explorer = useExplorer();
+  const queries = useQueries();
   const ws = useWorkspace();
   const [query, setQuery] = createSignal("");
   const [scope, setScope] = createSignal<Scope>("all");
@@ -59,6 +62,27 @@ export function CommandPalette(props: { open: boolean; onClose: () => void }) {
         },
       })),
     ),
+    ...queries.saved.map<PaletteItem>((savedQuery) => {
+      const targetId = savedQuery.scope.kind === "connection" ? savedQuery.scope.connectionId : explorer.state.selection.connId ?? "";
+      const target = targetId ? connections.find(targetId) : undefined;
+      const incompatible = target ? target.config.engine !== savedQuery.engine : false;
+      return {
+        id: `query:${savedQuery.id}`,
+        scope: "query",
+        icon: "code",
+        title: savedQuery.name,
+        meta: savedQuery.scope.kind === "global"
+          ? `Global · ${savedQuery.engine}`
+          : target?.config.name ?? "Unavailable connection",
+        disabled: incompatible || (savedQuery.scope.kind === "connection" && !target),
+        run: async () => {
+          if (target && connections.find(target.config.id)?.status !== "connected") await connections.connect(target.config);
+          if (target && connections.find(target.config.id)?.status !== "connected") return;
+          if (targetId) explorer.select(targetId);
+          ws.openTab("editor", savedQuery.name, undefined, { sql: savedQuery.sql, connId: targetId, savedId: savedQuery.id });
+        },
+      };
+    }),
     ...registry.commands().map<PaletteItem>((command) => ({
       id: `action:${command.id}`,
       scope: "action" as const,

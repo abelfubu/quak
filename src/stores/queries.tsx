@@ -1,11 +1,16 @@
 import { createContext, useContext, type JSX } from "solid-js";
 import { createStore } from "solid-js/store";
+import type { DatabaseEngine } from "../lib/dialect";
+
+export type QueryScope = { kind: "global" } | { kind: "connection"; connectionId: string };
 
 export interface SavedQuery {
   id: string;
   name: string;
   sql: string;
   updatedAt: number;
+  scope: QueryScope;
+  engine: DatabaseEngine;
   durationMs?: number;
 }
 
@@ -14,7 +19,15 @@ const STORAGE_KEY = "quak-db.saved-queries.v1";
 function loadSaved(): SavedQuery[] {
   try {
     const value = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]");
-    return Array.isArray(value) ? value : [];
+    if (!Array.isArray(value)) return [];
+    return value.filter((query) => query && typeof query.id === "string" && typeof query.name === "string" && typeof query.sql === "string")
+      .map((query): SavedQuery => ({
+        ...query,
+        scope: query.scope?.kind === "connection" && typeof query.scope.connectionId === "string"
+          ? { kind: "connection", connectionId: query.scope.connectionId }
+          : { kind: "global" },
+        engine: ["postgres", "mysql", "sqlite"].includes(query.engine) ? query.engine : "postgres",
+      }));
   } catch {
     return [];
   }
@@ -27,21 +40,24 @@ function createQueriesStore() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
   }
 
-  function save(name: string, sql: string, id?: string): SavedQuery {
+  function save(name: string, sql: string, id?: string, scope?: QueryScope, engine: DatabaseEngine = "postgres"): SavedQuery {
     const normalized = `${name.trim().replace(/\.sql$/i, "") || "query"}.sql`;
-    const existing = saved.find((query) => query.id === id || query.name === normalized);
+    const byId = id ? saved.find((query) => query.id === id) : undefined;
+    const effectiveScope = scope ?? byId?.scope ?? { kind: "global" };
+    const existing = byId ?? saved.find((query) =>
+      query.name === normalized && JSON.stringify(query.scope) === JSON.stringify(effectiveScope),
+    );
     const query: SavedQuery = {
       id: existing?.id ?? crypto.randomUUID(),
       name: normalized,
       sql,
       updatedAt: Date.now(),
+      scope: existing?.scope ?? effectiveScope,
+      engine: existing?.engine ?? engine,
       durationMs: existing?.durationMs,
     };
-    if (existing) {
-      setSaved((query) => query.id === existing.id, query);
-    } else {
-      setSaved(saved.length, query);
-    }
+    if (existing) setSaved((item) => item.id === existing.id, query);
+    else setSaved(saved.length, query);
     persist();
     return query;
   }
@@ -62,12 +78,17 @@ function createQueriesStore() {
     persist();
   }
 
+  function setScope(id: string, scope: QueryScope) {
+    setSaved((query) => query.id === id, (query) => ({ ...query, scope, updatedAt: Date.now() }));
+    persist();
+  }
+
   function remove(id: string) {
     setSaved((items) => items.filter((item) => item.id !== id));
     persist();
   }
 
-  return { saved, save, rename, recordRun, remove };
+  return { saved, save, rename, setScope, recordRun, remove };
 }
 
 export type QueriesStore = ReturnType<typeof createQueriesStore>;

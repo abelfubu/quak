@@ -29,6 +29,12 @@ test("Shift+H/L switch table and query tabs without stealing insert-mode letters
   await page.keyboard.type("HL");
   await expect(queryTab).toHaveAttribute("aria-selected", "true");
   await expect(page.locator(".view-lines")).toContainText("HL");
+
+  await page.keyboard.press("Meta+W");
+  await expect(queryTab).toHaveCount(0);
+  await expect(tableTab).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator(".saved-queries-sidebar")).toHaveCount(0);
+  await expect(page.getByPlaceholder("Filter tables…")).toBeVisible();
 });
 
 test("the tab strip stays visible after returning from pending edits to a table", async ({ page }) => {

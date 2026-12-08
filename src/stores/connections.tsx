@@ -57,8 +57,8 @@ export interface ConnectionState {
   connectedAt?: number;
   tables?: TableInfo[];
   tablesError?: string;
-  /** File-managed entries reload from config.yml; others last for this session. */
-  source: "file" | "memory";
+  /** File-managed entries reload from config.yml; custom entries keep a stable local ID. */
+  source: "file" | "custom";
 }
 
 interface ConnectionsState {
@@ -74,6 +74,21 @@ interface ConnectionsState {
 }
 
 const newId = () => crypto.randomUUID();
+export const CUSTOM_CONNECTIONS_KEY = "quak-db.custom-connections.v1";
+
+function loadCustomConnections(): ConnectionConfig[] {
+  try {
+    const value = JSON.parse(localStorage.getItem(CUSTOM_CONNECTIONS_KEY) ?? "[]");
+    if (!Array.isArray(value)) return [];
+    return value.filter((config): config is ConnectionConfig =>
+      config && typeof config.id === "string" && typeof config.name === "string" &&
+      typeof config.host === "string" && typeof config.database === "string" &&
+      typeof config.username === "string",
+    ).map((config) => ({ ...config, engine: config.engine ?? "postgres", password: "" }));
+  } catch {
+    return [];
+  }
+}
 
 const DEFAULTS: Omit<ConnectionConfig, "id" | "name"> = {
   engine: "postgres",
@@ -88,7 +103,7 @@ const DEFAULTS: Omit<ConnectionConfig, "id" | "name"> = {
 
 function createConnectionsStore() {
   const [state, setState] = createStore<ConnectionsState>({
-    connections: [],
+    connections: loadCustomConnections().map((config): ConnectionState => ({ config, status: "error", source: "custom" })),
     busyId: null,
     modalOpen: false,
     editing: null,
@@ -134,10 +149,11 @@ function createConnectionsStore() {
           existing.status = "connecting";
           existing.error = undefined;
         } else {
-          s.connections.push({ config, status: "connecting", source: "memory" });
+          s.connections.push({ config, status: "connecting", source: "custom" });
         }
       }),
     );
+    persistCustomConnections();
     try {
       await invoke("connect", { config });
       setState(
@@ -165,6 +181,13 @@ function createConnectionsStore() {
     }
   }
 
+  function persistCustomConnections() {
+    const configs = state.connections
+      .filter((connection) => connection.source === "custom")
+      .map((connection) => ({ ...connection.config, password: "" }));
+    localStorage.setItem(CUSTOM_CONNECTIONS_KEY, JSON.stringify(configs));
+  }
+
   async function disconnect(id: string) {
     await invoke("disconnect", { id }).catch(() => {});
     setState(
@@ -182,6 +205,7 @@ function createConnectionsStore() {
   async function remove(id: string) {
     await invoke("disconnect", { id }).catch(() => {});
     setState("connections", (list) => list.filter((c) => c.config.id !== id));
+    persistCustomConnections();
   }
 
   async function test(config: ConnectionConfig): Promise<number> {
@@ -201,7 +225,7 @@ function createConnectionsStore() {
         s.connections = fileConfigs.map((config): ConnectionState => {
           const existing = previous.find((conn) => conn.config.id === config.id);
           return existing ? { ...existing, config, source: "file" } : { config, status: "error", source: "file" };
-        }).concat(previous.filter((conn) => conn.source === "memory"));
+        }).concat(previous.filter((conn) => conn.source === "custom" && !fileConfigs.some((config) => config.id === conn.config.id)));
         s.configPath = loaded?.path ?? "";
         s.configError = null;
       }));

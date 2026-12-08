@@ -12,7 +12,7 @@ import { useRegisterCommands } from "../../lib/commands/registry";
 import { useKeybinds } from "../../lib/keybinds/manager";
 import { useConnections } from "../../stores/connections";
 import { useExplorer } from "../../stores/explorer";
-import { useQueries } from "../../stores/queries";
+import { useQueries, type QueryScope } from "../../stores/queries";
 import { useHistory } from "../../stores/history";
 import { usePreferences } from "../../stores/preferences";
 import { useWorkspace } from "../../stores/workspace";
@@ -112,8 +112,8 @@ export function QueryEditor(props: { tabId: string }) {
     else setSaveOpen(true);
   }
 
-  function commitSave(name: string) {
-    const saved = queries.save(name, sql(), tab()?.query?.savedId);
+  function commitSave(name: string, scope?: QueryScope) {
+    const saved = queries.save(name, sql(), tab()?.query?.savedId, scope, connection()?.config.engine ?? "postgres");
     ws.updateQuery(props.tabId, { savedId: saved.id });
     ws.renameTab(props.tabId, saved.name);
     ws.markDirty(props.tabId, false);
@@ -258,7 +258,9 @@ export function QueryEditor(props: { tabId: string }) {
         title="Save query"
         initialName={tab()?.title ?? "query"}
         confirmLabel="Save"
-        onClose={() => setSaveOpen(false)}
+        connection={connection() ? { id: connection()!.config.id, name: connection()!.config.name } : undefined}
+      initialScope={queries.saved.find((query) => query.id === tab()?.query?.savedId)?.scope ?? (connId() ? { kind: "connection", connectionId: connId() } : { kind: "global" })}
+      onClose={() => setSaveOpen(false)}
         onSubmit={commitSave}
       />
     </div>

@@ -17,6 +17,7 @@ interface SidebarItem {
   sql: string;
   durationMs?: number;
   error?: string;
+  unavailable?: boolean;
   saved?: SavedQuery;
   history?: QueryHistoryEntry;
 }
@@ -52,9 +53,22 @@ export function SavedQueriesSidebar() {
           history: entry,
         }));
     }
-    return queries.saved.filter((query) => query.name.toLowerCase().includes(needle)).map((query) => ({
+    return [...savedItems("connection"), ...savedItems("global"), ...orphanedItems()];
+  };
+  const savedItems = (kind: "connection" | "global"): SidebarItem[] => {
+    const needle = filter().toLowerCase();
+    return queries.saved.filter((query) =>
+      query.name.toLowerCase().includes(needle) &&
+      (kind === "global" ? query.scope.kind === "global" : query.scope.kind === "connection" && query.scope.connectionId === connectionId()),
+    ).map((query) => ({
       id: query.id, name: query.name, sql: query.sql, durationMs: query.durationMs, saved: query,
     }));
+  };
+  const orphanedItems = (): SidebarItem[] => {
+    const needle = filter().toLowerCase();
+    return queries.saved.filter((query) =>
+      query.name.toLowerCase().includes(needle) && query.scope.kind === "connection" && !connections.find(query.scope.connectionId),
+    ).map((query) => ({ id: query.id, name: query.name, sql: query.sql, saved: query, unavailable: true }));
   };
   const connection = () => connections.find(connectionId());
   const visibleTables = () => {
@@ -101,7 +115,24 @@ export function SavedQueriesSidebar() {
     queueMicrotask(() => focusItemAt(0));
   }
 
+  function moveScope(item = focusedItem()) {
+    if (!item?.saved) return;
+    const index = visibleItems().findIndex((entry) => entry.id === item.id);
+    if (item.saved.scope.kind === "connection") {
+      queries.setScope(item.id, { kind: "global" });
+      ws.setStatus({ feedback: `${item.name} is now global` });
+    } else if (connectionId()) {
+      queries.setScope(item.id, { kind: "connection", connectionId: connectionId() });
+      ws.setStatus({ feedback: `${item.name} moved to this connection` });
+    }
+    queueMicrotask(() => focusItemAt(index));
+  }
+
   function openItem(item: SidebarItem) {
+    if (item.unavailable) {
+      ws.setStatus({ feedback: "Connection unavailable. Recreate it or move the query to global." });
+      return;
+    }
     if (item.saved) {
       ws.openTab("editor", item.name, undefined, { sql: item.sql, connId: connectionId(), savedId: item.id });
     } else {
@@ -115,6 +146,7 @@ export function SavedQueriesSidebar() {
     { id: "saved-query.prev", title: "Previous query or history entry", group: "Saved queries", keys: "k", scope: "sidebar", run: () => moveItem(-1) },
     { id: "saved-query.delete", title: "Delete query or history entry", group: "Saved queries", keys: "d", scope: "sidebar", hint: true, run: () => removeItem() },
     { id: "saved-query.rename", title: "Rename saved query", group: "Saved queries", keys: "c", scope: "sidebar", hint: true, run: () => renameItem() },
+    { id: "saved-query.scope", title: "Move query between this connection and global", group: "Saved queries", keys: "m", scope: "sidebar", hint: true, run: () => moveScope() },
     { id: "saved-query.saved", title: "Show saved queries", group: "Saved queries", keys: "1", scope: "sidebar", run: () => switchMode("saved") },
     { id: "saved-query.history", title: "Show query history", group: "Saved queries", keys: "2", scope: "sidebar", hint: true, run: () => switchMode("history") },
   );
@@ -141,28 +173,31 @@ export function SavedQueriesSidebar() {
         event.preventDefault(); event.stopPropagation(); removeItem(item);
       } else if (key === "c") {
         event.preventDefault(); event.stopPropagation(); renameItem(item);
+      } else if (key === "m") {
+        event.preventDefault(); event.stopPropagation(); moveScope(item);
       } else if (key === "1" || key === "2") {
         event.preventDefault(); event.stopPropagation(); switchMode(key === "1" ? "saved" : "history");
       }
     }
   }
 
-  function renderList(): JSX.Element {
+  function renderList(items: SidebarItem[] = visibleItems()): JSX.Element {
     return (
       <ul class="saved-query-list" aria-label={mode() === "saved" ? "Saved SQL queries" : "Query history"}>
-        <For each={visibleItems()}>
+        <For each={items}>
           {(item) => (
             <li class="saved-query-row" data-query-id={item.id}>
               <button
                 class="saved-query-item"
-                classList={{ "saved-query-active": activeQueryId() === item.id, "saved-query-error": Boolean(item.error) }}
-                title={item.sql}
+                classList={{ "saved-query-active": activeQueryId() === item.id, "saved-query-error": Boolean(item.error || item.unavailable) }}
+                title={item.unavailable ? `Connection unavailable · ${item.sql}` : item.sql}
+                aria-disabled={item.unavailable}
                 onClick={() => openItem(item)}
                 onKeyDown={(event) => itemKeyDown(event, item)}
               >
                 <Icon name={item.history ? "play" : "code"} size={14} />
                 <span>{item.name}</span>
-                <small>{item.error ? "error" : item.durationMs !== undefined ? `${item.durationMs.toFixed(1)}ms` : ""}</small>
+                <small>{item.error ? "error" : item.unavailable ? "connection unavailable" : item.durationMs !== undefined ? `${item.durationMs.toFixed(1)}ms` : ""}</small>
               </button>
               <Show when={item.saved}>
                 <IconButton class="saved-query-action saved-query-rename" icon="pencil" size="sm" label={`Rename ${item.name}`} onClick={() => renameItem(item)} />
@@ -201,9 +236,21 @@ export function SavedQueriesSidebar() {
             </Show>
           </>
         }>
-          <SectionHeader title="Saved queries" meta={queries.saved.length} />
-          <Show when={queries.saved.length} fallback={<p class="saved-queries-empty">Press <kbd>⌘S</kbd> in the editor to save a query.</p>}>
-            {renderList()}
+          <Show when={savedItems("connection").length}>
+            <SectionHeader title="This connection" meta={savedItems("connection").length} />
+            {renderList(savedItems("connection"))}
+          </Show>
+          <Show when={savedItems("global").length}>
+            <SectionHeader title="Global" meta={savedItems("global").length} />
+            {renderList(savedItems("global"))}
+          </Show>
+          <Show when={orphanedItems().length}>
+            <SectionHeader title="Connection unavailable" meta={orphanedItems().length} />
+            {renderList(orphanedItems())}
+          </Show>
+          <Show when={!visibleItems().length}>
+            <SectionHeader title="Saved queries" meta={0} />
+            <p class="saved-queries-empty">Press <kbd>⌘S</kbd> in the editor to save a query.</p>
           </Show>
           <SectionHeader title={`Schema • ${connection()?.tables?.[0]?.schema ?? "public"}`} meta={visibleTables().length} />
           <ul class="saved-query-schema">

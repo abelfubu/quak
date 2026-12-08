@@ -15,6 +15,8 @@
  *   run_query {id, sql, limit}            -> QueryResult
  */
 import { expect, type Page } from "@playwright/test";
+import type { QueryScope } from "../../src/stores/queries";
+import type { DatabaseEngine } from "../../src/lib/dialect";
 
 export interface InvokeCall {
   cmd: string;
@@ -26,6 +28,8 @@ export interface SavedQuerySeed {
   name: string;
   sql: string;
   updatedAt: number;
+  scope?: QueryScope;
+  engine?: DatabaseEngine;
   durationMs?: number;
 }
 

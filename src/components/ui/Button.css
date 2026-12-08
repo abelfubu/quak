@@ -44,6 +44,18 @@
   filter: brightness(1.1);
 }
 
+/* Match ConnectionManager's explicit inverted Kbd variant everywhere. */
+.btn-primary .kbd kbd {
+  background: rgb(255 255 255 / 15%);
+  border-color: rgb(255 255 255 / 30%);
+  border-bottom-width: 1px;
+  color: var(--on-primary);
+}
+
+.btn-primary .kbd-sep {
+  color: var(--on-primary);
+}
+
 .btn-tonal {
   background: var(--surface-container-high);
   color: var(--on-surface);

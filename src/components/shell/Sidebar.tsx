@@ -23,7 +23,7 @@ export function Sidebar() {
     <aside class="sidebar" onClick={() => keys.setScope("sidebar")} aria-label="Workspace sidebar">
       <div class="sidebar-body">
         <Show when={explorer.state.selection.connId} fallback={<SidebarConnections />}>
-          <Show when={editingSql()} fallback={<SidebarExplorer />}>
+          <Show when={editingSql() || ws.state.sidebarView === "history"} fallback={<SidebarExplorer />}>
             <SavedQueriesSidebar />
           </Show>
         </Show>

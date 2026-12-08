@@ -1,5 +1,6 @@
-import { createEffect, createSignal, on } from "solid-js";
-import { Button, Input, Modal } from "../ui";
+import { createEffect, createSignal, on, Show } from "solid-js";
+import { Button, Input, Modal, Select } from "../ui";
+import type { QueryScope } from "../../stores/queries";
 
 /** Shared save/rename dialog for persisted SQL queries. */
 export function QueryNameModal(props: {
@@ -7,22 +8,34 @@ export function QueryNameModal(props: {
   title: string;
   initialName: string;
   confirmLabel: string;
-  onSubmit: (name: string) => void;
+  connection?: { id: string; name: string };
+  initialScope?: QueryScope;
+  onSubmit: (name: string, scope?: QueryScope) => void;
   onClose: () => void;
 }) {
   const [name, setName] = createSignal("");
+  const [scopeKind, setScopeKind] = createSignal<"connection" | "global">("global");
 
   createEffect(
     on(
       () => props.open,
       (open) => {
-        if (open) setName(props.initialName.replace(/\.sql$/i, ""));
+        if (open) {
+          setName(props.initialName.replace(/\.sql$/i, ""));
+          setScopeKind(props.initialScope?.kind === "connection" && props.connection ? "connection" : "global");
+        }
       },
     ),
   );
 
   const submit = () => {
-    if (name().trim()) props.onSubmit(name());
+    if (!name().trim()) return;
+    const scope: QueryScope | undefined = props.connection
+      ? scopeKind() === "connection"
+        ? { kind: "connection", connectionId: props.connection.id }
+        : { kind: "global" }
+      : undefined;
+    props.onSubmit(name(), scope);
   };
 
   return (
@@ -53,6 +66,19 @@ export function QueryNameModal(props: {
           submit();
         }}
       />
+      <Show when={props.connection}>
+        {(connection) => (
+      <Select
+        label="Scope"
+        value={scopeKind()}
+        onChange={setScopeKind}
+        options={props.connection ? [
+          { value: "connection", label: `This connection · ${connection.name}` },
+          { value: "global", label: "Global · all compatible connections" },
+        ] : []}
+      />
+        )}
+      </Show>
     </Modal>
   );
 }

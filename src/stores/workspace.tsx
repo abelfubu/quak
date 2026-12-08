@@ -113,6 +113,7 @@ function createWorkspaceStore() {
     resetPreview();
     setState("activeTabId", id);
     setState("openedAnything", true);
+    setState("sidebarView", kind === "editor" ? "history" : "explorer");
   };
 
   const closeTab = (id: string) => {
@@ -124,6 +125,7 @@ function createWorkspaceStore() {
     if (wasActive) {
       const neighbor = state.tabs[Math.min(idx, state.tabs.length - 1)];
       setState("activeTabId", neighbor?.id ?? null);
+      setState("sidebarView", neighbor?.kind === "editor" ? "history" : "explorer");
     }
   };
 
@@ -133,6 +135,7 @@ function createWorkspaceStore() {
     const next = state.tabs[(idx + delta + state.tabs.length) % state.tabs.length];
     resetPreview();
     setState("activeTabId", next.id);
+    setState("sidebarView", next.kind === "editor" ? "history" : "explorer");
     const section: FocusSection = next.kind === "table" ? "results" : "editor";
     setState("focusRequest", (request) => ({ id: request.id + 1, section }));
   };
@@ -140,6 +143,8 @@ function createWorkspaceStore() {
   const setActiveTab = (id: string) => {
     resetPreview();
     setState("activeTabId", id);
+    const tab = state.tabs.find((tab) => tab.id === id);
+    if (tab) setState("sidebarView", tab.kind === "editor" ? "history" : "explorer");
   };
   const markDirty = (id: string, dirty: boolean) => {
     const idx = state.tabs.findIndex((t) => t.id === id);
@@ -182,6 +187,9 @@ function createWorkspaceStore() {
     updateQuery,
     renameTab,
     toggleSidebar,
+    setSidebarView(view: SidebarView) {
+      setState("sidebarView", view);
+    },
     toggleInspector,
     setInspectorTab,
     selectRow(row: WorkspaceState["selectedRow"]) {

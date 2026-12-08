@@ -30,6 +30,16 @@ test("Cmd+T opens a real Monaco editor where Vim enters and leaves insert mode",
   await expect(page.locator(".monaco-editor .view-lines").first()).toContainText("SELECT 1");
 });
 
+test("primary action keycaps inherit the button's inverted contrast", async ({ page }) => {
+  const run = page.getByRole("button", { name: /Run query/ });
+  const keycap = run.locator("kbd").first();
+  await expect(keycap).toBeVisible();
+  expect(await keycap.evaluate((element) => getComputedStyle(element).color)).toBe(
+    await run.evaluate((element) => getComputedStyle(element).color),
+  );
+  await expect(keycap).toHaveCSS("border-bottom-width", "1px");
+});
+
 test("typing SQL then Cmd+Enter invokes run_query with the SQL and shows results", async ({ page }) => {
   const grid = await runSql(page, "SELECT * FROM users;");
 
