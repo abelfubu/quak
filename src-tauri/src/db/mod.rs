@@ -6,7 +6,9 @@
 
 pub mod postgres;
 
+use crate::config::load_connection_config;
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -15,6 +17,16 @@ pub enum DatabaseEngine {
     Postgres,
     Mysql,
     Sqlite,
+}
+
+impl DatabaseEngine {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Postgres => "postgres",
+            Self::Mysql => "mysql",
+            Self::Sqlite => "sqlite",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -149,6 +161,56 @@ pub struct CellEdit {
     pub value: serde_json::Value,
 }
 
+#[derive(Debug, Clone, Copy, Default)]
+pub struct QueryOptions {
+    /// Execute inside a real database read-only transaction.
+    pub read_only: bool,
+    /// Server-side statement timeout in milliseconds. Zero disables it.
+    pub statement_timeout_ms: u64,
+    /// Server-side lock timeout in milliseconds. Zero disables it.
+    pub lock_timeout_ms: u64,
+}
+
+#[derive(Debug, Clone)]
+pub struct QueryRequest {
+    pub connection_id: String,
+    pub sql: String,
+    pub limit: u32,
+    pub options: QueryOptions,
+}
+
+/// Shared application service for CLI, Tauri, and a future daemon.
+pub struct QueryService;
+
+impl QueryService {
+    pub async fn execute(&self, request: QueryRequest) -> Result<QueryResult, DbError> {
+        if request.connection_id.trim().is_empty() || request.sql.trim().is_empty() {
+            return Err(DbError::Query("connection id and SQL are required".into()));
+        }
+        let config = load_connection_config()
+            .map_err(|error| DbError::Config(error.to_string()))?
+            .connections
+            .into_iter()
+            .find(|connection| connection.id == request.connection_id)
+            .ok_or_else(|| DbError::NotConnected(request.connection_id.clone()))?;
+        let driver = create_driver(config).await?;
+        driver
+            .run_query_with_options(&request.sql, request.limit, request.options)
+            .await
+    }
+}
+
+/// Construct the driver for one configured connection.
+pub async fn create_driver(config: ConnectionConfig) -> Result<Arc<dyn DatabaseDriver>, DbError> {
+    match config.engine {
+        DatabaseEngine::Postgres => {
+            let driver = postgres::PostgresDriver::connect(&config).await?;
+            Ok(Arc::new(driver))
+        }
+        engine => Err(DbError::Unsupported(engine.as_str().to_owned())),
+    }
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum DbError {
     #[error("connection failed: {0}")]
@@ -159,6 +221,8 @@ pub enum DbError {
     NotConnected(String),
     #[error("unsupported database engine: {0}")]
     Unsupported(String),
+    #[error("configuration error: {0}")]
+    Config(String),
 }
 
 // Tauri commands need errors as strings across the bridge.
@@ -175,6 +239,12 @@ pub trait DatabaseDriver: Send + Sync {
 
     /// Run arbitrary SQL. `limit` caps returned rows (grid default 250).
     async fn run_query(&self, sql: &str, limit: u32) -> Result<QueryResult, DbError>;
+    async fn run_query_with_options(
+        &self,
+        sql: &str,
+        limit: u32,
+        options: QueryOptions,
+    ) -> Result<QueryResult, DbError>;
 
     async fn list_schemas(&self) -> Result<Vec<SchemaInfo>, DbError>;
     async fn list_tables(&self, schema: &str) -> Result<Vec<TableInfo>, DbError>;

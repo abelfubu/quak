@@ -1,10 +1,11 @@
-mod config;
-mod db;
+pub mod config;
+pub mod db;
 
 use db::{
     CellEdit, ColumnInfo, ConnectionConfig, ConstraintInfo, DatabaseDriver, IndexInfo, QueryResult,
-    SchemaInfo, TableInfo, postgres::PostgresDriver, DatabaseEngine, DbError,
+    SchemaInfo, TableInfo, create_driver,
 };
+pub use db::{QueryOptions, QueryRequest, QueryService};
 use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::Mutex;
@@ -26,13 +27,6 @@ impl AppState {
     }
 }
 
-async fn create_driver(config: &ConnectionConfig) -> Result<Arc<dyn DatabaseDriver>, DbError> {
-    match config.engine {
-        DatabaseEngine::Postgres => Ok(Arc::new(PostgresDriver::connect(config).await?)),
-        DatabaseEngine::Mysql => Err(DbError::Unsupported("mysql; driver not implemented".into())),
-        DatabaseEngine::Sqlite => Err(DbError::Unsupported("sqlite; driver not implemented".into())),
-    }
-}
 /// Load file-managed connections from $HOME/.config/quak-db/config.yml.
 #[tauri::command]
 fn load_connection_config() -> Result<config::LoadedConfig, String> {
@@ -44,13 +38,9 @@ async fn connect(
     state: tauri::State<'_, AppState>,
     config: ConnectionConfig,
 ) -> Result<String, String> {
-    let driver = create_driver(&config).await?;
+    let driver = create_driver(config.clone()).await?;
     let id = config.id.clone();
-    state
-        .drivers
-        .lock()
-        .await
-        .insert(id.clone(), driver);
+    state.drivers.lock().await.insert(id.clone(), driver);
     Ok(id)
 }
 
@@ -63,7 +53,7 @@ async fn disconnect(state: tauri::State<'_, AppState>, id: String) -> Result<(),
 /// Latency check without saving a connection (connection manager "t").
 #[tauri::command]
 async fn test_connection(config: ConnectionConfig) -> Result<f64, String> {
-    let driver = create_driver(&config).await?;
+    let driver = create_driver(config).await?;
     let ms = driver.ping().await?;
     Ok(ms)
 }

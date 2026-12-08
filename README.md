@@ -89,6 +89,51 @@ Use `${ENV_VAR}` in string fields. Missing variables and invalid YAML produce a 
 
 File-managed connections load at startup. Use **Reload connection config** after editing the file. Connections created through the UI keep a stable ID and persist locally, but their passwords are never written to local storage. Enter the password when reconnecting, or use file-managed environment variables for non-interactive startup.
 
+## Agent and shell CLI
+
+`quakdb` uses the same YAML configuration and Rust database drivers as the desktop app. It does not require Tauri, a browser, or a daemon.
+
+Build or install it:
+
+```bash
+cargo build --manifest-path src-tauri/Cargo.toml --bin quakdb
+cargo install --path src-tauri --bin quakdb
+```
+
+Run one SQL statement:
+
+```bash
+quakdb -c local -q 'SELECT * FROM "orderItems" LIMIT 20'
+quakdb query -c local --file report.sql --format json
+printf 'SELECT 1' | quakdb query -c local
+```
+
+Inspect configuration and schemas:
+
+```bash
+quakdb connections list
+quakdb tables -c local
+quakdb schema -c local --table orderItems
+```
+
+Connection IDs come from `~/.config/quak-db/config.yml`. `QUAKDB_CONNECTION` can supply the default connection ID. Connections list output never includes passwords.
+
+### CLI output and safety
+
+- JSON is the default for pipes and agents; tables are the default in an interactive terminal.
+- Formats: `--format json`, `jsonl`, `csv`, or `table`. JSONL records use `{columns, values}` so duplicate column names do not lose data.
+- `--limit` defaults to 1000 rows.
+- `--timeout` defaults to 10000 ms; zero disables it.
+- `--lock-timeout` controls PostgreSQL lock waits; zero disables it.
+- PostgreSQL uses a real **read-only transaction** by default.
+- Writes require the explicit `--allow-write` flag.
+- SQL input is one statement per invocation.
+- Query data goes to stdout; diagnostics go to stderr.
+
+Exit codes: `0` success, `2` usage or output error, `3` configuration error, `4` connection or unsupported driver, `5` query error, and `6` timeout.
+
+The CLI currently reads file-managed connections only. UI-created connections are stored in the desktop app's local storage.
+
 ## Essential shortcuts
 
 Use `?` in normal mode for the complete, current shortcut list. Shortcuts are configurable under **Settings → Vim & Keybindings**.

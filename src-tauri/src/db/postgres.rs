@@ -1,12 +1,13 @@
 //! PostgreSQL driver backed by sqlx.
 
+use futures_util::TryStreamExt;
 use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions, PgRow, PgSslMode};
 use sqlx::{Column, Row, TypeInfo, ValueRef};
 use std::time::{Duration, Instant};
 
 use super::{
     CellEdit, ColumnInfo, ColumnMeta, ConnectionConfig, ConstraintInfo, DatabaseDriver, DbError,
-    IndexInfo, QueryResult, SchemaInfo, SslMode, TableInfo, TableKind,
+    IndexInfo, QueryOptions, QueryResult, SchemaInfo, SslMode, TableInfo, TableKind,
 };
 
 pub struct PostgresDriver {
@@ -227,6 +228,79 @@ impl DatabaseDriver for PostgresDriver {
                     .collect::<Result<Vec<_>, _>>()?,
             );
         }
+
+        Ok(QueryResult {
+            row_count: rows.len(),
+            columns,
+            rows,
+            duration_ms: start.elapsed().as_secs_f64() * 1000.0,
+            truncated,
+        })
+    }
+
+    async fn run_query_with_options(
+        &self,
+        sql: &str,
+        limit: u32,
+        options: QueryOptions,
+    ) -> Result<QueryResult, DbError> {
+        let start = Instant::now();
+        let mut tx = self
+            .pool
+            .begin()
+            .await
+            .map_err(|e| DbError::Query(e.to_string()))?;
+        if options.read_only {
+            sqlx::query("SET TRANSACTION READ ONLY")
+                .execute(&mut *tx)
+                .await
+                .map_err(|e| DbError::Query(e.to_string()))?;
+        }
+        for (name, value) in [
+            ("statement_timeout", options.statement_timeout_ms),
+            ("lock_timeout", options.lock_timeout_ms),
+        ] {
+            sqlx::query("SELECT set_config($1, $2, true)")
+                .bind(name)
+                .bind(value.to_string())
+                .execute(&mut *tx)
+                .await
+                .map_err(|e| DbError::Query(e.to_string()))?;
+        }
+
+        let mut stream = sqlx::query(sql).fetch(&mut *tx);
+        let mut columns = Vec::new();
+        let mut rows = Vec::new();
+        let mut truncated = false;
+        while let Some(row) = stream
+            .try_next()
+            .await
+            .map_err(|e| DbError::Query(e.to_string()))?
+        {
+            if columns.is_empty() {
+                columns = row
+                    .columns()
+                    .iter()
+                    .map(|c| ColumnMeta {
+                        name: c.name().to_owned(),
+                        data_type: c.type_info().name().to_lowercase(),
+                    })
+                    .collect();
+            }
+            if rows.len() >= limit as usize {
+                truncated = true;
+                break;
+            }
+            rows.push(
+                (0..row.len())
+                    .map(|i| cell_to_json(&row, i))
+                    .collect::<Result<Vec<_>, _>>()?,
+            );
+        }
+        drop(stream);
+        tx.commit()
+            .await
+            .map_err(|e| DbError::Query(e.to_string()))?;
 
         Ok(QueryResult {
             row_count: rows.len(),
@@ -652,6 +726,74 @@ mod tests {
             .await
             .expect("read int8");
         assert_eq!(result.rows[0][0], serde_json::json!("9007199254740993"));
+
+        sqlx::query(&format!("DROP TABLE public.{quoted}"))
+            .execute(&driver.pool)
+            .await
+            .expect("drop test table");
+    }
+
+    #[tokio::test]
+    async fn query_options_enforce_read_only_and_statement_timeout() {
+        let driver = PostgresDriver::connect(&test_config())
+            .await
+            .expect("connect");
+        let table = format!("quak_cli_test_{}", std::process::id());
+        let quoted = quote_ident(&table);
+        sqlx::query(&format!("DROP TABLE IF EXISTS public.{quoted}"))
+            .execute(&driver.pool)
+            .await
+            .expect("clean old test table");
+        sqlx::query(&format!(
+            "CREATE TABLE public.{quoted} (id BIGINT PRIMARY KEY, value TEXT)"
+        ))
+        .execute(&driver.pool)
+        .await
+        .expect("create test table");
+        sqlx::query(&format!(
+            "INSERT INTO public.{quoted} VALUES (1, 'original')"
+        ))
+        .execute(&driver.pool)
+        .await
+        .expect("seed test table");
+
+        let read_only = QueryOptions {
+            read_only: true,
+            statement_timeout_ms: 0,
+            lock_timeout_ms: 0,
+        };
+        let error = driver
+            .run_query_with_options(
+                &format!("UPDATE public.{quoted} SET value = 'changed' WHERE id = 1"),
+                100,
+                read_only,
+            )
+            .await
+            .expect_err("write must be rejected");
+        assert!(error.to_string().contains("read-only transaction"));
+        let result = driver
+            .run_query_with_options(
+                &format!("SELECT value FROM public.{quoted} WHERE id = 1"),
+                100,
+                read_only,
+            )
+            .await
+            .expect("read back original value");
+        assert_eq!(result.rows[0][0], serde_json::json!("original"));
+
+        let timed_out = driver
+            .run_query_with_options(
+                "SELECT pg_sleep(0.2)",
+                100,
+                QueryOptions {
+                    read_only: true,
+                    statement_timeout_ms: 50,
+                    lock_timeout_ms: 0,
+                },
+            )
+            .await
+            .expect_err("statement timeout must cancel the query");
+        assert!(timed_out.to_string().contains("statement timeout"));
 
         sqlx::query(&format!("DROP TABLE public.{quoted}"))
             .execute(&driver.pool)
