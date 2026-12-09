@@ -1,6 +1,7 @@
 import { createEffect, createSignal, onCleanup, onMount, Show } from "solid-js";
 import type * as Monaco from "monaco-editor";
 import type { SqlCompletionItem } from "../../lib/sqlCompletion";
+import { statementAtCursor } from "../../lib/sqlStatements";
 import type { VimAdapterInstance } from "monaco-vim";
 import { Spinner } from "../ui";
 import { useCommands } from "../../lib/commands/registry";
@@ -12,6 +13,7 @@ export interface SqlEditorHandle {
   focus: () => void;
   enterInsertMode: () => void;
   selectedSql: () => string;
+  currentStatement: () => string;
 }
 
 export interface SqlEditorProps {
@@ -248,6 +250,11 @@ export function SqlEditor(props: SqlEditorProps) {
           if (!editor) return "";
           const selection = editor.getSelection();
           return selection ? editor.getModel()?.getValueInRange(selection) ?? "" : "";
+        },
+        currentStatement: () => {
+          const model = editor?.getModel();
+          const position = editor?.getPosition();
+          return model && position ? statementAtCursor(model.getValue(), model.getOffsetAt(position)) : "";
         },
       });
       if (props.autoFocus !== false) instance.focus();

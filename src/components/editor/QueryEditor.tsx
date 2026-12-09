@@ -18,6 +18,7 @@ import { usePreferences } from "../../stores/preferences";
 import { useWorkspace } from "../../stores/workspace";
 import { toast } from "../../lib/toast";
 import { columnCompletionItems, referencedTables, SQL_KEYWORDS, type SqlCompletionItem } from "../../lib/sqlCompletion";
+import { statementAtCursor } from "../../lib/sqlStatements";
 import "./QueryEditor.css";
 
 export function QueryEditor(props: { tabId: string }) {
@@ -43,8 +44,8 @@ export function QueryEditor(props: { tabId: string }) {
   const connection = () => connections.find(connId());
   const dialect = () => getDialect(connection()?.config.engine);
 
-  function selectedSql() {
-    return editor?.selectedSql().trim() || sql().trim();
+  function executableSql() {
+    return editor?.selectedSql().trim() || editor?.currentStatement().trim() || statementAtCursor(sql(), 0).trim();
   }
 
   async function runQuery(explain = false) {
@@ -52,9 +53,9 @@ export function QueryEditor(props: { tabId: string }) {
       toast.error(`${dialect().id} does not support the safe EXPLAIN ANALYZE workflow`);
       return;
     }
-    const statement = selectedSql();
+    const statement = executableSql();
     if (!statement) {
-      toast.show("Write a SQL query first");
+      toast.show(sql().trim() ? "Place the cursor inside a SQL statement" : "Write a SQL query first");
       editor?.focus();
       return;
     }

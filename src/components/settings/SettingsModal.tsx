@@ -5,7 +5,7 @@
  * from the command registry, so a remap updates every view. Changes
  * persist immediately; Save only confirms and closes.
  */
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import {
   Button,
   Input,
@@ -47,8 +47,13 @@ const META: Record<Category, { title: string; subtitle: string }> = {
 
 const THEMES: { id: Theme; name: string; description: string }[] = [
   {
+    id: "system",
+    name: "System (Default)",
+    description: "Follow macOS appearance and change immediately with system settings.",
+  },
+  {
     id: "dark",
-    name: "GitHub Dark (Default)",
+    name: "GitHub Dark",
     description: "Obsidian neutrals with vibrant orange focus accents.",
   },
   {
@@ -169,38 +174,51 @@ export function SettingsModal(props: SettingsModalProps) {
     const target = e.target as HTMLElement;
     const editable =
       target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
+    if (recordingId() && target instanceof HTMLInputElement && target !== filterInput) return;
     if (editable) {
       // Esc leaves the field without closing the modal.
       if (e.key === "Escape") {
         target.blur();
         e.preventDefault();
         e.stopPropagation();
+        return;
       }
-      return;
+      // Recording inputs and other fields keep normal text input. The settings
+      // filter reserves only 1/2/3 and / for the documented global shortcuts.
+      if (target !== filterInput || !["1", "2", "3", "/"].includes(e.key)) return;
     }
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     switch (e.key) {
       case "1":
-        switchCategory("vim");
-        break;
       case "2":
-        switchCategory("themes");
-        break;
       case "3":
-        switchCategory("grid");
+        e.preventDefault();
+        e.stopPropagation();
+        switchCategory(e.key === "1" ? "vim" : e.key === "2" ? "themes" : "grid");
         break;
       case "/":
         e.preventDefault();
+        e.stopPropagation();
         filterInput?.focus();
         break;
       case "s":
+        e.preventDefault();
         save();
         break;
       case "r":
+        e.preventDefault();
         resetAll();
         break;
     }
   };
+
+  createEffect(() => {
+    if (!props.open) return;
+    // Native capture is reliable in both Chromium and Tauri's WKWebView.
+    // Solid's delegated modal events can be preempted by global key handling.
+    document.addEventListener("keydown", onRootKeyDown, true);
+    onCleanup(() => document.removeEventListener("keydown", onRootKeyDown, true));
+  });
 
   const meta = () => META[category()];
 
@@ -212,7 +230,7 @@ export function SettingsModal(props: SettingsModalProps) {
       width={920}
       class="settings-modal"
     >
-      <div class="settings-root" onKeyDown={onRootKeyDown}>
+      <div class="settings-root">
         <div class="settings-body">
           <aside class="settings-nav">
             <SearchInput
@@ -394,7 +412,7 @@ export function SettingsModal(props: SettingsModalProps) {
                       <input
                         type="color"
                         aria-label="Primary color"
-                        value={prefs.state.primaryColor ?? (prefs.state.theme === "dark" ? "#fb923c" : "#c2410c")}
+                        value={prefs.state.primaryColor ?? (document.documentElement.dataset.theme === "light" ? "#c2410c" : "#fb923c")}
                         onInput={(event) => prefs.update({ primaryColor: event.currentTarget.value })}
                       />
                       <code>{prefs.state.primaryColor ?? "Theme default"}</code>

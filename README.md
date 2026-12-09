@@ -17,7 +17,8 @@ PostgreSQL is supported. MySQL and SQLite have dialect-aware frontend support, b
 - `EXPLAIN ANALYZE` plans with rollback protection for write statements.
 - Schema inspector for columns, indexes, constraints, and DDL.
 - Command palette, configurable shortcuts, and keyboard reference.
-- Persistent theme, primary color, grid, and Vim preferences.
+- System, dark, and light themes. System is the default and follows live OS appearance changes.
+- Persistent primary color, grid, and Vim preferences.
 - Reusable UI primitives and a driver-based backend architecture.
 
 ## Requirements
@@ -133,6 +134,33 @@ Connection IDs come from `~/.config/quak-db/config.yml`. `QUAKDB_CONNECTION` can
 Exit codes: `0` success, `2` usage or output error, `3` configuration error, `4` connection or unsupported driver, `5` query error, and `6` timeout.
 
 The CLI currently reads file-managed connections only. UI-created connections are stored in the desktop app's local storage.
+
+### Agent skill integration
+
+Install the bundled `quakdb` skill so coding agents discover how to use the CLI safely:
+
+```bash
+# Interactive Pi, Claude Code, and Codex picker
+quakdb integration
+
+# Explicit and automation-friendly forms
+quakdb integration --harness pi
+quakdb integration --harness claude --harness codex
+quakdb integration --all
+quakdb integration --skills-dir /path/to/skills
+
+# Inspect or preview without changing files
+quakdb integration --list --format json
+quakdb integration --all --dry-run
+
+# Remove managed symlinks; keep the canonical skill
+quakdb integration --all --remove
+
+# Print the skill without installing it
+quakdb skill
+```
+
+Pi discovers the managed link at `~/.pi/agent/skills/quakdb`. Installation writes the canonical skill under `~/.local/share/quak-db/skills/quakdb` and never overwrites an unmanaged directory or symlink. Repeated installation is safe.
 
 ## Essential shortcuts
 

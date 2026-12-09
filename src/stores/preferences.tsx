@@ -38,23 +38,19 @@ const DEFAULTS: PreferencesState = {
   vimNavigation: true,
   escapeCancels: true,
   relativeRows: false,
-  theme: "dark",
+  theme: "system",
   primaryColor: null,
   rowLimit: 250,
 };
-
-function currentDocumentTheme(): Theme {
-  return document.documentElement.dataset.theme === "light" ? "light" : "dark";
-}
 
 function sanitize(raw: unknown): PreferencesState {
   const source = (raw ?? {}) as Record<string, unknown>;
   const bool = (value: unknown, fallback: boolean) =>
     typeof value === "boolean" ? value : fallback;
   const theme: Theme =
-    source.theme === "light" || source.theme === "dark"
+    source.theme === "light" || source.theme === "dark" || source.theme === "system"
       ? source.theme
-      : currentDocumentTheme();
+      : DEFAULTS.theme;
   const primaryColor = typeof source.primaryColor === "string" && /^#[0-9a-f]{6}$/i.test(source.primaryColor)
     ? source.primaryColor.toLowerCase()
     : DEFAULTS.primaryColor;

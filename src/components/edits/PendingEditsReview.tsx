@@ -37,8 +37,13 @@ export function PendingEditsReview(props: PendingEditsReviewProps) {
     const edit = batch()[activeIndex()];
     if (!edit) return;
     edits.discard(edit.id);
-    setActiveIndex((index) => Math.max(0, Math.min(index, batch().length - 1)));
+    toast.success(`Discarded ${edit.table}.${edit.column}`);
     setFeedback(`Discarded ${edit.pkValue}.${edit.column}`);
+    if (!batch().length) {
+      ws.closeTab(props.tabId);
+      return;
+    }
+    setActiveIndex((index) => Math.max(0, Math.min(index, batch().length - 1)));
   }
 
   async function copySql() {

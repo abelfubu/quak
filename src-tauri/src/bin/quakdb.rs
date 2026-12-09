@@ -6,6 +6,7 @@ use quak_db_lib::db::{
     ColumnInfo, ConnectionConfig, DbError, QueryOptions, QueryRequest, QueryResult, QueryService,
     TableInfo, create_driver,
 };
+use quak_db_lib::integration::{IntegrationManager, IntegrationStatus, SKILL};
 use serde_json::Value;
 use std::io::{IsTerminal, Read, Write};
 use std::path::PathBuf;
@@ -60,6 +61,10 @@ enum Command {
     Tables(TablesArgs),
     /// List columns for one table.
     Schema(SchemaArgs),
+    /// Install or remove the bundled agent skill in supported harnesses.
+    Integration(IntegrationArgs),
+    /// Print the bundled agent skill without installing it.
+    Skill,
 }
 
 #[derive(Args)]
@@ -86,6 +91,28 @@ struct SchemaArgs {
     table: String,
     #[arg(long, default_value = "public")]
     schema: String,
+}
+
+#[derive(Args)]
+struct IntegrationArgs {
+    /// Show harness detection and installation status without changing files.
+    #[arg(long, conflicts_with = "remove")]
+    list: bool,
+    /// Harness to manage. Repeat for multiple harnesses.
+    #[arg(long = "harness", value_parser = ["pi", "claude", "codex"], conflicts_with = "all")]
+    harnesses: Vec<String>,
+    /// Manage all known harnesses.
+    #[arg(long)]
+    all: bool,
+    /// Also manage this harness-compatible skills directory.
+    #[arg(long)]
+    skills_dir: Option<PathBuf>,
+    /// Remove managed symlinks instead of installing them.
+    #[arg(long)]
+    remove: bool,
+    /// Show the operation without writing files.
+    #[arg(long)]
+    dry_run: bool,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -165,6 +192,8 @@ async fn run(cli: Cli) -> Result<(), CliError> {
                 .map_err(CliError::database)?;
             print_tables(tables, format)?;
         }
+        Some(Command::Integration(args)) => run_integration(args, format)?,
+        Some(Command::Skill) => print!("{SKILL}"),
         Some(Command::Schema(args)) => {
             let config = connection(&cli.connection)?;
             let driver = create_driver(config).await.map_err(CliError::database)?;
@@ -204,6 +233,149 @@ async fn run(cli: Cli) -> Result<(), CliError> {
         }
     }
     Ok(())
+}
+
+fn run_integration(args: IntegrationArgs, format: OutputFormat) -> Result<(), CliError> {
+    let mut manager = IntegrationManager::from_environment().map_err(CliError::usage)?;
+    if let Some(path) = &args.skills_dir {
+        manager.add_custom(path);
+    }
+    let mut ids = args.harnesses.clone();
+    if args.all {
+        ids.extend(["pi".into(), "claude".into(), "codex".into()]);
+    }
+    if args.skills_dir.is_some() {
+        ids.push("custom".into());
+    }
+
+    if args.list {
+        let statuses = if ids.is_empty() {
+            manager.statuses()
+        } else {
+            manager.status_for(&ids).map_err(CliError::usage)?
+        };
+        return print_integrations(&statuses, format, "Harness");
+    }
+    if ids.is_empty() {
+        if !std::io::stdin().is_terminal() {
+            return Err(CliError::usage(
+                "noninteractive integration requires --harness, --all, or --skills-dir",
+            ));
+        }
+        ids = prompt_harnesses(&manager)?;
+    }
+    if ids.is_empty() {
+        eprintln!("Integration unchanged.");
+        return Ok(());
+    }
+
+    let statuses = if args.remove {
+        manager
+            .remove(&ids, args.dry_run)
+            .map_err(CliError::usage)?
+    } else {
+        manager
+            .install(&ids, args.dry_run)
+            .map_err(CliError::usage)?
+    };
+    let action = if args.dry_run {
+        if args.remove {
+            "Would remove"
+        } else {
+            "Would install"
+        }
+    } else if args.remove {
+        "Removed"
+    } else {
+        "Installed"
+    };
+    print_integrations(&statuses, format, action)
+}
+
+fn prompt_harnesses(manager: &IntegrationManager) -> Result<Vec<String>, CliError> {
+    let statuses = manager.statuses();
+    eprintln!("quakdb agent skill integration:");
+    for (index, status) in statuses.iter().enumerate() {
+        eprintln!(
+            "  {}. {} [{}] {}{}",
+            index + 1,
+            status.name,
+            if status.installed {
+                "installed"
+            } else {
+                "not installed"
+            },
+            status.path.display(),
+            if status.detected {
+                ""
+            } else {
+                " (not detected)"
+            },
+        );
+    }
+    eprint!("Select numbers separated by commas, 'all', or 'q' to cancel: ");
+    std::io::stderr().flush().map_err(CliError::io)?;
+    let mut input = String::new();
+    std::io::stdin()
+        .read_line(&mut input)
+        .map_err(CliError::io)?;
+    let input = input.trim();
+    if input.is_empty() || input.eq_ignore_ascii_case("q") {
+        return Ok(Vec::new());
+    }
+    if input.eq_ignore_ascii_case("all") {
+        return Ok(statuses.into_iter().map(|status| status.id).collect());
+    }
+    let mut ids = Vec::new();
+    for token in input.split(|character: char| character == ',' || character.is_whitespace()) {
+        if token.is_empty() {
+            continue;
+        }
+        let index = token
+            .parse::<usize>()
+            .ok()
+            .and_then(|index| index.checked_sub(1))
+            .and_then(|index| statuses.get(index))
+            .ok_or_else(|| CliError::usage(format!("invalid harness selection: {token}")))?;
+        ids.push(index.id.clone());
+    }
+    Ok(ids)
+}
+
+fn print_integrations(
+    statuses: &[IntegrationStatus],
+    format: OutputFormat,
+    action: &str,
+) -> Result<(), CliError> {
+    match format {
+        OutputFormat::Json => print_json(statuses),
+        OutputFormat::Jsonl => {
+            for status in statuses {
+                println!("{}", serde_json::to_string(status).map_err(CliError::io)?);
+            }
+            Ok(())
+        }
+        OutputFormat::Csv | OutputFormat::Table => {
+            let rows: Vec<Vec<String>> = statuses
+                .iter()
+                .map(|status| {
+                    vec![
+                        action.into(),
+                        status.name.clone(),
+                        if status.blocked {
+                            "blocked".into()
+                        } else if status.installed {
+                            "installed".into()
+                        } else {
+                            "not installed".into()
+                        },
+                        status.path.display().to_string(),
+                    ]
+                })
+                .collect();
+            print_table(&["ACTION", "HARNESS", "STATUS", "PATH"], &rows)
+        }
+    }
 }
 
 fn load_connections() -> Result<Vec<ConnectionConfig>, CliError> {
@@ -418,7 +590,7 @@ fn print_columns(columns: Vec<ColumnInfo>, format: OutputFormat) -> Result<(), C
     )
 }
 
-fn print_json(value: &impl serde::Serialize) -> Result<(), CliError> {
+fn print_json<T: serde::Serialize + ?Sized>(value: &T) -> Result<(), CliError> {
     let stdout = std::io::stdout();
     serde_json::to_writer_pretty(stdout.lock(), value).map_err(CliError::io)?;
     println!();

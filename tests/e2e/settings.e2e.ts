@@ -1,6 +1,10 @@
 import { expect, test } from "@playwright/test";
 import { connectToFixtureDb, installBackendMock, invokeCalls, monacoInput, openQueryTab } from "./fixtures";
 
+test.beforeEach(async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+});
+
 const setRowLimit = async (dialog: import("@playwright/test").Locator, value: number) => {
   await dialog.getByRole("combobox", { name: "Default row limit" }).click();
   await dialog.getByRole("option", { name: `${value} rows` }).click();
@@ -10,6 +14,55 @@ const openSettings = async (page: import("@playwright/test").Page) => {
   await page.keyboard.press("Meta+,");
   return page.getByRole("dialog", { name: "Settings" });
 };
+
+test("System is the default theme and follows live OS appearance changes", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await installBackendMock(page);
+  await connectToFixtureDb(page);
+  await openSettings(page);
+  const dialog = page.getByRole("dialog", { name: "Settings" });
+  await dialog.getByRole("tab", { name: /Themes/ }).click();
+  const system = dialog.getByRole("button", { name: /System \(Default\)/ });
+  await expect(system).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await dialog.getByRole("button", { name: /GitHub Dark/ }).click();
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await system.click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await openSettings(page);
+  await page.getByRole("dialog", { name: "Settings" }).getByRole("tab", { name: /Themes/ }).click();
+  await expect(page.getByRole("button", { name: /System \(Default\)/ })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("1/2/3 switch settings categories from the filter and / restores filter focus", async ({ page }) => {
+  await installBackendMock(page);
+  await connectToFixtureDb(page);
+  await openSettings(page);
+  const dialog = page.getByRole("dialog", { name: "Settings" });
+  const filter = dialog.getByRole("textbox", { name: "Filter settings" });
+  await expect(filter).toBeFocused();
+
+  await page.keyboard.press("2");
+  await expect(dialog.getByRole("heading", { name: "Appearance & Themes", exact: true })).toBeVisible();
+  await page.keyboard.press("3");
+  await expect(dialog.getByRole("heading", { name: "Query & Grid", exact: true })).toBeVisible();
+  await page.keyboard.press("1");
+  await expect(dialog.getByRole("heading", { name: "Vim Keybinds", exact: true })).toBeVisible();
+  await expect(filter).toHaveValue("");
+
+  await dialog.getByRole("tab", { name: /Appearance & Themes/ }).click();
+  await page.keyboard.press("/");
+  await expect(filter).toBeFocused();
+  await page.keyboard.type("vim");
+  await expect(filter).toHaveValue("vim");
+});
 
 test("Cmd+, opens settings from Monaco and Escape restores editor focus", async ({ page }) => {
   await installBackendMock(page);

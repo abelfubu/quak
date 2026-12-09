@@ -34,7 +34,7 @@ test("Shift+H/L switch table and query tabs without stealing insert-mode letters
   await expect(queryTab).toHaveCount(0);
   await expect(tableTab).toHaveAttribute("aria-selected", "true");
   await expect(page.locator(".saved-queries-sidebar")).toHaveCount(0);
-  await expect(page.getByPlaceholder("Filter tables…")).toBeVisible();
+  await expect(page.getByPlaceholder("Filter tables...")).toBeVisible();
 });
 
 test("the tab strip stays visible after returning from pending edits to a table", async ({ page }) => {
@@ -58,4 +58,25 @@ test("the tab strip stays visible after returning from pending edits to a table"
   await expect(page.getByRole("tab", { name: /^public\.users/ }).first()).toBeVisible();
   expect((await page.locator(".editor-tabs").boundingBox())?.height).toBe(38);
   await expect(grid).toBeVisible();
+});
+
+test("discarding the last pending edit notifies and closes its review tab", async ({ page }) => {
+  await installBackendMock(page);
+  await connectToFixtureDb(page);
+  await page.getByRole("treeitem", { name: /^users/ }).dblclick();
+  const grid = page.getByRole("grid");
+  await expect(grid).toBeVisible();
+  await grid.focus();
+  await page.keyboard.press("l");
+  await page.keyboard.press("i");
+  await grid.getByRole("textbox").fill("discard@example.com");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("c");
+  await expect(page.getByRole("region", { name: "Pending edits review" })).toBeVisible();
+
+  await page.getByRole("button", { name: /Discard/ }).click();
+  await expect(page.getByRole("region", { name: "Pending edits review" })).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: /Pending edits/ })).toHaveCount(0);
+  await expect(page.locator(".toast")).toContainText("Discarded users.email");
+  await expect(page.getByRole("tab", { name: /^public\.users/ }).first()).toHaveAttribute("aria-selected", "true");
 });

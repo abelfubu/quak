@@ -30,6 +30,42 @@ test("Cmd+T opens a real Monaco editor where Vim enters and leaves insert mode",
   await expect(page.locator(".monaco-editor .view-lines").first()).toContainText("SELECT 1");
 });
 
+test("Cmd+Enter runs only the statement under the cursor when there is no selection", async ({ page }) => {
+  await enterVimInsert(page);
+  await page.keyboard.press("Meta+A");
+  await page.keyboard.type("SELECT 1;\nSELECT * FROM users;");
+  await page.keyboard.press("Meta+Enter");
+  await expect(page.getByRole("grid")).toBeVisible();
+  let runs = await invokeCalls(page, "run_query");
+  expect(runs.map((call) => call.args.sql)).toEqual(["SELECT * FROM users;"]);
+
+  await page.keyboard.press("Meta+1");
+  await page.keyboard.press("Escape");
+  await page.keyboard.type("gg");
+  await page.keyboard.press("Meta+Enter");
+  runs = await invokeCalls(page, "run_query");
+  expect(runs.map((call) => call.args.sql)).toEqual(["SELECT * FROM users;", "SELECT 1;"]);
+});
+
+test("selection overrides the cursor statement for run and explain", async ({ page }) => {
+  await enterVimInsert(page);
+  await page.keyboard.press("Meta+A");
+  await page.keyboard.type("SELECT 1;\nSELECT * FROM users;");
+  await page.keyboard.press("Escape");
+  await page.keyboard.type("gg0v$y");
+  await page.keyboard.press("Meta+Enter");
+  await expect(page.getByRole("grid")).toBeVisible();
+  await page.keyboard.press("Meta+1");
+  await page.keyboard.press("Meta+E");
+  await expect(page.locator(".query-plan")).toBeVisible();
+  await expect(page.locator(".query-plan")).toContainText("Seq Scan");
+
+  const runs = await invokeCalls(page, "run_query");
+  const explains = await invokeCalls(page, "explain");
+  expect(runs.map((call) => call.args.sql)).toEqual(["SELECT 1;"]);
+  expect(explains.map((call) => call.args.sql)).toEqual(["SELECT 1;"]);
+});
+
 test("primary action keycaps inherit the button's inverted contrast", async ({ page }) => {
   const run = page.getByRole("button", { name: /Run query/ });
   const keycap = run.locator("kbd").first();

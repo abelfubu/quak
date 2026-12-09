@@ -1,5 +1,6 @@
 pub mod config;
 pub mod db;
+pub mod integration;
 
 use db::{
     CellEdit, ColumnInfo, ConnectionConfig, ConstraintInfo, DatabaseDriver, IndexInfo, QueryResult,

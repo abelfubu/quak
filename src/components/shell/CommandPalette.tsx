@@ -2,7 +2,8 @@ import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { Icon, Kbd, Modal } from "../ui";
 import type { IconName } from "../ui/Icon";
 import { useCommands } from "../../lib/commands/registry";
-import { applyTheme, type Theme } from "../../lib/theme";
+import { type Theme } from "../../lib/theme";
+import { usePreferences } from "../../stores/preferences";
 import { useConnections } from "../../stores/connections";
 import { useExplorer } from "../../stores/explorer";
 import { useQueries } from "../../stores/queries";
@@ -38,6 +39,7 @@ export function CommandPalette(props: { open: boolean; onClose: () => void }) {
   const connections = useConnections();
   const explorer = useExplorer();
   const queries = useQueries();
+  const preferences = usePreferences();
   const ws = useWorkspace();
   const [query, setQuery] = createSignal("");
   const [scope, setScope] = createSignal<Scope>("all");
@@ -93,13 +95,13 @@ export function CommandPalette(props: { open: boolean; onClose: () => void }) {
       disabled: command.when ? !command.when() : false,
       run: () => registry.run(command.id),
     })),
-    ...(["dark", "light"] as Theme[]).map<PaletteItem>((theme) => ({
+    ...(["system", "dark", "light"] as Theme[]).map<PaletteItem>((theme) => ({
       id: `theme:${theme}`,
       scope: "theme" as const,
       icon: theme === "dark" ? "moon" : "sun",
-      title: `Theme: ${theme === "dark" ? "GitHub Dark" : "GitHub Light"}`,
+      title: `Theme: ${theme === "system" ? "System" : theme === "dark" ? "GitHub Dark" : "GitHub Light"}`,
       meta: "Theme",
-      run: () => applyTheme(theme),
+      run: () => preferences.update({ theme }),
     })),
     ...connections.state.connections.map<PaletteItem>((connection) => ({
       id: `connection:${connection.config.id}`,
@@ -185,6 +187,10 @@ export function CommandPalette(props: { open: boolean; onClose: () => void }) {
           onInput={(event) => { setQuery(event.currentTarget.value); setActive(0); }}
           onKeyDown={onKeyDown}
           placeholder="Jump to table, run action, or switch theme..."
+      autocomplete="off"
+      autocorrect="off"
+      autocapitalize="off"
+      spellcheck={false}
           aria-label="Search commands"
           aria-controls="palette-results"
           aria-activedescendant={filtered().length ? `palette-option-${active()}` : undefined}
