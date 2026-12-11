@@ -1,0 +1,29 @@
+.json-preview {
+  min-width: 0;
+}
+
+.json-preview-shiki,
+.json-preview-plain {
+  min-width: 0;
+  margin: 0;
+}
+
+.json-preview-shiki .shiki,
+.json-preview-plain {
+  margin: 0;
+  padding: var(--gutter-sm);
+  overflow: auto;
+  background: transparent !important;
+  color: var(--on-surface);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: var(--leading-code);
+  tab-size: 2;
+  white-space: pre;
+  word-break: normal;
+}
+
+.json-preview-shiki .shiki:focus-visible {
+  outline: 1px solid var(--primary);
+  outline-offset: -1px;
+}

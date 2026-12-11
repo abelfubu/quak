@@ -18,6 +18,15 @@ export interface PendingEdit {
   value: CellValue;
 }
 
+export interface PendingDelete {
+  id: string;
+  connId: string;
+  schema: string;
+  table: string;
+  pkColumn: string;
+  pkValue: CellValue;
+}
+
 export function sameCell(a: CellValue | undefined, b: CellValue | undefined): boolean {
   return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 }
@@ -31,6 +40,10 @@ export function pendingEditId(edit: Omit<PendingEdit, "id">): string {
     edit.pkValue,
     edit.column,
   ]);
+}
+
+export function pendingDeleteId(input: Omit<PendingDelete, "id">): string {
+  return JSON.stringify(["delete", input.connId, input.schema, input.table, input.pkColumn, input.pkValue]);
 }
 
 /** Stage, update, or remove an edit when it returns to the original value. */
@@ -113,9 +126,14 @@ export function buildUpdateSql(edit: PendingEdit): string {
   return `UPDATE ${quoteIdentifier(edit.schema)}.${quoteIdentifier(edit.table)}\n  SET ${quoteIdentifier(edit.column)} = ${sqlLiteral(edit.value, edit.dataType)}\n  WHERE ${quoteIdentifier(edit.pkColumn)} = ${sqlLiteral(edit.pkValue)};`;
 }
 
-export function buildTransactionSql(edits: PendingEdit[]): string {
-  if (!edits.length) return "-- All changes committed or discarded";
-  return `BEGIN;\n\n${edits.map(buildUpdateSql).join("\n\n")}\n\nCOMMIT;`;
+export function buildDeleteSql(input: PendingDelete): string {
+  return `DELETE FROM ${quoteIdentifier(input.schema)}.${quoteIdentifier(input.table)}\n  WHERE ${quoteIdentifier(input.pkColumn)} = ${sqlLiteral(input.pkValue)};`;
+}
+
+export function buildTransactionSql(edits: PendingEdit[], deletions: PendingDelete[] = []): string {
+  if (!edits.length && !deletions.length) return "-- All changes committed or discarded";
+  const statements = [...edits.map(buildUpdateSql), ...deletions.map(buildDeleteSql)];
+  return `BEGIN;\n\n${statements.join("\n\n")}\n\nCOMMIT;`;
 }
 
 export function editSummary(edit: PendingEdit): string {

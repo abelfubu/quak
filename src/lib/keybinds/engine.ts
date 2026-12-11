@@ -113,8 +113,17 @@ const canonicalKey = (key: string): string => NAMED_KEYS[key.toLowerCase()] ?? k
  */
 export function parseKeys(keys: string): string[] {
   if (keys.includes("+")) {
-    const parts = keys.split("+");
-    parts[parts.length - 1] = canonicalKey(parts[parts.length - 1]);
+    const parts = keys.split("+").map((part, index, all) => {
+      if (index === all.length - 1) return canonicalKey(part);
+      const modifier = part.toLowerCase();
+      if (modifier === "cmd" || modifier === "ctrl") return "Cmd";
+      if (modifier === "shift") return "Shift";
+      if (modifier === "alt") return "Alt";
+      return part;
+    });
+    if (parts[parts.length - 1].length === 1) {
+      parts[parts.length - 1] = parts[parts.length - 1].toUpperCase();
+    }
     // Shift+H is represented by KeyboardEvent.key === "H". Normalize the
     // printable chord to that same form; named keys keep Shift+Key.
     if (parts.length === 2 && parts[0] === "Shift" && parts[1].length === 1) {

@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use super::{
     CellEdit, ColumnInfo, ColumnMeta, ConnectionConfig, ConstraintInfo, DatabaseDriver, DbError,
-    IndexInfo, QueryOptions, QueryResult, SchemaInfo, SslMode, TableInfo, TableKind,
+    IndexInfo, QueryOptions, QueryResult, RowDelete, SchemaInfo, SslMode, TableInfo, TableKind,
 };
 
 pub struct PostgresDriver {
@@ -522,7 +522,11 @@ impl DatabaseDriver for PostgresDriver {
         Ok(plan)
     }
 
-    async fn apply_edits(&self, edits: &[CellEdit]) -> Result<u64, DbError> {
+    async fn apply_edits(
+        &self,
+        edits: &[CellEdit],
+        deletions: &[RowDelete],
+    ) -> Result<u64, DbError> {
         if self.read_only {
             return Err(DbError::Query(
                 "connection is read-only; edits are disabled".into(),
@@ -554,6 +558,28 @@ impl DatabaseDriver for PostgresDriver {
                     "edit on {}.{} affected {} rows; expected exactly 1; transaction rolled back",
                     edit.schema,
                     edit.table,
+                    result.rows_affected()
+                )));
+            }
+            affected += 1;
+        }
+        for deletion in deletions {
+            let sql = format!(
+                "DELETE FROM {}.{} WHERE {} = {}",
+                quote_ident(&deletion.schema),
+                quote_ident(&deletion.table),
+                quote_ident(&deletion.pk_column),
+                json_to_sql_literal(&deletion.pk_value, "")?,
+            );
+            let result = sqlx::query(&sql)
+                .execute(&mut *tx)
+                .await
+                .map_err(|e| DbError::Query(e.to_string()))?;
+            if result.rows_affected() != 1 {
+                return Err(DbError::Query(format!(
+                    "delete on {}.{} affected {} rows; expected exactly 1; transaction rolled back",
+                    deletion.schema,
+                    deletion.table,
                     result.rows_affected()
                 )));
             }
@@ -658,17 +684,24 @@ mod tests {
             value,
         };
 
+        let delete = |id: i64| RowDelete {
+            schema: "public".into(),
+            table: table.clone(),
+            pk_column: "id".into(),
+            pk_value: serde_json::json!(id.to_string()),
+        };
+
         // The missing second key must roll back the valid first update.
         let error = driver
-            .apply_edits(&[
-                edit(
+            .apply_edits(
+                &[edit(
                     9007199254740993,
                     "note",
                     "text",
                     serde_json::json!("changed"),
-                ),
-                edit(999, "note", "text", serde_json::json!("missing")),
-            ])
+                )],
+                &[delete(999)],
+            )
             .await
             .expect_err("stale key must fail");
         assert!(error.to_string().contains("expected exactly 1"));
@@ -698,15 +731,18 @@ mod tests {
         assert_eq!(note, "original");
 
         let affected = driver
-            .apply_edits(&[
-                edit(
-                    9007199254740993,
-                    "note",
-                    "text",
-                    serde_json::json!("customer's"),
-                ),
-                edit(2, "payload", "json", serde_json::json!("paid")),
-            ])
+            .apply_edits(
+                &[
+                    edit(
+                        9007199254740993,
+                        "note",
+                        "text",
+                        serde_json::json!("customer's"),
+                    ),
+                    edit(2, "payload", "json", serde_json::json!("paid")),
+                ],
+                &[],
+            )
             .await
             .expect("commit valid edits");
         assert_eq!(affected, 2);
@@ -717,6 +753,43 @@ mod tests {
         .await
         .expect("read json");
         assert_eq!(payload, "\"paid\"");
+
+        // The missing delete key must roll back the valid first deletion.
+        sqlx::query(&format!(
+            "INSERT INTO public.{quoted} VALUES (3, 'third', 'null'::json)"
+        ))
+        .execute(&driver.pool)
+        .await
+        .expect("seed third row");
+        let error = driver
+            .apply_edits(&[], &[delete(3), delete(999)])
+            .await
+            .expect_err("stale delete key must fail");
+        assert!(error.to_string().contains("expected exactly 1"));
+        let count: i64 = sqlx::query_scalar(&format!(
+            "SELECT COUNT(*) FROM public.{quoted} WHERE id = 3"
+        ))
+        .fetch_one(&driver.pool)
+        .await
+        .expect("read rollback");
+        assert_eq!(
+            count, 1,
+            "missing delete key must roll back earlier deletes"
+        );
+
+        // A valid deletion must remove exactly one row.
+        let affected = driver
+            .apply_edits(&[], &[delete(2), delete(3)])
+            .await
+            .expect("commit valid deletions");
+        assert_eq!(affected, 2);
+        let count: i64 = sqlx::query_scalar(&format!(
+            "SELECT COUNT(*) FROM public.{quoted} WHERE id IN (2, 3)"
+        ))
+        .fetch_one(&driver.pool)
+        .await
+        .expect("count deleted rows");
+        assert_eq!(count, 0);
 
         let result = driver
             .run_query(

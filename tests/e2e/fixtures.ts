@@ -107,6 +107,13 @@ const FIXTURE = {
     durationMs: 1.8,
     truncated: false,
   },
+  jsonResult: {
+    columns: [{ name: "id", dataType: "integer" }, { name: "profile", dataType: "jsonb" }],
+    rows: [[1, { customerId: 42, preferences: { theme: "dark", notifications: true }, note: "<img src=x>" }]],
+    rowCount: 1,
+    durationMs: 1.1,
+    truncated: false,
+  },
   plan: [{
     Plan: {
       "Node Type": "Seq Scan",
@@ -188,11 +195,14 @@ export async function installBackendMock(
             return args.table === "users" ? fixture.usersConstraints : [];
           case "get_ddl":
             return args.table === "users" ? fixture.usersDdl : "";
-          case "explain":
+          case "apply_edits":
+ return ((args.edits as unknown[] | undefined) ?? []).length + ((args.deletions as unknown[] | undefined) ?? []).length;
+case "explain":
             if (args.analyze !== true) throw new Error("E2E expected EXPLAIN ANALYZE");
             return fixture.plan;
           case "run_query":
             if (String(args.sql).includes("FAIL")) throw new Error("fixture syntax error");
+            if (String(args.sql).includes("json_document")) return fixture.jsonResult;
             if (String(args.sql).includes("wide_table")) return fixture.wideResult;
             if (String(args.sql).includes("many_users")) return fixture.manyResult;
             return fixture.usersResult;

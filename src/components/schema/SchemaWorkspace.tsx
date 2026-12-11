@@ -127,9 +127,9 @@ export function SchemaWorkspace(props: SchemaWorkspaceProps) {
   ));
 
   createEffect(on(
-    () => ws.state.focusRequest,
-    (focus) => {
-      if (ws.state.activeTabId === props.tabId && focus.section === "editor") root?.focus();
+    () => ws.state.focusRequest.id,
+    () => {
+      if (ws.state.activeTabId === props.tabId && ws.state.focusRequest.section === "editor") root?.focus();
     },
   ));
 

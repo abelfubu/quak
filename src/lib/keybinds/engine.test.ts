@@ -32,6 +32,8 @@ describe("normalizeStroke", () => {
   it("collapses Cmd and Ctrl to Cmd", () => {
     expect(normalizeStroke(ev("k", { metaKey: true }))).toBe("Cmd+K");
     expect(normalizeStroke(ev("k", { ctrlKey: true }))).toBe("Cmd+K");
+    expect(parseKeys("Ctrl+H")).toEqual(parseKeys("Cmd+H"));
+    expect(parseKeys("ctrl+shift+l")).toEqual(["Cmd+Shift+L"]);
   });
 
   it("keeps Shift for named keys and modified printable chords", () => {

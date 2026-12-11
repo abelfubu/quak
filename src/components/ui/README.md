@@ -32,6 +32,7 @@ import { Button, Modal, Kbd, createToaster, ToastHost } from "./components/ui";
 | `createToaster` / `ToastHost` | Toast queue + host (bottom-right) | copy feedback, query errors |
 | `Spinner` | Loading indicator | connecting, running query |
 | `EmptyState` | Icon + title + description + actions | no connection, empty results |
+| `JsonPreview` | Lazy Shiki GitHub-themed JSON rendering with plain fallback | JSON/JSONB inspector fields |
 | `SplitPane` | Draggable + keyboard divider, `collapsed` support | sidebar, inspector, editor/grid split |
 | `cx` | Class-name join helper | all components |
 

@@ -161,6 +161,16 @@ pub struct CellEdit {
     pub value: serde_json::Value,
 }
 
+/// One staged row deletion from the pending-edits store.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RowDelete {
+    pub schema: String,
+    pub table: String,
+    pub pk_column: String,
+    pub pk_value: serde_json::Value,
+}
+
 #[derive(Debug, Clone, Copy, Default)]
 pub struct QueryOptions {
     /// Execute inside a real database read-only transaction.
@@ -261,7 +271,12 @@ pub trait DatabaseDriver: Send + Sync {
     /// EXPLAIN (FORMAT JSON), optionally ANALYZE. Returns the raw plan JSON.
     async fn explain(&self, sql: &str, analyze: bool) -> Result<serde_json::Value, DbError>;
 
-    /// Apply staged cell edits as one transaction (BEGIN/COMMIT, rollback
-    /// on any failure). Returns total rows affected.
-    async fn apply_edits(&self, edits: &[CellEdit]) -> Result<u64, DbError>;
+    /// Apply staged cell edits and row deletions as one transaction
+    /// (BEGIN/COMMIT, rollback on any failure). Each update/delete must
+    /// affect exactly 1 row. Returns total rows affected.
+    async fn apply_edits(
+        &self,
+        edits: &[CellEdit],
+        deletions: &[RowDelete],
+    ) -> Result<u64, DbError>;
 }

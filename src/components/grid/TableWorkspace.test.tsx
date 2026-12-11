@@ -116,9 +116,10 @@ describe("table editing workflow", () => {
     fireEvent.keyDown(screen.getByRole("region", { name: "Pending edits review" }), {
       key: "Enter",
     });
-    await waitFor(() => expect(screen.getByText("0 cells")).not.toBeNull());
+    await waitFor(() => expect(screen.getByText("0 changes")).not.toBeNull());
     expect(invoke).toHaveBeenCalledWith("apply_edits", {
       id: "local",
+      deletions: [],
       edits: [
         {
           schema: "public",
@@ -181,7 +182,7 @@ describe("table editing workflow", () => {
     await waitFor(() =>
       expect(invoke).toHaveBeenCalledWith("apply_edits", expect.objectContaining({ id: "local" })),
     );
-    expect(screen.getByText("1 cells")).not.toBeNull();
+    expect(screen.getByText("1 changes")).not.toBeNull();
     expect(screen.getByRole("region", { name: "Pending edits review" })).not.toBeNull();
   });
 });

@@ -1,6 +1,6 @@
 import { createEffect, createSignal, For, on, Show } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
-import { Badge, EmptyState, Tabs } from "../ui";
+import { Badge, EmptyState, JsonPreview, Tabs } from "../ui";
 import { formatCell } from "../../lib/sql";
 import { formatBuffers, formatPlanMs } from "../../lib/queryPlan";
 import { useWorkspace, type InspectorTab } from "../../stores/workspace";
@@ -39,7 +39,12 @@ function RowPreview() {
                   <span class="inspector-field-name">{column.name}</span>
                   <Badge mono>{column.dataType.toUpperCase()}</Badge>
                 </header>
-                <pre class="inspector-field-value">{formatCell(selected().values[index()])}</pre>
+                <Show
+                  when={/^(json|jsonb)$/i.test(column.dataType)}
+                  fallback={<pre class="inspector-field-value">{formatCell(selected().values[index()])}</pre>}
+                >
+                  <JsonPreview value={selected().values[index()]} />
+                </Show>
               </section>
             )}
           </For>

@@ -72,7 +72,7 @@ test("table DDL and Info inspectors use backend metadata", async ({ page }) => {
   const grid = page.getByRole("grid");
   await expect(grid).toBeVisible();
   await grid.focus();
-  await page.keyboard.press("d");
+  await page.keyboard.press("Shift+D");
   await expect(page.locator(".inspector-ddl")).toContainText("CREATE TABLE public.users");
   await page.getByRole("tab", { name: "Info" }).click();
   await expect(page.locator(".table-info-list")).toContainText("public.users");

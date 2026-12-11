@@ -129,3 +129,33 @@ test("h/l horizontal grid navigation returns fully to the first data column", as
   const firstCellLeft = await firstCell.evaluate((el) => el.getBoundingClientRect().left);
   expect(firstCellLeft).toBeGreaterThanOrEqual(rowNumberRight - 1);
 });
+
+test("Ctrl+H focuses the contextual sidebar and Ctrl+L returns to the tab's main view", async ({ page }) => {
+  // Chromium reserves Ctrl+L for its address bar. WKWebView delivers it.
+  const pressMainShortcut = () => page.evaluate(() => {
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "l", ctrlKey: true, bubbles: true }));
+  });
+  const editor = monacoInput(page);
+  await editor.focus();
+  await page.keyboard.press("i");
+  await expect(editor).toBeFocused();
+
+  await page.keyboard.press("Control+H");
+  await expect(page.locator(".saved-queries-sidebar:focus-within")).toBeVisible();
+  await pressMainShortcut();
+  await expect(editor).toBeFocused();
+  await page.keyboard.press("Escape");
+
+  await page.keyboard.press("Meta+P");
+  const palette = page.getByRole("dialog", { name: "Command Palette" });
+  await page.keyboard.press("Tab");
+  await palette.getByRole("textbox", { name: "Search commands" }).fill("users");
+  await page.keyboard.press("Enter");
+  const grid = page.locator(".data-grid");
+  await expect(grid).toBeVisible();
+  await expect(grid).toBeFocused();
+  await page.keyboard.press("Control+H");
+  await expect(page.locator(".sexplorer .tree")).toBeFocused();
+  await pressMainShortcut();
+  await expect(grid).toBeFocused();
+});

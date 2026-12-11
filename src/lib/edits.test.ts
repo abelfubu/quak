@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   applyPendingEdits,
+  buildDeleteSql,
   buildTransactionSql,
   parseCellInput,
   pendingEditId,
   upsertPendingEdit,
+  type PendingDelete,
   type PendingEdit,
 } from "./edits";
 
@@ -66,6 +68,20 @@ describe("pending edits", () => {
     expect(sql).toContain("SET \"status\" = 'customer''s'");
     expect(sql).toContain("SET \"meta\" = '{\"\"source\"\":\"\"app\"\"}'::jsonb".replace(/""/g, '"'));
     expect(sql).toContain('WHERE "id" = 10;');
+    expect(sql).toMatch(/^BEGIN;[\s\S]*COMMIT;$/);
+  });
+
+  it("stages typed, quoted row deletes in the same transaction preview", () => {
+    const deletion: PendingDelete = {
+      id: "delete-1", connId: "local", schema: "public", table: "orderItems",
+      pkColumn: "orderId", pkValue: "9007199254740993",
+    };
+    expect(buildDeleteSql(deletion)).toBe(
+      'DELETE FROM "public"."orderItems"\n  WHERE "orderId" = \'9007199254740993\';',
+    );
+    const sql = buildTransactionSql([{ ...base, id: "edit-1" }], [deletion]);
+    expect(sql).toContain('UPDATE "public"."orders"');
+    expect(sql).toContain('DELETE FROM "public"."orderItems"');
     expect(sql).toMatch(/^BEGIN;[\s\S]*COMMIT;$/);
   });
 });

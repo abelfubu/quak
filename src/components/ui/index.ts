@@ -17,5 +17,6 @@ export { Tabs, type TabsProps, type TabItem } from "./Tabs";
 export { createToaster, ToastHost, type Toaster, type Toast, type ToastKind } from "./Toast";
 export { Spinner } from "./Spinner";
 export { EmptyState, type EmptyStateProps } from "./EmptyState";
+export { JsonPreview, type JsonPreviewProps } from "./JsonPreview";
 export { SplitPane, type SplitPaneProps } from "./SplitPane";
 export { Tree, type TreeProps, type TreeNode } from "./Tree";

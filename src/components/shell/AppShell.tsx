@@ -82,6 +82,17 @@ export function AppShell() {
     ws.requestFocus(section);
   }
 
+  function focusSidebar() {
+    if (!ws.state.sidebarVisible) ws.toggleSidebar();
+    ws.syncSidebar();
+    ws.requestFocus("sidebar");
+    keys.setScope("sidebar");
+  }
+
+  function focusMain() {
+    if (ws.state.activeTabId) focusSection("editor");
+  }
+
   useRegisterCommands(
     {
       id: "help.open",
@@ -137,16 +148,27 @@ export function AppShell() {
     },
     {
       id: "sidebar.focus",
-      title: "Focus sidebar",
+      title: "Focus current sidebar",
       group: "Global",
       keys: "Cmd+Shift+B",
       modes: ["normal", "insert", "visual"],
-      run: () => {
-        if (!ws.state.sidebarVisible) ws.toggleSidebar();
-        ws.setSidebarView("history");
-        ws.requestFocus("sidebar");
-        keys.setScope("sidebar");
-      },
+      run: focusSidebar,
+    },
+    {
+      id: "navigation.sidebar",
+      title: "Focus sidebar",
+      group: "Focus",
+      keys: "Ctrl+H",
+      modes: ["normal", "insert", "visual"],
+      run: focusSidebar,
+    },
+    {
+      id: "navigation.main",
+      title: "Focus main tab view",
+      group: "Focus",
+      keys: "Ctrl+L",
+      modes: ["normal", "insert", "visual"],
+      run: focusMain,
     },
     {
       id: "editor.focus",

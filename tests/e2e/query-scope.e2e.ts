@@ -34,6 +34,7 @@ test("custom connection IDs and query scope survive restart without storing pass
   await page.getByText("fixture-db", { exact: true }).first().click();
   await page.getByRole("button", { name: "Connect", exact: true }).click();
   await expect(page.locator(".topbar")).toContainText("fixture-db");
+  await openQueryTab(page);
   await page.keyboard.press("Meta+Shift+B");
   await expect(page.locator(".saved-query-list")).toContainText("local-work.sql");
 });
@@ -44,6 +45,7 @@ test("an orphaned query never switches connections silently and can become globa
   });
   await page.goto("/");
   await connectViaManager(page);
+  await openQueryTab(page);
   await page.keyboard.press("Meta+Shift+B");
   const item = page.locator(".saved-query-item");
   await expect(item).toContainText("orphan.sql");
@@ -51,7 +53,7 @@ test("an orphaned query never switches connections silently and can become globa
   await expect(page.locator(".section-header").filter({ hasText: "Connection unavailable" })).toBeVisible();
   await item.focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("tablist", { name: "Open editors" })).toHaveCount(0);
+  await expect(page.getByRole("tablist", { name: "Open editors" })).toHaveCount(1);
 
   await page.keyboard.press("m");
   await expect(item).not.toHaveAttribute("aria-disabled", "true");
@@ -73,6 +75,7 @@ test("a connection-scoped query explicitly reconnects its own connection from th
   await page.getByText("Other DB", { exact: true }).click();
   await page.getByRole("button", { name: "Connect", exact: true }).click();
   await expect(page.locator(".topbar")).toContainText("Other DB");
+  await openQueryTab(page);
   await page.keyboard.press("Meta+Shift+B");
   await expect(page.locator(".saved-query-item")).toContainText("legacy.sql");
   await expect(page.locator(".saved-query-item")).not.toContainText("local-only.sql");

@@ -12,6 +12,7 @@ export interface DataGridProps {
   editable?: boolean;
   onActive: (row: number, col: number) => void;
   modifiedCells?: Set<string>;
+  deletedRows?: Set<number>;
   editing?: boolean;
   editValue?: string;
   onEditStart?: () => void;
@@ -119,7 +120,10 @@ export function DataGrid(props: DataGridProps) {
           <For each={props.rows}>
             {(row, rowIndex) => (
               <tr
-                class={cx(rowIndex() === props.activeRow && "data-grid-row-active")}
+                class={cx(
+                  rowIndex() === props.activeRow && "data-grid-row-active",
+                  props.deletedRows?.has(rowIndex()) && "data-grid-row-deleted",
+                )}
                 aria-selected={rowIndex() === props.activeRow}
               >
                 <td class="data-grid-row-number">

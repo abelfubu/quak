@@ -13,7 +13,7 @@ PostgreSQL is supported. MySQL and SQLite have dialect-aware frontend support, b
 - Correct quoting for mixed-case PostgreSQL identifiers.
 - Connection-scoped or global saved queries and persistent query history.
 - Persistent UI-created connections without plaintext password storage.
-- Typed pending edits with SQL review and atomic apply.
+- Typed pending cell edits and row deletions with SQL review and atomic apply.
 - `EXPLAIN ANALYZE` plans with rollback protection for write statements.
 - Schema inspector for columns, indexes, constraints, and DDL.
 - Command palette, configurable shortcuts, and keyboard reference.
@@ -172,7 +172,8 @@ Use `?` in normal mode for the complete, current shortcut list. Shortcuts are co
 | `Cmd+,` | Open settings. |
 | `Cmd+T` | Open a SQL editor. |
 | `Cmd+B` | Toggle explorer. |
-| `Cmd+Shift+B` | Focus saved queries and history. |
+| `Ctrl+H` / `Ctrl+L` | Focus the contextual sidebar or return to the active tab's main view. |
+| `Cmd+Shift+B` | Focus saved queries in SQL editors; focus the explorer in table views. |
 | `Cmd+1` / `Cmd+2` / `Cmd+3` | Focus editor, results, or inspector. |
 | `Shift+H` / `Shift+L` | Previous or next tab. |
 | `Cmd+W` | Close the current tab. |
@@ -184,7 +185,9 @@ Use `?` in normal mode for the complete, current shortcut list. Shortcuts are co
 | `j` / `k` | Navigate results, saved queries, schema, and previews. |
 | `h` / `l` | Navigate grid columns. |
 | `i` | Edit the selected table cell. |
-| `c` | Review pending cell edits. |
+| `dd` | Stage deletion of the selected table row. |
+| `c` | Review pending cell edits and row deletions. |
+| `Shift+D` | Show table DDL; row deletion uses `dd`. |
 | `p` | Toggle the row preview. |
 | `m` | Move the selected saved query between this connection and global. |
 | `yc` | Copy the current cell. |
@@ -195,7 +198,7 @@ Use `?` in normal mode for the complete, current shortcut list. Shortcuts are co
 
 ## Editing and query safety
 
-Table edits remain local until you review and apply them. The backend uses the original primary-key value, preserves PostgreSQL value types, and applies changes in one transaction.
+Table edits and row deletions remain local until you review and apply them. `dd` stages a deletion; it never deletes immediately. The backend uses the original primary-key value, preserves PostgreSQL value types, requires exactly one affected row per change, and applies updates and deletions in one transaction.
 
 `EXPLAIN ANALYZE` runs write statements inside a transaction that is rolled back. Read-only intent is not a substitute for database permissions. Use a PostgreSQL role with only the required privileges, especially for production connections.
 

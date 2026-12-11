@@ -30,24 +30,30 @@ export function PendingEditsReview(props: PendingEditsReviewProps) {
 
   const ref = () => ({ connId: props.connId, schema: props.schema, table: props.table });
   const batch = createMemo(() => edits.forTable(ref()));
-  const sql = createMemo(() => buildTransactionSql(batch()));
-  const rowsAffected = createMemo(() => new Set(batch().map((edit) => JSON.stringify(edit.pkValue))).size);
+  const deletions = createMemo(() => edits.deletionsForTable(ref()));
+  const changes = createMemo(() => [
+    ...batch().map((edit) => ({ ...edit, kind: "update" as const })),
+    ...deletions().map((input) => ({ ...input, kind: "delete" as const })),
+  ]);
+  const sql = createMemo(() => buildTransactionSql(batch(), deletions()));
+  const rowsAffected = createMemo(() => new Set(changes().map((change) => JSON.stringify(change.pkValue))).size);
 
   function discardActive() {
-    const edit = batch()[activeIndex()];
-    if (!edit) return;
-    edits.discard(edit.id);
-    toast.success(`Discarded ${edit.table}.${edit.column}`);
-    setFeedback(`Discarded ${edit.pkValue}.${edit.column}`);
-    if (!batch().length) {
+    const change = changes()[activeIndex()];
+    if (!change) return;
+    edits.discard(change.id);
+    const label = change.kind === "delete" ? "row deletion" : `${change.table}.${change.column}`;
+    toast.success(`Discarded ${label}`);
+    setFeedback(`Discarded ${label}`);
+    if (!changes().length) {
       ws.closeTab(props.tabId);
       return;
     }
-    setActiveIndex((index) => Math.max(0, Math.min(index, batch().length - 1)));
+    setActiveIndex((index) => Math.max(0, Math.min(index, changes().length - 1)));
   }
 
   async function copySql() {
-    if (!batch().length) return;
+    if (!changes().length) return;
     try {
       await navigator.clipboard.writeText(sql());
       toast.success("Copied transaction SQL");
@@ -58,12 +64,20 @@ export function PendingEditsReview(props: PendingEditsReviewProps) {
 
   async function commitAll() {
     const pending = batch();
-    if (!pending.length || committing()) return;
+    const pendingDeletes = deletions();
+    const totalChanges = changes().length;
+    if ((!pending.length && !pendingDeletes.length) || committing()) return;
     setCommitting(true);
     try {
       await invoke<number>("apply_edits", {
         id: props.connId,
-        edits: pending.map((edit) => ({
+        deletions: pendingDeletes.map((input) => ({
+        schema: input.schema,
+        table: input.table,
+        pkColumn: input.pkColumn,
+        pkValue: input.pkValue,
+      })),
+      edits: pending.map((edit) => ({
           schema: edit.schema,
           table: edit.table,
           pkColumn: edit.pkColumn,
@@ -73,8 +87,14 @@ export function PendingEditsReview(props: PendingEditsReviewProps) {
           value: edit.value,
         })),
       });
-      edits.discardMany(pending.map((edit) => edit.id));
-      setFeedback(`Committed ${pending.length} edits`);
+      edits.discardMany(changes().map((change) => change.id));
+      for (const tab of ws.state.tabs) {
+        const table = tab.tableRef;
+        if (tab.kind === "table" && table && table.connId === props.connId && table.schema === props.schema && table.table === props.table) {
+          ws.markDirty(tab.id, false);
+        }
+      }
+      setFeedback(`Committed ${totalChanges} changes`);
       ws.requestTableRefresh();
     } catch (err) {
       // Keep every staged edit on failure so nothing is lost.
@@ -85,10 +105,10 @@ export function PendingEditsReview(props: PendingEditsReviewProps) {
   }
 
   createEffect(() => {
-    if (activeIndex() >= batch().length) setActiveIndex(Math.max(0, batch().length - 1));
+    if (activeIndex() >= changes().length) setActiveIndex(Math.max(0, changes().length - 1));
     ws.setStatus({
-      feedback: batch().length ? `${batch().length} edits staged · ${feedback()}` : feedback(),
-      position: `${batch().length} edits`,
+      feedback: changes().length ? `${changes().length} changes staged · ${feedback()}` : feedback(),
+      position: `${changes().length} changes`,
     });
   });
 
@@ -98,16 +118,16 @@ export function PendingEditsReview(props: PendingEditsReviewProps) {
   });
 
   createEffect(on(
-    () => ws.state.focusRequest,
-    (request) => {
-      if (request.section === "editor" && ws.state.activeTabId === props.tabId) root?.focus();
+    () => ws.state.focusRequest.id,
+    () => {
+      if (ws.state.focusRequest.section === "editor" && ws.state.activeTabId === props.tabId) root?.focus();
     },
   ));
 
   useRegisterCommands(
-    { id: "edits.next", title: "Next edit", group: "Edits", keys: "j", scope: "edits", run: () => { setActiveIndex((i) => Math.min(batch().length - 1, i + 1)); } },
+    { id: "edits.next", title: "Next edit", group: "Edits", keys: "j", scope: "edits", run: () => { setActiveIndex((i) => Math.min(changes().length - 1, i + 1)); } },
     { id: "edits.previous", title: "Previous edit", group: "Edits", keys: "k", scope: "edits", run: () => { setActiveIndex((i) => Math.max(0, i - 1)); } },
-    { id: "edits.arrow-next", title: "Next edit (arrow)", group: "Edits", keys: "ArrowDown", scope: "edits", hint: false, run: () => { setActiveIndex((i) => Math.min(batch().length - 1, i + 1)); } },
+    { id: "edits.arrow-next", title: "Next edit (arrow)", group: "Edits", keys: "ArrowDown", scope: "edits", hint: false, run: () => { setActiveIndex((i) => Math.min(changes().length - 1, i + 1)); } },
     { id: "edits.arrow-previous", title: "Previous edit (arrow)", group: "Edits", keys: "ArrowUp", scope: "edits", hint: false, run: () => { setActiveIndex((i) => Math.max(0, i - 1)); } },
     { id: "edits.discard", title: "Discard selected edit", group: "Edits", keys: "x", scope: "edits", run: discardActive },
     { id: "edits.commit", title: "Commit all edits", group: "Edits", keys: "Enter", scope: "edits", run: commitAll },
@@ -131,11 +151,11 @@ export function PendingEditsReview(props: PendingEditsReviewProps) {
       <aside class="edits-staged-pane">
         <div class="edits-staged-header">
           <span class="edits-overline">Staged changes</span>
-          <Badge variant="warning" mono>{batch().length}</Badge>
+          <Badge variant="warning" mono>{changes().length}</Badge>
         </div>
         <div class="edits-staged-table">
           <span>{props.schema}.{props.table}</span>
-          <span>{batch().length} cells</span>
+          <span>{changes().length} changes</span>
         </div>
         <div class="edits-transaction">
           <span class="edits-overline">Transaction</span>
@@ -177,7 +197,7 @@ export function PendingEditsReview(props: PendingEditsReviewProps) {
                 <tr><th>#</th><th>Row PK</th><th>Column</th><th>Previous</th><th>New Value</th></tr>
               </thead>
               <tbody>
-                <For each={batch()}>
+                <For each={changes()}>
                   {(edit, index) => (
                     <tr
                       class={index() === activeIndex() ? "edits-row-active" : ""}
@@ -186,15 +206,17 @@ export function PendingEditsReview(props: PendingEditsReviewProps) {
                     >
                       <td class="edits-index">{index() + 1}</td>
                       <td>{edit.pkColumn} = {formatCell(edit.pkValue)}</td>
-                      <td class="edits-accent">{edit.column}<span class="edits-column-type">{edit.dataType}</span></td>
-                      <td class="edits-previous">{formatCell(edit.original)}</td>
-                      <td class="edits-new">{formatCell(edit.value)}</td>
+                      <td class="edits-accent">
+                        {edit.kind === "delete" ? <Badge variant="error">ROW DELETE</Badge> : <>{edit.column}<span class="edits-column-type">{edit.dataType}</span></>}
+                      </td>
+                      <td class="edits-previous">{edit.kind === "delete" ? "Entire row" : formatCell(edit.original)}</td>
+                      <td class="edits-new">{edit.kind === "delete" ? "DELETE" : formatCell(edit.value)}</td>
                     </tr>
                   )}
                 </For>
               </tbody>
-              <Show when={!batch().length}>
-                <tr><td colspan="5" class="edits-empty">No pending cell edits</td></tr>
+              <Show when={!changes().length}>
+                <tr><td colspan="5" class="edits-empty">No pending changes</td></tr>
               </Show>
             </table>
           </div>
@@ -205,7 +227,7 @@ export function PendingEditsReview(props: PendingEditsReviewProps) {
           <header class="edits-sql-header">
             <div>
               <span class="edits-overline">Generated SQL</span>
-              <p>{batch().length} statements</p>
+              <p>{changes().length} statements</p>
             </div>
             <IconButton icon="close" size="sm" label="Hide SQL diff preview" onClick={() => setShowSql(false)} />
           </header>

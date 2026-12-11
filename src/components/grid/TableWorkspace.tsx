@@ -74,6 +74,8 @@ export function TableWorkspace(props: TableWorkspaceProps) {
 
   const tableRef = () => ({ connId: props.connId, schema: props.schema, table: props.table });
   const tableEdits = createMemo(() => edits.forTable(tableRef()));
+  const tableDeletions = createMemo(() => edits.deletionsForTable(tableRef()));
+  const pendingCount = () => tableEdits().length + tableDeletions().length;
   const tableEditable = createMemo(() => {
     const data = result();
     const connection = connections.state.connections.find((item) => item.config.id === props.connId);
@@ -99,12 +101,23 @@ export function TableWorkspace(props: TableWorkspaceProps) {
     }
     return modified;
   });
+  const deletedRows = createMemo(() => {
+    const data = result();
+    const deleted = new Set<number>();
+    if (!data) return deleted;
+    for (const input of tableDeletions()) {
+      const pkIndex = data.columns.findIndex((column) => column.name === input.pkColumn);
+      const rowIndex = data.rows.findIndex((row) => sameCell(row[pkIndex], input.pkValue));
+      if (rowIndex >= 0) deleted.add(rowIndex);
+    }
+    return deleted;
+  });
   const activeValues = () => displayRows()[activeRow()];
 
   createEffect(on(
-    () => ws.state.focusRequest,
-    (request) => {
-      if (ws.state.activeTabId === props.tabId && ["editor", "results"].includes(request.section)) {
+    () => ws.state.focusRequest.id,
+    () => {
+      if (ws.state.activeTabId === props.tabId && ["editor", "results"].includes(ws.state.focusRequest.section)) {
         gridEl?.focus();
       }
     },
@@ -163,6 +176,10 @@ export function TableWorkspace(props: TableWorkspaceProps) {
   }
 
   function beginEdit() {
+    if (deletedRows().has(activeRow())) {
+      toast.error("Row is staged for deletion");
+      return;
+    }
     const data = result();
     const column = data?.columns[activeCol()];
     const row = activeValues();
@@ -227,8 +244,35 @@ export function TableWorkspace(props: TableWorkspaceProps) {
     queueMicrotask(() => gridEl?.focus());
   }
 
+  function stageDelete() {
+    const data = result();
+    const row = data?.rows[activeRow()];
+    if (!data || !row) return;
+    if (!tableEditable()) {
+      const count = data.columns.filter((column) => column.isPk).length;
+      toast.error(count === 1 ? "Connection is read-only" : "Row deletion requires one primary key");
+      return;
+    }
+    const primaryKey = data.columns.find((column) => column.isPk)!;
+    const pkIndex = data.columns.findIndex((column) => column.name === primaryKey.name);
+    const input = {
+      connId: props.connId,
+      schema: props.schema,
+      table: props.table,
+      pkColumn: primaryKey.name,
+      pkValue: row[pkIndex] ?? null,
+    };
+    if (tableDeletions().some((item) => sameCell(item.pkValue, input.pkValue))) {
+      toast.show("Row deletion is already staged");
+      return;
+    }
+    edits.stageDelete(input);
+    setEditing(false);
+    ws.setStatus({ feedback: `Delete staged for ${primaryKey.name} = ${formatCell(input.pkValue)} · c to review` });
+  }
+
   function openReview() {
-    if (!tableEdits().length) {
+    if (!pendingCount()) {
       toast.show("No pending edits");
       return;
     }
@@ -305,11 +349,11 @@ export function TableWorkspace(props: TableWorkspaceProps) {
     const data = result();
     const row = displayRows()[activeRow()];
     ws.selectRow(data && row ? { columns: data.columns, values: row } : null);
-    ws.markDirty(props.tabId, tableEdits().length > 0);
+    ws.markDirty(props.tabId, pendingCount() > 0);
     if (data) {
       ws.setStatus({
         feedback: `${data.rowCount} row${data.rowCount === 1 ? "" : "s"} · ${data.durationMs.toFixed(1)} ms${data.truncated ? ` · first ${preferences.state.rowLimit}` : ""}`,
-        position: `${data.rows.length ? `Row ${activeRow() + 1}/${data.rows.length} · Col ${activeCol() + 1}/${data.columns.length}` : "No rows"}${tableEdits().length ? ` · ${tableEdits().length} pending` : ""}`,
+        position: `${data.rows.length ? `Row ${activeRow() + 1}/${data.rows.length} · Col ${activeCol() + 1}/${data.columns.length}` : "No rows"}${pendingCount() ? ` · ${pendingCount()} pending` : ""}`,
       });
     }
   });
@@ -331,7 +375,8 @@ export function TableWorkspace(props: TableWorkspaceProps) {
     { id: "grid.refresh", title: "Refresh rows", group: "Grid", keys: "r", scope: "grid", run: load },
     { id: "grid.preview", title: "Row preview", group: "Grid", keys: "p", scope: "grid", run: preview },
     { id: "grid.schema", title: "Open table schema", group: "Grid", keys: "s", scope: "grid", run: openSchema },
-    { id: "grid.ddl", title: "Table DDL", group: "Grid", keys: "d", scope: "grid", run: () => ws.setInspectorTab("ddl") },
+    { id: "grid.delete-row", title: "Stage row deletion", group: "Grid", keys: "dd", scope: "grid", run: stageDelete },
+    { id: "grid.ddl", title: "Table DDL", group: "Grid", keys: "Shift+D", scope: "grid", run: () => ws.setInspectorTab("ddl") },
     { id: "grid.arrow-left", title: "Move left (arrow)", group: "Grid", keys: "ArrowLeft", scope: "grid", hint: false, run: () => move(0, -1) },
     { id: "grid.arrow-right", title: "Move right (arrow)", group: "Grid", keys: "ArrowRight", scope: "grid", hint: false, run: () => move(0, 1) },
     { id: "grid.arrow-down", title: "Next row (arrow)", group: "Grid", keys: "ArrowDown", scope: "grid", hint: false, run: () => move(1, 0) },
@@ -401,15 +446,15 @@ export function TableWorkspace(props: TableWorkspaceProps) {
         <Button variant="ghost" size="sm" onClick={copyCell}>Copy cell <Kbd keys="yc" /></Button>
         <Button variant="ghost" size="sm" onClick={copyRow}>Copy row <Kbd keys="yy" /></Button>
         <Button variant="ghost" size="sm" onClick={copyJson}>Copy as JSON <Kbd keys="yj" /></Button>
-        <Show when={tableEdits().length}>
+        <Show when={pendingCount()}>
           <Badge variant="warning" mono class="table-pending-badge">
-            {tableEdits().length} pending edit{tableEdits().length === 1 ? "" : "s"}
+            {pendingCount()} pending change{pendingCount() === 1 ? "" : "s"}
           </Badge>
         </Show>
         <span class="table-toolbar-spacer" />
         <Button variant="ghost" size="sm" onClick={preview}>Preview <Kbd keys="p" /></Button>
         <Button variant="ghost" size="sm" onClick={openSchema}>Schema <Kbd keys="s" /></Button>
-        <Button variant="ghost" size="sm" onClick={() => ws.setInspectorTab("ddl")}>DDL <Kbd keys="d" /></Button>
+        <Button variant="ghost" size="sm" onClick={() => ws.setInspectorTab("ddl")}>DDL <Kbd keys="Shift+D" /></Button>
       </div>
 
       <Show
@@ -443,6 +488,7 @@ export function TableWorkspace(props: TableWorkspaceProps) {
               relativeRows={preferences.state.relativeRows}
               escapeCancels={preferences.state.escapeCancels}
               modifiedCells={modifiedCells()}
+              deletedRows={deletedRows()}
               editing={editing()}
               editValue={draft()}
               onEditStart={beginEdit}

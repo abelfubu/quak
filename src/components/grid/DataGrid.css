@@ -71,6 +71,15 @@
   text-align: center;
 }
 
+.data-grid-row-deleted .data-grid-cell-value {
+  color: var(--on-surface-variant);
+  text-decoration: line-through;
+}
+
+.data-grid-row-deleted .data-grid-row-number {
+  color: var(--error);
+}
+
 .data-grid-cell {
   width: 160px;
   min-width: 160px;

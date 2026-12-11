@@ -4,7 +4,7 @@ pub mod integration;
 
 use db::{
     CellEdit, ColumnInfo, ConnectionConfig, ConstraintInfo, DatabaseDriver, IndexInfo, QueryResult,
-    SchemaInfo, TableInfo, create_driver,
+    RowDelete, SchemaInfo, TableInfo, create_driver,
 };
 pub use db::{QueryOptions, QueryRequest, QueryService};
 use std::collections::HashMap;
@@ -158,8 +158,13 @@ async fn apply_edits(
     state: tauri::State<'_, AppState>,
     id: String,
     edits: Vec<CellEdit>,
+    deletions: Option<Vec<RowDelete>>,
 ) -> Result<u64, String> {
-    Ok(state.driver(&id).await?.apply_edits(&edits).await?)
+    Ok(state
+        .driver(&id)
+        .await?
+        .apply_edits(&edits, deletions.as_deref().unwrap_or(&[]))
+        .await?)
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

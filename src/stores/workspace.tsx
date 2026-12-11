@@ -79,6 +79,11 @@ function createWorkspaceStore() {
     }
   };
 
+  const syncSidebar = () => {
+    const active = state.tabs.find((tab) => tab.id === state.activeTabId);
+    setState("sidebarView", active?.kind === "editor" ? "history" : "explorer");
+  };
+
   const openTab = (
     kind: TabKind,
     title?: string,
@@ -97,6 +102,7 @@ function createWorkspaceStore() {
       if (existing) {
         resetPreview();
         setState("activeTabId", existing.id);
+        syncSidebar();
         return;
       }
     }
@@ -113,7 +119,7 @@ function createWorkspaceStore() {
     resetPreview();
     setState("activeTabId", id);
     setState("openedAnything", true);
-    setState("sidebarView", kind === "editor" ? "history" : "explorer");
+    syncSidebar();
   };
 
   const closeTab = (id: string) => {
@@ -125,7 +131,8 @@ function createWorkspaceStore() {
     if (wasActive) {
       const neighbor = state.tabs[Math.min(idx, state.tabs.length - 1)];
       setState("activeTabId", neighbor?.id ?? null);
-      setState("sidebarView", neighbor?.kind === "editor" ? "history" : "explorer");
+      setState("openedAnything", state.tabs.length > 0);
+      syncSidebar();
     }
   };
 
@@ -135,7 +142,7 @@ function createWorkspaceStore() {
     const next = state.tabs[(idx + delta + state.tabs.length) % state.tabs.length];
     resetPreview();
     setState("activeTabId", next.id);
-    setState("sidebarView", next.kind === "editor" ? "history" : "explorer");
+    syncSidebar();
     const section: FocusSection = next.kind === "table" ? "results" : "editor";
     setState("focusRequest", (request) => ({ id: request.id + 1, section }));
   };
@@ -143,8 +150,7 @@ function createWorkspaceStore() {
   const setActiveTab = (id: string) => {
     resetPreview();
     setState("activeTabId", id);
-    const tab = state.tabs.find((tab) => tab.id === id);
-    if (tab) setState("sidebarView", tab.kind === "editor" ? "history" : "explorer");
+    syncSidebar();
   };
   const markDirty = (id: string, dirty: boolean) => {
     const idx = state.tabs.findIndex((t) => t.id === id);
@@ -187,6 +193,7 @@ function createWorkspaceStore() {
     updateQuery,
     renameTab,
     toggleSidebar,
+    syncSidebar,
     setSidebarView(view: SidebarView) {
       setState("sidebarView", view);
     },

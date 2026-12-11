@@ -35,6 +35,15 @@ test("Shift+H/L switch table and query tabs without stealing insert-mode letters
   await expect(tableTab).toHaveAttribute("aria-selected", "true");
   await expect(page.locator(".saved-queries-sidebar")).toHaveCount(0);
   await expect(page.getByPlaceholder("Filter tables...")).toBeVisible();
+  await page.keyboard.press("Meta+Shift+B");
+  await expect(page.locator(".saved-queries-sidebar")).toHaveCount(0);
+  await expect(page.locator(".sexplorer .tree")).toBeFocused();
+
+  await page.getByRole("button", { name: "Close public.users" }).click();
+  await expect(page.getByRole("tablist", { name: "Open editors" })).toHaveCount(0);
+  await page.keyboard.press("Meta+Shift+B");
+  await expect(page.locator(".saved-queries-sidebar")).toHaveCount(0);
+  await expect(page.locator(".sexplorer")).toBeVisible();
 });
 
 test("the tab strip stays visible after returning from pending edits to a table", async ({ page }) => {
@@ -67,6 +76,8 @@ test("discarding the last pending edit notifies and closes its review tab", asyn
   const grid = page.getByRole("grid");
   await expect(grid).toBeVisible();
   await grid.focus();
+  await page.keyboard.press("l");
+  await page.keyboard.press("l");
   await page.keyboard.press("l");
   await page.keyboard.press("i");
   await grid.getByRole("textbox").fill("discard@example.com");
