@@ -26,6 +26,7 @@ export function RowTypeModal(props: {
   const [error, setError] = createSignal("");
   let operation = 0;
   let languageTrigger: HTMLButtonElement | undefined;
+  let copyAfterSelection = false;
 
   // Reset the inferred name only when the popup opens. Language changes and
   // user edits must not overwrite it.
@@ -92,6 +93,22 @@ export function RowTypeModal(props: {
     }
   }
 
+  async function copyAfterLanguageSelection() {
+    if (copyAfterSelection) return;
+    copyAfterSelection = true;
+    try {
+      for (let attempt = 0; attempt < 120 && props.open; attempt++) {
+        await new Promise<void>((resolve) => setTimeout(resolve, 16));
+        if (!generating() && source()) {
+          await copyType();
+          return;
+        }
+      }
+    } finally {
+      copyAfterSelection = false;
+    }
+  }
+
   onMount(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (!props.open || event.metaKey || event.ctrlKey || event.altKey) return;
@@ -104,6 +121,7 @@ export function RowTypeModal(props: {
         // Let Kobalte handle selection/close without allowing the same event
         // to reach the modal's document-level Escape handler.
         event.preventDefault();
+        if (event.key === "Enter") void copyAfterLanguageSelection();
         return;
       }
       if (event.key === "Escape" || key === "x") {

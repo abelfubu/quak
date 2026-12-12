@@ -1,0 +1,8 @@
+.quak-logo {
+  display: block;
+  color: var(--on-surface);
+}
+
+.quak-logo-dot {
+  fill: var(--primary);
+}

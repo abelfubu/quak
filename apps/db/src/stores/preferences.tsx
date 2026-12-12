@@ -1,16 +1,18 @@
 /**
  * User preferences — vim behavior, theme, and grid defaults.
  *
- * Persisted to localStorage under one versioned key. Loading sanitizes
- * every field so a corrupt or stale payload falls back to defaults.
+ * Persisted to shared suite YAML. No legacy localStorage preferences are read.
  * Theme changes are applied to the document immediately via applyTheme.
  */
 import {
   createContext,
+  onCleanup,
+  onMount,
   useContext,
   type JSX,
 } from "solid-js";
 import { createStore } from "solid-js/store";
+import { invoke } from "@tauri-apps/api/core";
 import { applyTheme, type Theme } from "../lib/theme";
 
 export type { Theme };
@@ -29,10 +31,8 @@ export interface PreferencesState {
   rowLimit: number;
 }
 
-export const PREFERENCES_STORAGE_KEY = "quak-db.preferences.v1";
-
 /** Row-limit choices offered in Settings → Query & Grid. */
-export const ROW_LIMITS = [250, 500, 1000] as const;
+export const ROW_LIMITS = [100, 250, 500, 1000] as const;
 
 const DEFAULTS: PreferencesState = {
   vimNavigation: true,
@@ -67,24 +67,6 @@ function sanitize(raw: unknown): PreferencesState {
   };
 }
 
-function load(): PreferencesState {
-  try {
-    const raw = localStorage.getItem(PREFERENCES_STORAGE_KEY);
-    if (raw) return sanitize(JSON.parse(raw));
-  } catch {
-    // Corrupt JSON or blocked storage — use defaults.
-  }
-  return sanitize(undefined);
-}
-
-function persist(state: PreferencesState): void {
-  try {
-    localStorage.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify(state));
-  } catch {
-    // Preferences still apply for the session when storage is unavailable.
-  }
-}
-
 function applyPrimaryColor(color: string | null): void {
   const style = document.documentElement.style;
   if (!color) {
@@ -104,22 +86,94 @@ function applyPrimaryColor(color: string | null): void {
   style.setProperty("--inverse-primary", color);
 }
 
+interface SuiteSettings {
+  global: {
+    theme: Theme;
+    primaryColor: string | null;
+    relativeLineNumbers: boolean;
+    escapeClearsVisual: boolean;
+  };
+  db: { rowLimit: number; vimNavigation: boolean };
+}
+
+function toSuiteSettings(state: PreferencesState): SuiteSettings {
+  return {
+    global: {
+      theme: state.theme,
+      primaryColor: state.primaryColor,
+      relativeLineNumbers: state.relativeRows,
+      escapeClearsVisual: state.escapeCancels,
+    },
+    db: { rowLimit: state.rowLimit, vimNavigation: state.vimNavigation },
+  };
+}
+
+function fromSuiteSettings(settings: SuiteSettings): PreferencesState {
+  return sanitize({
+    theme: settings.global.theme,
+    primaryColor: settings.global.primaryColor,
+    relativeRows: settings.global.relativeLineNumbers,
+    escapeCancels: settings.global.escapeClearsVisual,
+    rowLimit: settings.db.rowLimit,
+    vimNavigation: settings.db.vimNavigation,
+  });
+}
+
 function createPreferencesStore() {
-  const [state, setState] = createStore<PreferencesState>(load());
-  // Reflect the stored theme on the document from the first render.
+  const [state, setState] = createStore<PreferencesState>(sanitize(undefined));
+  // Apply system defaults until suite YAML loads.
   applyTheme(state.theme);
   applyPrimaryColor(state.primaryColor);
+  let revision = 0;
+  let writeQueue: Promise<void> = Promise.resolve();
+
+  const applyRemote = (settings: SuiteSettings) => {
+    setState(fromSuiteSettings(settings));
+    applyTheme(state.theme);
+    applyPrimaryColor(state.primaryColor);
+  };
+
+  const loadRemote = async () => {
+    const requestedAt = revision;
+    try {
+      const settings = await invoke<SuiteSettings>("load_suite_settings");
+      if (revision === requestedAt) applyRemote(settings);
+    } catch {
+      // Browser-only development and unavailable IPC retain session defaults.
+    }
+  };
+
+  const queueRemoteWrite = () => {
+    const snapshot = toSuiteSettings(state);
+    const requestedAt = revision;
+    writeQueue = writeQueue.then(async () => {
+      try {
+        const saved = await invoke<SuiteSettings>("save_suite_settings", { settings: snapshot });
+        if (revision === requestedAt) applyRemote(saved);
+      } catch {
+        // Keep the session value when native config is unavailable.
+      }
+    });
+  };
+
+  onMount(() => {
+    void loadRemote();
+    window.addEventListener("quak:suite-settings", loadRemote);
+  });
+  onCleanup(() => window.removeEventListener("quak:suite-settings", loadRemote));
 
   const update = (patch: Partial<PreferencesState>) => {
+    revision++;
     setState(patch);
-    persist(state);
+    queueRemoteWrite();
     if (patch.theme) applyTheme(patch.theme);
     if (patch.theme !== undefined || patch.primaryColor !== undefined) applyPrimaryColor(state.primaryColor);
   };
 
   const reset = () => {
+    revision++;
     setState({ ...DEFAULTS });
-    persist(state);
+    queueRemoteWrite();
     applyTheme(DEFAULTS.theme);
     applyPrimaryColor(DEFAULTS.primaryColor);
   };

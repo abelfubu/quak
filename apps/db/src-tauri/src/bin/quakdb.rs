@@ -25,7 +25,7 @@ use std::time::Duration;
 struct Cli {
     #[command(subcommand)]
     command: Option<Command>,
-    /// Connection ID from ~/.config/quak-db/config.yml.
+    /// Connection ID from the shared quak/db.yml store.
     #[arg(short = 'c', global = true)]
     connection: Option<String>,
     /// SQL to execute. Without this or --file, SQL is read from stdin.

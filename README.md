@@ -1,6 +1,6 @@
 # quak suite
 
-<img src="packages/ui/assets/quak-wordmark.png" alt="quak" width="260" />
+<img src="packages/ui/assets/quak-wordmark.svg" alt="quak" width="260" />
 
 Keyboard-first desktop applications with shared SolidJS primitives.
 

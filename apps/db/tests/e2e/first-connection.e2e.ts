@@ -8,7 +8,16 @@ test("first connection focuses its table list; / focuses and applies the table f
 
   const logo = page.getByRole("img", { name: "quak db" });
   await expect(logo).toBeVisible();
-  expect(await logo.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(855);
+  await expect(logo).toHaveAttribute("viewBox", "0 0 280 110.5");
+  expect(await logo.locator(".quak-logo-dot").evaluate((dot) => getComputedStyle(dot).fill))
+    .toBe(await page.locator("html").evaluate((root) => {
+      const probe = document.createElement("span");
+      probe.style.color = "var(--primary)";
+      root.append(probe);
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    }));
 
   await page.getByLabel("Connection name").fill("First fixture DB");
   await page.getByRole("button", { name: /^Connect/ }).click();

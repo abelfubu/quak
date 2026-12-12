@@ -23,7 +23,7 @@
   display: block;
   width: auto;
   height: 24px;
-  border-radius: var(--radius-xs);
+  border-radius: 0;
   pointer-events: none;
 }
 

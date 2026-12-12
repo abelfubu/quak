@@ -163,6 +163,26 @@ export async function installBackendMock(
       }
       const calls: InvokeCall[] = [];
       const engines: Record<string, string> = {};
+      const backendKey = "quak-db.e2e.backend.v1";
+      const defaultSettings = {
+        global: { theme: "system" as "system" | "light" | "dark", primaryColor: null as string | null, relativeLineNumbers: false, escapeClearsVisual: true },
+        db: { rowLimit: 250, vimNavigation: true },
+      };
+      let backend: { connections: Array<Record<string, unknown>>; settings: typeof defaultSettings };
+      try {
+        backend = JSON.parse(localStorage.getItem(backendKey) ?? "null") ?? {
+          connections: fileConnections,
+          settings: defaultSettings,
+        };
+      } catch {
+        backend = { connections: fileConnections, settings: defaultSettings };
+      }
+      let dbConnections = backend.connections;
+      let suiteSettings = backend.settings;
+      const persistBackend = () => localStorage.setItem(backendKey, JSON.stringify({
+        connections: dbConnections,
+        settings: suiteSettings,
+      }));
       const w = window as unknown as Record<string, unknown>;
       w.__e2eInvokeCalls = calls;
       w.__QUAK_E2E__ = true;
@@ -170,7 +190,25 @@ export async function installBackendMock(
       const handle = (cmd: string, args: Record<string, unknown>): unknown => {
         switch (cmd) {
           case "load_connection_config":
-            return { path: "/home/test/.config/quak-db/config.yml", connections: fileConnections };
+            return { path: "/home/test/.config/quak/db.yml", connections: dbConnections };
+          case "save_connection": {
+            const config = { ...(args.config as Record<string, unknown>) };
+            const index = dbConnections.findIndex((item) => item.id === config.id);
+            if (index >= 0) dbConnections[index] = config;
+            else dbConnections.push(config);
+            persistBackend();
+            return { path: "/home/test/.config/quak/db.yml", connections: dbConnections };
+          }
+          case "remove_connection":
+            dbConnections = dbConnections.filter((item) => item.id !== args.id);
+            persistBackend();
+            return { path: "/home/test/.config/quak/db.yml", connections: dbConnections };
+          case "load_suite_settings":
+            return suiteSettings;
+          case "save_suite_settings":
+            suiteSettings = args.settings as typeof suiteSettings;
+            persistBackend();
+            return suiteSettings;
           case "connect": {
             const config = args.config as { id: string; engine?: string };
             engines[config.id] = config.engine ?? "postgres";
@@ -233,6 +271,17 @@ case "explain":
       storageKey: SAVED_QUERIES_KEY,
     },
   );
+}
+
+/** Test-only suite state; unlike app storage, this deliberately survives reload. */
+export async function readBackendState(page: Page): Promise<{
+  connections: Array<Record<string, unknown>>;
+  settings: {
+    global: { theme: string; primaryColor: string | null; relativeLineNumbers: boolean; escapeClearsVisual: boolean };
+    db: { rowLimit: number; vimNavigation: boolean };
+  };
+}> {
+  return page.evaluate(() => JSON.parse(localStorage.getItem("quak-db.e2e.backend.v1")!));
 }
 
 /** Recorded backend calls, optionally filtered by command name. */

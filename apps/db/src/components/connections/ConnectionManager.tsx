@@ -105,7 +105,10 @@ export function ConnectionManager() {
     if (!config) return;
     setDraft("id", config.id);
     ws.setStatus({ feedback: `Connecting to ${config.name}…` });
-    void conns.connect(config).then(() => {
+    void (async () => {
+      await conns.save(config);
+      await conns.connect(conns.find(config.id)?.config ?? config);
+    })().then(() => {
       const c = conns.find(config.id);
       if (c?.status === "connected") {
         // Open the workspace only after a successful connect — selecting
@@ -116,6 +119,8 @@ export function ConnectionManager() {
       } else {
         ws.setStatus({ feedback: c?.error ?? "Connection failed" });
       }
+    }).catch((error) => {
+      ws.setStatus({ feedback: error instanceof Error ? error.message : String(error) });
     });
   };
 
@@ -345,9 +350,7 @@ export function ConnectionManager() {
               </p>
             </div>
             <div class="cm-detail-badges">
-              <Show when={active()?.source === "file"}>
-                <span class="cm-readonly mono" title={conns.state.configPath}>config.yml</span>
-              </Show>
+                <span class="cm-readonly mono" title={conns.state.configPath}>db.yml</span>
               <Show when={draft.readOnly}>
                 <span class="cm-readonly mono">Read-only</span>
               </Show>

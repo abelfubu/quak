@@ -134,7 +134,7 @@ export function QueryEditor(props: { tabId: string }) {
     }
   }
 
-  async function completions(): Promise<SqlCompletionItem[]> {
+  async function completions(currentSql = sql()): Promise<SqlCompletionItem[]> {
     const tables = connection()?.tables ?? [];
     const tableItems: SqlCompletionItem[] = tables.map((table) => ({
     label: table.name,
@@ -142,9 +142,9 @@ export function QueryEditor(props: { tabId: string }) {
     detail: `${table.schema} · ${table.kind.replace(/_/g, " ")}`,
     insertText: dialect().quoteIdentifier(table.name),
   }));
-    const names = referencedTables(sql(), dialect()).filter((name) => tables.some((table) => table.name === name));
+    const names = referencedTables(currentSql, dialect()).filter((name) => tables.some((table) => table.name === name));
     const schema = (dialect().supportsSchemas ? "public" : connection()?.config.database) ?? "public";
-  const columns = await columnCompletionItems(connId(), schema, names, dialect());
+  const columns = await columnCompletionItems(connId(), schema, names, dialect(), (table) => connections.getCachedColumns(connId(), schema, table));
     return [
       ...columns,
       ...tableItems,

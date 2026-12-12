@@ -8,10 +8,7 @@ import {
   type CommandRegistry,
 } from "../../lib/commands/registry";
 import { KeybindProvider } from "../../lib/keybinds/manager";
-import {
-  PREFERENCES_STORAGE_KEY,
-  PreferencesProvider,
-} from "../../stores/preferences";
+import { PreferencesProvider } from "../../stores/preferences";
 import { SettingsModal } from "./SettingsModal";
 
 function Fixture(props: { onClose: () => void }) {
@@ -80,7 +77,7 @@ describe("SettingsModal", () => {
     expect(sectionHeading().textContent).toBe("Vim Keybinds");
   });
 
-  it("toggles vim switches and persists preferences", () => {
+  it("toggles vim switches without rewriting legacy preference storage", () => {
     setup();
     const nav = screen.getByRole("switch", { name: "Modal Vim navigation" });
     expect(nav.getAttribute("aria-checked")).toBe("true");
@@ -91,10 +88,7 @@ describe("SettingsModal", () => {
     fireEvent.click(relative);
     expect(relative.getAttribute("aria-checked")).toBe("true");
 
-    const stored = JSON.parse(localStorage.getItem(PREFERENCES_STORAGE_KEY)!);
-    expect(stored.vimNavigation).toBe(false);
-    expect(stored.relativeRows).toBe(true);
-    expect(stored.escapeCancels).toBe(true);
+    expect(localStorage.length).toBe(0);
   });
 
   it("lists keybound commands and filters the table", () => {

@@ -22,7 +22,7 @@ export interface SqlEditorProps {
   onFocus: () => void;
   onModeChange: (mode: string) => void;
   onCursor: (line: number, column: number) => void;
-  getCompletions?: () => Promise<SqlCompletionItem[]>;
+  getCompletions?: (sql: string) => Promise<SqlCompletionItem[]>;
   /** Compact one-line expression mode used by table filters. */
   compact?: boolean;
   autoFocus?: boolean;
@@ -116,6 +116,7 @@ export function SqlEditor(props: SqlEditorProps) {
         // monaco-vim expects the textarea input model. Monaco 0.58's native
         // EditContext does not deliver Playwright/browser text input reliably.
         editContext: false,
+        quickSuggestions: { other: true, comments: false, strings: false },
         fontFamily: '"Geist Mono", ui-monospace, "SF Mono", Menlo, monospace',
         fontSize: props.compact ? 12 : 13,
         lineHeight: props.compact ? 20 : 24,
@@ -140,17 +141,18 @@ export function SqlEditor(props: SqlEditorProps) {
       editor = instance;
 
       completion = monaco.languages.registerCompletionItemProvider("sql", {
-        triggerCharacters: [".", " "],
+        triggerCharacters: [".", " ", "\""],
         provideCompletionItems: async (model, position) => {
-          const items = await props.getCompletions?.() ?? [];
           const word = model.getWordUntilPosition(position);
           const range = new monaco.Range(position.lineNumber, word.startColumn, position.lineNumber, word.endColumn);
+          const items = await props.getCompletions?.(model.getValue()) ?? [];
+          if (model.isDisposed()) return { suggestions: [] };
           return {
             suggestions: items.map((item) => ({
               label: item.label,
               detail: item.detail,
               insertText: item.insertText ?? item.label,
-              filterText: item.label,
+              filterText: item.filterText ?? item.label,
               kind: item.kind === "Keyword" ? monaco.languages.CompletionItemKind.Keyword
                 : item.kind === "Table" ? monaco.languages.CompletionItemKind.Class
                   : item.kind === "View" ? monaco.languages.CompletionItemKind.Interface
@@ -160,6 +162,20 @@ export function SqlEditor(props: SqlEditorProps) {
             })),
           };
         },
+      });
+
+      // FROM/JOIN initially have no referenced table. Re-request as its name is
+      // typed so the async provider can fetch and then filter that table's columns.
+      instance.onDidChangeModelContent((event) => {
+        const text = event.changes[event.changes.length - 1]?.text ?? "";
+        if (/^[A-Za-z0-9_$\u0080-\uFFFF ."]$/.test(text)) {
+          queueMicrotask(() => {
+            if (!instance.getModel()?.isDisposed()) {
+        instance.trigger("quak", "hideSuggestWidget", {});
+        instance.trigger("quak", "editor.action.triggerSuggest", {});
+      }
+          });
+        }
       });
 
       // Resolve commands before monaco-vim; remaps and defaults share one path.

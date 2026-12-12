@@ -1,6 +1,6 @@
 //! YAML connection config loader.
 //!
-//! Reads `$HOME/.config/quak-db/config.yml` into `Vec<ConnectionConfig>`.
+//! Reads `$HOME/.config/quak/db.yml` into `Vec<ConnectionConfig>`.
 //! The YAML file uses snake_case keys (`ssl_mode`, `read_only`, `env_tag`);
 //! the serde `camelCase` on `ConnectionConfig` only applies to the IPC
 //! boundary, so the file shape is modeled by a private struct and mapped.
@@ -9,7 +9,9 @@
 //! the string). Expansion errors name the connection id and the variable,
 //! never the variable's value — values may be secrets.
 
-use std::path::{Path, PathBuf};
+#[cfg(test)]
+use std::path::Path;
+use std::path::PathBuf;
 
 use serde::Serialize;
 
@@ -23,23 +25,18 @@ pub struct LoadedConfig {
     pub connections: Vec<ConnectionConfig>,
 }
 
-/// `$HOME/.config/quak-db/config.yml`.
+/// Current suite config path.
 pub fn default_config_path() -> Result<PathBuf, String> {
-    let home = std::env::var_os("HOME")
-        .ok_or_else(|| "cannot resolve config path: $HOME is not set".to_string())?;
-    Ok(PathBuf::from(home)
-        .join(".config")
-        .join("quak-db")
-        .join("config.yml"))
+    crate::suite_config::db_path()
 }
 
-/// Load connections from the default path. A missing file is not an error:
-/// it returns an empty connection list so the app starts clean.
+/// Load connections from the suite store.
 pub fn load_connection_config() -> Result<LoadedConfig, String> {
-    load_from_path(&default_config_path()?)
+    crate::suite_config::load_db_config()
 }
 
-fn load_from_path(path: &Path) -> Result<LoadedConfig, String> {
+#[cfg(test)]
+pub(crate) fn load_from_path(path: &Path) -> Result<LoadedConfig, String> {
     let path_str = path.display().to_string();
     let raw = match std::fs::read_to_string(path) {
         Ok(raw) => raw,
@@ -70,15 +67,15 @@ fn load_from_path(path: &Path) -> Result<LoadedConfig, String> {
     })
 }
 
+#[cfg(test)]
 #[derive(Debug, serde::Deserialize)]
 struct YamlConfig {
     #[serde(default)]
     connections: Vec<YamlConnection>,
 }
 
-#[derive(Debug, serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-struct YamlConnection {
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub(crate) struct YamlConnection {
     id: String,
     #[serde(default)]
     engine: DatabaseEngine,
@@ -88,12 +85,16 @@ struct YamlConnection {
     username: String,
     #[serde(default = "default_port")]
     port: u16,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     password: Option<String>,
     #[serde(default = "default_ssl_mode")]
     ssl_mode: SslMode,
     #[serde(default)]
     read_only: bool,
     env_tag: Option<String>,
+    /// Preserve fields introduced by newer suite versions.
+    #[serde(flatten)]
+    extra: serde_yaml::Mapping,
 }
 
 fn default_port() -> u16 {
@@ -105,7 +106,46 @@ fn default_ssl_mode() -> SslMode {
 }
 
 impl YamlConnection {
-    fn expand(self) -> Result<ConnectionConfig, String> {
+    pub(crate) fn from_config(config: &ConnectionConfig) -> Self {
+        Self {
+            id: config.id.clone(),
+            engine: config.engine,
+            name: config.name.clone(),
+            host: config.host.clone(),
+            database: config.database.clone(),
+            username: config.username.clone(),
+            port: config.port,
+            password: config.password.clone(),
+            ssl_mode: config.ssl_mode,
+            read_only: config.read_only,
+            env_tag: config.env_tag.clone(),
+            extra: serde_yaml::Mapping::new(),
+        }
+    }
+
+    pub(crate) fn update_from_config(&mut self, config: &ConnectionConfig) {
+        let extra = self.extra.clone();
+        let existing_password = self.password.clone();
+        *self = Self::from_config(config);
+        self.extra = extra;
+        if let Some(existing) = existing_password.filter(|value| value.contains("${")) {
+            let keep_placeholder = match &config.password {
+                None => true,
+                Some(value) if value.is_empty() => true,
+                Some(value) => expand_env_with(&existing, |name| std::env::var(name).ok())
+                    .is_ok_and(|expanded| expanded == *value),
+            };
+            if keep_placeholder {
+                self.password = Some(existing);
+            }
+        }
+    }
+
+    pub(crate) fn id(&self) -> &str {
+        &self.id
+    }
+
+    pub(crate) fn expand(self) -> Result<ConnectionConfig, String> {
         self.expand_with(|name| std::env::var(name).ok())
     }
 
@@ -143,7 +183,7 @@ impl YamlConnection {
 /// Pure `${VAR}` expansion so tests can inject a lookup instead of mutating
 /// process env (unsafe in edition 2024). Missing variables are an error that
 /// names the variable but never any value.
-fn expand_env_with<F>(input: &str, lookup: F) -> Result<String, String>
+pub(crate) fn expand_env_with<F>(input: &str, lookup: F) -> Result<String, String>
 where
     F: Fn(&str) -> Option<String>,
 {

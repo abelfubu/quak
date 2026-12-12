@@ -12,7 +12,7 @@ PostgreSQL is supported. MySQL and SQLite have dialect-aware frontend support, b
 - Monaco SQL editor with Vim modes and schema-aware completions.
 - Correct quoting for mixed-case PostgreSQL identifiers.
 - Connection-scoped or global saved queries and persistent query history.
-- Persistent UI-created connections without plaintext password storage.
+- Persistent UI-created connections with configurable plaintext or environment passwords.
 - Typed pending cell edits and row deletions with SQL review and atomic apply.
 - `EXPLAIN ANALYZE` plans with rollback protection for write statements.
 - Schema inspector for columns, indexes, constraints, and DDL.
@@ -49,17 +49,18 @@ npx pnpm@12.29.0 tauri build
 
 ## Connection configuration
 
-Create the configuration file:
+The desktop app and CLI share the suite store:
 
-```bash
-mkdir -p "$HOME/.config/quak-db"
-cp config.example.yml "$HOME/.config/quak-db/config.yml"
-chmod 600 "$HOME/.config/quak-db/config.yml"
-```
+- macOS and Linux: `~/.config/quak/db.yml`
+- Shared preferences: `global.yml` beside `db.yml`
+- Review app later: `review.yml` beside `db.yml`
 
-Example:
+`QUAK_CONFIG_DIR` overrides the suite directory.
+
+Example `db.yml`:
 
 ```yaml
+version: 1
 connections:
   - id: local
     name: Local PostgreSQL
@@ -80,7 +81,7 @@ Optional keys:
 | Key | Default | Notes |
 | --- | --- | --- |
 | `port` | `5432` | MySQL defaults to `3306`. |
-| `password` | Empty | Prefer `${ENV_VAR}` over plaintext. |
+| `password` | Empty | Plaintext is supported; `${ENV_VAR}` is also available. |
 | `ssl_mode` | `prefer` | `disable`, `allow`, `prefer`, `require`, or `verify-full`. |
 | `read_only` | `false` | Recorded as connection metadata. Enforce permissions in PostgreSQL too. |
 | `env_tag` | Unset | Display label such as `local` or `production`. |
@@ -88,7 +89,9 @@ Optional keys:
 
 Use `${ENV_VAR}` in string fields. Missing variables and invalid YAML produce a visible configuration error.
 
-File-managed connections load at startup. Use **Reload connection config** after editing the file. Connections created through the UI keep a stable ID and persist locally, but their passwords are never written to local storage. Enter the password when reconnecting, or use file-managed environment variables for non-interactive startup.
+Connections created in the UI and connections edited in YAML use the same `db.yml`. Writes are atomic and use mode `0600`. Literal passwords are stored only when provided; environment placeholders such as `${POSTGRES_PASSWORD}` remain unexpanded on disk.
+
+Only the current YAML files are read. Old `quak-db` files and legacy UI preferences are not imported. Existing old files remain untouched as backups. Schema and column metadata use a separate non-secret UI cache.
 
 ## Agent and shell CLI
 
@@ -97,8 +100,8 @@ File-managed connections load at startup. Use **Reload connection config** after
 Build or install it:
 
 ```bash
-cargo build --manifest-path src-tauri/Cargo.toml --bin quakdb
-cargo install --path src-tauri --bin quakdb
+cargo build --manifest-path apps/db/src-tauri/Cargo.toml --bin quakdb
+cargo install --path apps/db/src-tauri --bin quakdb
 ```
 
 Run one SQL statement:
@@ -117,7 +120,7 @@ quakdb tables -c local
 quakdb schema -c local --table orderItems
 ```
 
-Connection IDs come from `~/.config/quak-db/config.yml`. `QUAKDB_CONNECTION` can supply the default connection ID. Connections list output never includes passwords.
+Connection IDs come from the shared `db.yml`. `QUAKDB_CONNECTION` can supply the default connection ID. Connections list output never includes passwords.
 
 ### CLI output and safety
 
@@ -133,7 +136,7 @@ Connection IDs come from `~/.config/quak-db/config.yml`. `QUAKDB_CONNECTION` can
 
 Exit codes: `0` success, `2` usage or output error, `3` configuration error, `4` connection or unsupported driver, `5` query error, and `6` timeout.
 
-The CLI currently reads file-managed connections only. UI-created connections are stored in the desktop app's local storage.
+The CLI reads the same suite store as the desktop app, including UI-created connections and environment placeholders.
 
 ### Agent skill integration
 

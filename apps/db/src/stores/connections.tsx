@@ -58,31 +58,25 @@ export interface ConnectionState {
   connectedAt?: number;
   tables?: TableInfo[];
   tablesError?: string;
-  /** File-managed entries reload from config.yml; custom entries keep a stable local ID. */
-  source: "file" | "custom";
+  /** All persisted connections live in db.yml; custom is a pre-migration state. */
+  schemas: string[];
+  columns?: SchemaCompletions;
+  columnMetadata?: Record<string, Record<string, ColumnMetadata>>;
 }
 
-interface PersistedConnection extends ConnectionConfig {
+interface StoredSchema {
+  id: string;
   schema?: ConnectionSnapshot;
 }
 
-type StoredConnection = Omit<ConnectionConfig, "password"> & { schema?: ConnectionSnapshot };
-
-interface ConnectionSnapshotState {
-  schemas: string[];
-  tables: TableInfo[];
-  tableColumns: Record<string, string[]>;
-  columnMetadata: Record<string, Record<string, ColumnMetadata>>;
-}
-
-function fromPersisted(config: StoredConnection): ConnectionState {
+function fromFile(config: ConnectionConfig, schema?: ConnectionSnapshot): ConnectionState {
   return {
-    config: { ...config, password: "" },
+    config: { ...config, password: config.password ?? "" },
     status: "error",
-    source: "custom",
-    tables: config.schema?.tables ?? [],
-    schemas: config.schema?.schemas ?? [],
-    columns: config.schema ? schemaFromSnapshot(config.schema, config.schema.columnMetadata) : undefined,
+    tables: schema?.tables ?? [],
+    schemas: schema?.schemas ?? [],
+    columns: schema ? schemaFromSnapshot(schema, schema.columnMetadata) : undefined,
+    columnMetadata: schema?.columnMetadata ?? {},
   };
 }
 
@@ -101,19 +95,17 @@ interface ConnectionsState {
 }
 
 const newId = () => crypto.randomUUID();
-export const CUSTOM_CONNECTIONS_KEY = "quak-db.custom-connections.v1";
+export const SCHEMA_CACHE_KEY = "quak-db.schema-cache.v1";
 
-function loadCustomConnections(): StoredConnection[] {
+function loadSchemaCache(): Map<string, ConnectionSnapshot> {
   try {
-    const value = JSON.parse(localStorage.getItem(CUSTOM_CONNECTIONS_KEY) ?? "[]");
-    if (!Array.isArray(value)) return [];
-    return value.filter((config): config is PersistedConnection =>
-      config && typeof config.id === "string" && typeof config.name === "string" &&
-      typeof config.host === "string" && typeof config.database === "string" &&
-      typeof config.username === "string",
-    ).map((config) => ({ ...config, engine: config.engine ?? "postgres", password: "" }));
+    const value = JSON.parse(localStorage.getItem(SCHEMA_CACHE_KEY) ?? "[]");
+    if (!Array.isArray(value)) return new Map();
+    return new Map(value.filter((item): item is StoredSchema =>
+      item && typeof item.id === "string" && item.schema && typeof item.schema === "object",
+    ).map((item) => [item.id, item.schema!]));
   } catch {
-    return [];
+    return new Map();
   }
 }
 
@@ -130,7 +122,7 @@ const DEFAULTS: Omit<ConnectionConfig, "id" | "name"> = {
 
 function createConnectionsStore() {
   const [state, setState] = createStore<ConnectionsState>({
-    connections: loadCustomConnections().map(fromPersisted),
+    connections: [],
     busyId: null,
     modalOpen: false,
     editing: null,
@@ -157,7 +149,7 @@ function createConnectionsStore() {
           }
         }),
       );
-      persistCustomConnections();
+      persistSchemaCache();
     } catch (e) {
       setState(
         produce((s) => {
@@ -168,15 +160,20 @@ function createConnectionsStore() {
     }
   }
 
-  async function loadTableColumns(id: string, schema: string, table: string): Promise<ColumnInfo[]> {
+  function getCachedColumns(id: string, schema: string, table: string): ColumnInfo[] | undefined {
     const existing = find(id);
     const key = `${schema}.${table}`;
-    if (existing?.columns?.tableColumns[key]) {
-      return Object.entries(existing.columns.tableColumns[key]).map(([, name]) => {
-        const metadata = existing.columnMetadata?.[key]?.[name];
-        return { name, dataType: "unknown", nullable: true, default: null, isPk: metadata?.isPk ?? false, isFk: metadata?.isFk ?? false };
-      });
-    }
+    if (!existing?.columns?.tableColumns[key]) return undefined;
+    return Object.entries(existing.columns.tableColumns[key]).map(([, name]) => {
+      const metadata = existing.columnMetadata?.[key]?.[name];
+      return { name, dataType: "unknown", nullable: true, default: null, isPk: metadata?.isPk ?? false, isFk: metadata?.isFk ?? false };
+    });
+  }
+
+  async function loadTableColumns(id: string, schema: string, table: string): Promise<ColumnInfo[]> {
+    const cached = getCachedColumns(id, schema, table);
+    if (cached) return cached;
+    const key = `${schema}.${table}`;
     const columns = await invoke<ColumnInfo[]>("list_columns", { id, schema, table });
     const conn = find(id);
     if (conn) {
@@ -198,7 +195,7 @@ function createConnectionsStore() {
           current.columnMetadata = metadata;
         }
       }));
-      persistCustomConnections();
+      persistSchemaCache();
     }
     return columns;
   }
@@ -213,7 +210,7 @@ function createConnectionsStore() {
       if (connection) connection.tables = tables;
     }));
     await loadTableColumns(id, schema, table);
-    persistCustomConnections();
+    persistSchemaCache();
   }
 
   async function connect(config: ConnectionConfig) {
@@ -226,11 +223,11 @@ function createConnectionsStore() {
           existing.status = "connecting";
           existing.error = undefined;
         } else {
-          s.connections.push({ config, status: "connecting", source: "custom", schemas: [] });
+          s.connections.push({ config, status: "connecting", schemas: [] });
         }
       }),
     );
-    persistCustomConnections();
+    persistSchemaCache();
     try {
       await invoke("connect", { config });
       setState(
@@ -242,7 +239,7 @@ function createConnectionsStore() {
           }
         }),
       );
-      persistCustomConnections();
+      persistSchemaCache();
       void refreshTables(config.id);
     } catch (e) {
       setState(
@@ -259,20 +256,17 @@ function createConnectionsStore() {
     }
   }
 
-  function persistCustomConnections() {
-    const configs: StoredConnection[] = state.connections
-      .filter((connection) => connection.source === "custom")
-      .map((connection) => {
-        const { password: _password, ...config } = connection.config;
-        const schema: ConnectionSnapshot = {
-          schemas: connection.schemas ?? [],
-          tables: connection.tables ?? [],
-          tableColumns: connection.columns?.tableColumns ?? {},
-          columnMetadata: connection.columnMetadata ?? {},
-        };
-        return { ...config, schema };
-      });
-    localStorage.setItem(CUSTOM_CONNECTIONS_KEY, JSON.stringify(configs));
+  function persistSchemaCache() {
+    const snapshots: StoredSchema[] = state.connections.map((connection) => ({
+      id: connection.config.id,
+      schema: {
+        schemas: connection.schemas ?? [],
+        tables: connection.tables ?? [],
+        tableColumns: connection.columns?.tableColumns ?? {},
+        columnMetadata: connection.columnMetadata ?? {},
+      },
+    }));
+    localStorage.setItem(SCHEMA_CACHE_KEY, JSON.stringify(snapshots));
   }
 
   async function disconnect(id: string) {
@@ -293,9 +287,26 @@ function createConnectionsStore() {
   }
 
   async function remove(id: string) {
+    await invoke("remove_connection", { id });
     await invoke("disconnect", { id }).catch(() => {});
     setState("connections", (list) => list.filter((c) => c.config.id !== id));
-    persistCustomConnections();
+    persistSchemaCache();
+  }
+
+  async function save(config: ConnectionConfig) {
+    const loaded = await invoke<LoadedConnectionConfig>("save_connection", { config });
+    const saved = loaded.connections.find((item) => item.id === config.id) ?? config;
+    setState(produce((state) => {
+      let connection = state.connections.find((item) => item.config.id === config.id);
+      if (!connection) {
+        state.connections.push({ config, status: "error", schemas: [] });
+        connection = state.connections[state.connections.length - 1];
+      }
+      connection.config = { ...saved, password: config.password || saved.password || "" };
+      connection.error = undefined;
+    }));
+    setState("configPath", loaded.path);
+    persistSchemaCache();
   }
 
   async function test(config: ConnectionConfig): Promise<number> {
@@ -305,24 +316,27 @@ function createConnectionsStore() {
   async function loadConfig() {
     setState("configLoading", true);
     try {
-      const loaded = await invoke<LoadedConnectionConfig | null>("load_connection_config");
-      const stored = loadCustomConnections();
-      const previousSchemas = new Map(stored.map((config) => [config.id, config.schema]));
-      const fileConfigs = (loaded?.connections ?? []).map((config) => ({
-        ...config,
-        password: config.password ?? "",
-      }));
+      const cachedSchemas = loadSchemaCache();
+      const loaded = await invoke<LoadedConnectionConfig>("load_connection_config");
+      const fileConfigs = loaded.connections;
       setState(produce((s) => {
         const previous = s.connections;
         s.connections = fileConfigs.map((config): ConnectionState => {
           const existing = previous.find((conn) => conn.config.id === config.id);
           return existing
-            ? { ...existing, config, source: "file" }
-            : { ...fromPersisted({ ...config, password: "", schema: previousSchemas.get(config.id) }), source: "file" };
-        }).concat(previous.filter((conn) => conn.source === "custom" && !fileConfigs.some((config) => config.id === conn.config.id)));
-        s.configPath = loaded?.path ?? "";
+            ? {
+                ...existing,
+                config: {
+                  ...config,
+                  password: config.password || existing.config.password || "",
+                },
+              }
+            : fromFile(config, cachedSchemas.get(config.id));
+        });
+        s.configPath = loaded.path;
         s.configError = null;
       }));
+      window.dispatchEvent(new Event("quak:suite-settings"));
     } catch (error) {
       setState("configError", error instanceof Error ? error.message : String(error));
     } finally {
@@ -342,8 +356,10 @@ function createConnectionsStore() {
     remove,
     test,
     loadConfig,
+    save,
     refreshTables,
-    persistCustomConnections,
+    persistSchemaCache,
+    getCachedColumns,
     loadTableColumns,
     loadTable,
     openModal(editing: ConnectionConfig | null = null) {

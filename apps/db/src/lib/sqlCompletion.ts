@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getDialect, type SqlDialect } from "./dialect";
-import type { ColumnInfo, TableInfo } from "./sql";
+import type { ColumnInfo } from "./sql";
+import type { TableInfo } from "../stores/connections";
 
 export type SqlCompletionKind = "Keyword" | "Table" | "View" | "Column";
 
@@ -9,6 +10,7 @@ export interface SqlCompletionItem {
   kind: SqlCompletionKind;
   detail?: string;
   insertText?: string;
+  filterText?: string;
 }
 
 export const SQL_KEYWORDS = [
@@ -43,14 +45,19 @@ export async function columnCompletionItems(
   schema: string,
   tables: string[],
   dialect: SqlDialect,
+  cached?: (table: string) => ColumnInfo[] | undefined,
 ): Promise<SqlCompletionItem[]> {
-  const columns = await Promise.all(tables.map((table) => loadColumns(connId, table, schema).catch(() => [])));
-  return columns.flat().map((column) => ({
+  const columns = await Promise.all(tables.map((table) => {
+    const existing = cached?.(table);
+    return existing ? Promise.resolve(existing) : loadColumns(connId, table, schema).catch(() => []);
+  }));
+  return columns.flatMap((list, index) => list.map((column) => ({
     label: column.name,
     kind: "Column",
     detail: column.dataType,
     insertText: dialect.quoteIdentifier(column.name),
-  }));
+    filterText: `${tables[index]} ${column.name}`,
+  })));
 }
 
 const isWord = (char: string) => /[A-Za-z0-9_$\u0080-\uFFFF]/.test(char);

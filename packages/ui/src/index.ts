@@ -1,5 +1,6 @@
 export { cx } from "./cx";
 export { Icon, type IconName, type IconProps } from "./Icon";
+export { QuakLogo } from "./QuakLogo";
 export { Button, type ButtonProps } from "./Button";
 export { Badge, type BadgeProps } from "./Badge";
 export { Kbd, KbdHint, type KbdProps } from "./Kbd";

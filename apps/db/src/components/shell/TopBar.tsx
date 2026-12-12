@@ -1,5 +1,5 @@
 import { createMemo, Show } from "solid-js";
-import quakWordmark from "@quak/ui/assets/quak-wordmark.png";
+import { QuakLogo } from "@quak/ui";
 import { useConnections } from "../../stores/connections";
 import { useExplorer } from "../../stores/explorer";
 import "./TopBar.css";
@@ -19,7 +19,7 @@ export function TopBar() {
   return (
     <header class="topbar" data-tauri-drag-region>
       <div class="topbar-brand">
-        <img class="topbar-logo" src={quakWordmark} alt="quak db" draggable={false} />
+        <QuakLogo class="topbar-logo" label="quak db" />
       </div>
       <Show when={!selected()}>
         <span class="topbar-sep" aria-hidden="true">

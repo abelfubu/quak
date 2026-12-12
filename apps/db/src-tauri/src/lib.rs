@@ -1,6 +1,7 @@
 pub mod config;
 pub mod db;
 pub mod integration;
+pub mod suite_config;
 
 use db::{
     CellEdit, ColumnInfo, ConnectionConfig, ConstraintInfo, DatabaseDriver, IndexInfo, QueryResult,
@@ -28,10 +29,32 @@ impl AppState {
     }
 }
 
-/// Load file-managed connections from $HOME/.config/quak-db/config.yml.
+/// Load connections from the shared quak/db.yml store.
 #[tauri::command]
 fn load_connection_config() -> Result<config::LoadedConfig, String> {
     config::load_connection_config()
+}
+
+#[tauri::command]
+fn save_connection(config: ConnectionConfig) -> Result<config::LoadedConfig, String> {
+    suite_config::save_ui_connection(config)
+}
+
+#[tauri::command]
+fn remove_connection(id: String) -> Result<config::LoadedConfig, String> {
+    suite_config::remove_ui_connection(&id)
+}
+
+#[tauri::command]
+fn load_suite_settings() -> Result<suite_config::SuiteSettings, String> {
+    suite_config::load_suite_settings()
+}
+
+#[tauri::command]
+fn save_suite_settings(
+    settings: suite_config::SuiteSettings,
+) -> Result<suite_config::SuiteSettings, String> {
+    suite_config::save_suite_settings(settings)
 }
 
 #[tauri::command]
@@ -175,6 +198,10 @@ pub fn run() {
         .manage(AppState::default())
         .invoke_handler(tauri::generate_handler![
             load_connection_config,
+            save_connection,
+            remove_connection,
+            load_suite_settings,
+            save_suite_settings,
             connect,
             disconnect,
             test_connection,

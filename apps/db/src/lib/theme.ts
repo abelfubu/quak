@@ -1,7 +1,6 @@
 export type Theme = "system" | "dark" | "light";
 export type ResolvedTheme = Exclude<Theme, "system">;
 
-const STORAGE_KEY = "quak-db.theme.v1";
 let stopSystemListener: (() => void) | undefined;
 
 function systemTheme(): ResolvedTheme {
@@ -25,20 +24,8 @@ export function applyTheme(theme: Theme) {
     stopSystemListener = () => query.removeEventListener("change", apply);
   }
 
-  try {
-    localStorage.setItem(STORAGE_KEY, theme);
-  } catch {
-    // Theme still applies when storage is unavailable.
-  }
 }
 
 export function initTheme() {
-  let theme: Theme = "system";
-  try {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    if (stored === "dark" || stored === "light" || stored === "system") theme = stored;
-  } catch {
-    // Use the system theme.
-  }
-  applyTheme(theme);
+  applyTheme("system");
 }

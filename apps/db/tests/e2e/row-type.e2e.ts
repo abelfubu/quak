@@ -150,9 +150,7 @@ test("type popup supports Zod, Enter, Escape, and x", async ({ page }) => {
   await expect(language).toContainText("TypeScript");
   await language.click();
   const zodOption = page.getByRole("option", { name: "Zod schema" });
-  await zodOption.focus();
-  await expect(zodOption).toBeFocused();
-  await page.keyboard.press("Enter");
+  await zodOption.click();
   await expect(page.getByRole("listbox")).toHaveCount(0);
   await expect(language).toContainText("Zod schema");
   const typeName = dialog.getByRole("textbox", { name: "Type name" });

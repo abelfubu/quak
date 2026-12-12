@@ -19,7 +19,7 @@ test("YAML connections load at startup, show their source, and connect", async (
   await page.goto("/");
   const item = page.getByRole("option", { name: /File PostgreSQL/ });
   await expect(item).toBeVisible();
-  await expect(page.getByText("config.yml", { exact: true })).toBeVisible();
+  await expect(page.getByText("db.yml", { exact: true })).toBeVisible();
   await expect(page.getByText("Read-only", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Connect", exact: true }).click();
   await expect(page.getByText("Keyboard-first PostgreSQL client")).toBeVisible();

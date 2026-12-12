@@ -1,4 +1,4 @@
-# Copy to $HOME/.config/quak-db/config.yml
+# Copy to the suite store as db.yml (see apps/db/README.md).
 connections:
   - id: local
     name: Local PostgreSQL

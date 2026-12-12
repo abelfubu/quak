@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { connectToFixtureDb, installBackendMock, invokeCalls, monacoInput, openQueryTab } from "./fixtures";
+import { connectToFixtureDb, installBackendMock, invokeCalls, monacoInput, openQueryTab, readBackendState } from "./fixtures";
 
 test.beforeEach(async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
@@ -88,7 +88,7 @@ test("primary color applies immediately, persists, and resets to the theme defau
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
   await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue("--primary"))).toBe("#3b82f6");
-  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("quak-db.preferences.v1")!).primaryColor)).toBe("#3b82f6");
+  await expect.poll(async () => (await readBackendState(page)).settings.global.primaryColor).toBe("#3b82f6");
 
   await dialog.getByRole("button", { name: /^Save/ }).click();
   await expect(dialog).toHaveCount(0);
@@ -96,7 +96,7 @@ test("primary color applies immediately, persists, and resets to the theme defau
   await expect(page.getByLabel("Primary color", { exact: true })).toHaveValue("#3b82f6");
   await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: /Reset defaults/ }).click();
   await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue("--primary"))).toBe("");
-  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("quak-db.preferences.v1")!).primaryColor)).toBeNull();
+  await expect.poll(async () => (await readBackendState(page)).settings.global.primaryColor).toBeNull();
 });
 
 test("settings persist appearance, grid options, and reset defaults", async ({ page }) => {
@@ -119,14 +119,14 @@ test("settings persist appearance, grid options, and reset defaults", async ({ p
   await dialog.getByRole("button", { name: /^Save/ }).click();
   await expect(dialog).toHaveCount(0);
 
-  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("quak-db.preferences.v1")!));
-  expect(stored.theme).toBe("light");
-  expect(stored.rowLimit).toBe(500);
-  expect(stored.primaryColor).toBe("#3b82f6");
+  const stored = await readBackendState(page);
+  expect(stored.settings.global.theme).toBe("light");
+  expect(stored.settings.db.rowLimit).toBe(500);
+  expect(stored.settings.global.primaryColor).toBe("#3b82f6");
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue("--primary"))).toBe("#3b82f6");
-  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("quak-db.preferences.v1")!).primaryColor)).toBe("#3b82f6");
+  await expect.poll(async () => (await readBackendState(page)).settings.global.primaryColor).toBe("#3b82f6");
 
   const reopened = await openSettings(page);
   await reopened.getByRole("tab", { name: /Query & Grid/ }).click();

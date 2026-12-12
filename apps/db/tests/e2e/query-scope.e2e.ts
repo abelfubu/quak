@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
-import { connectViaManager, enterVimInsert, installBackendMock, openQueryTab } from "./fixtures";
+import { connectViaManager, enterVimInsert, installBackendMock, invokeCalls, openQueryTab } from "./fixtures";
 
-test("custom connection IDs and query scope survive restart without storing passwords", async ({ page }) => {
+test("YAML connection IDs and query scope survive restart without localStorage password caching", async ({ page }) => {
   await installBackendMock(page);
   await page.goto("/");
   await connectViaManager(page);
@@ -18,7 +18,7 @@ test("custom connection IDs and query scope survive restart without storing pass
   await expect(page.locator(".section-header").filter({ hasText: "This connection" })).toContainText("1");
   await expect(page.locator(".saved-query-item")).toContainText("local-work.sql");
   const savedBefore = await page.evaluate(() => JSON.parse(localStorage.getItem("quak-db.saved-queries.v1")!)[0]);
-  const customBefore = await page.evaluate(() => JSON.parse(localStorage.getItem("quak-db.custom-connections.v1")!)[0]);
+  const customBefore = await page.evaluate(() => JSON.parse(localStorage.getItem("quak-db.schema-cache.v1")!)[0]);
   expect(savedBefore.scope).toEqual({ kind: "connection", connectionId: customBefore.id });
   expect(customBefore.password).toBeUndefined();
 
@@ -28,9 +28,9 @@ test("custom connection IDs and query scope survive restart without storing pass
 
   await page.reload();
   await expect(page.getByText("fixture-db", { exact: true }).first()).toBeVisible();
-  const customAfter = await page.evaluate(() => JSON.parse(localStorage.getItem("quak-db.custom-connections.v1")!)[0]);
+  const customAfter = await page.evaluate(() => JSON.parse(localStorage.getItem("quak-db.schema-cache.v1")!)[0]);
   expect(customAfter.id).toBe(customBefore.id);
-  expect(customAfter.password).toBe("");
+  expect(customAfter.password).toBeUndefined();
   await page.getByText("fixture-db", { exact: true }).first().click();
   await page.getByRole("button", { name: "Connect", exact: true }).click();
   await expect(page.locator(".topbar")).toContainText("fixture-db");
@@ -75,6 +75,7 @@ test("a connection-scoped query explicitly reconnects its own connection from th
   await page.getByText("Other DB", { exact: true }).click();
   await page.getByRole("button", { name: "Connect", exact: true }).click();
   await expect(page.locator(".topbar")).toContainText("Other DB");
+  const writesBeforeReconnect = (await invokeCalls(page, "save_connection")).length;
   await openQueryTab(page);
   await page.keyboard.press("Meta+Shift+B");
   await expect(page.locator(".saved-query-item")).toContainText("legacy.sql");
@@ -88,4 +89,5 @@ test("a connection-scoped query explicitly reconnects its own connection from th
   await expect(page.locator(".topbar")).toContainText("Local DB");
   await expect(page.getByRole("tab", { name: "local-only.sql" })).toHaveAttribute("aria-selected", "true");
   await expect(page.locator(".view-lines")).toContainText("SELECT * FROM users;");
+  expect((await invokeCalls(page, "save_connection")).length).toBe(writesBeforeReconnect);
 });
