@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./tokens.css": "./src/tokens.css"
+    "./tokens.css": "./src/tokens.css",
+    "./assets/*": "./assets/*"
   },
   "sideEffects": ["**/*.css"],
   "scripts": {

@@ -1,5 +1,7 @@
 # quak suite
 
+<img src="packages/ui/assets/quak-wordmark.png" alt="quak" width="260" />
+
 Keyboard-first desktop applications with shared SolidJS primitives.
 
 ## Workspace

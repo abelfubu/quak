@@ -4,7 +4,7 @@
   align-items: center;
   gap: var(--gutter-md);
   /* Left padding clears the macOS traffic lights (Overlay titlebar style):
-     semaphore sits left of the duck logo. */
+     semaphore sits left of the suite wordmark. */
   padding: 0 var(--gutter-md) 0 84px;
   background: var(--surface-container-lowest);
   border-bottom: 1px solid var(--outline-variant);
@@ -20,14 +20,11 @@
 }
 
 .topbar-logo {
-  width: 20px;
-  height: 20px;
-  color: var(--primary);
-}
-
-.topbar-wordmark {
-  font: var(--text-title-md);
-  color: var(--on-surface);
+  display: block;
+  width: auto;
+  height: 24px;
+  border-radius: var(--radius-xs);
+  pointer-events: none;
 }
 
 .topbar-sep {

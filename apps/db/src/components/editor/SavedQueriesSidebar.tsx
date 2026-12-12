@@ -6,6 +6,7 @@ import { useHistory, type QueryHistoryEntry } from "../../stores/history";
 import { useQueries, type SavedQuery } from "../../stores/queries";
 import { useWorkspace } from "../../stores/workspace";
 import { useKeybinds } from "../../lib/keybinds/manager";
+import { createDbDeepLink } from "../../lib/deepLinks";
 import { useRegisterCommands } from "../../lib/commands/registry";
 import { QueryNameModal } from "./QueryNameModal";
 import "./SavedQueriesSidebar.css";
@@ -128,6 +129,14 @@ export function SavedQueriesSidebar() {
     queueMicrotask(() => focusItemAt(index));
   }
 
+  async function copyDeepLink(item = focusedItem()) {
+    if (!item?.saved || item.unavailable) return;
+    const targetConnectionId = item.saved.scope.kind === "connection" ? item.saved.scope.connectionId : connectionId();
+    if (!targetConnectionId) return;
+    await navigator.clipboard.writeText(createDbDeepLink({ connectionId: targetConnectionId, savedQueryId: item.id }));
+    ws.setStatus({ feedback: `Deep link copied: ${item.name}` });
+  }
+
   function openItem(item: SidebarItem) {
     if (item.unavailable) {
       ws.setStatus({ feedback: "Connection unavailable. Recreate it or move the query to global." });
@@ -142,6 +151,7 @@ export function SavedQueriesSidebar() {
   }
 
   useRegisterCommands(
+    { id: "saved-query.copy-link", title: "Copy saved-query deep link", group: "Saved queries", keys: "yl", scope: "sidebar", hint: true, run: () => void copyDeepLink() },
     { id: "saved-query.next", title: "Next query or history entry", group: "Saved queries", keys: "j", scope: "sidebar", hint: true, hintLabel: "jk", run: () => moveItem(1) },
     { id: "saved-query.prev", title: "Previous query or history entry", group: "Saved queries", keys: "k", scope: "sidebar", run: () => moveItem(-1) },
     { id: "saved-query.delete", title: "Delete query or history entry", group: "Saved queries", keys: "d", scope: "sidebar", hint: true, run: () => removeItem() },

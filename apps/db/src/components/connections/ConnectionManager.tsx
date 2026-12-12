@@ -22,7 +22,7 @@ import { useExplorer } from "../../stores/explorer";
 import { useWorkspace } from "../../stores/workspace";
 import "./ConnectionManager.css";
 
-type Draft = ConnectionConfig;
+type Draft = Omit<ConnectionConfig, "port"> & { port: number | string };
 
 /** Two-pane connection manager, per .ai/design/connection_manager/code.html. */
 export function ConnectionManager() {
@@ -44,6 +44,7 @@ export function ConnectionManager() {
   const [testing, setTesting] = createSignal(false);
   let filterEl: HTMLInputElement | undefined;
   let nameEl: HTMLInputElement | undefined;
+  let portEl: HTMLInputElement | undefined;
 
   const filtered = createMemo<ConnectionState[]>(() => {
     const q = filter().trim().toLowerCase();
@@ -84,12 +85,24 @@ export function ConnectionManager() {
     if (next) select(next);
   };
 
+  const normalizedConfig = (): ConnectionConfig | null => {
+    const port = Number(draft.port);
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+      ws.setStatus({ feedback: "Port must be an integer from 1 to 65535" });
+      portEl?.focus();
+      portEl?.select();
+      return null;
+    }
+    return { ...draft, id: draft.id || conns.newId(), port };
+  };
+
   const connect = () => {
     if (!draft.name) {
       nameEl?.focus();
       return;
     }
-    const config = { ...draft, id: draft.id || conns.newId() };
+    const config = normalizedConfig();
+    if (!config) return;
     setDraft("id", config.id);
     ws.setStatus({ feedback: `Connecting to ${config.name}…` });
     void conns.connect(config).then(() => {
@@ -107,10 +120,12 @@ export function ConnectionManager() {
   };
 
   const test = () => {
+    const config = normalizedConfig();
+    if (!config) return;
     setTesting(true);
     setPing(null);
     void conns
-      .test({ ...draft })
+      .test(config)
       .then((ms) => {
         setPing(`Connected in ${ms.toFixed(1)} ms`);
         ws.setStatus({ feedback: `Ping ${draft.name}: ${ms.toFixed(1)} ms` });
@@ -370,9 +385,14 @@ export function ConnectionManager() {
             />
             <div class="cm-grid-pair">
               <Input
+                ref={portEl}
                 label="Port"
                 mono
                 class="tabular"
+                type="number"
+                min={1}
+                max={65535}
+                step={1}
                 value={String(draft.port)}
                 onInput={field("port")}
                 spellcheck={false}

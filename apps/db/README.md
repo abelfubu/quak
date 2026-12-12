@@ -162,6 +162,22 @@ quakdb skill
 
 Pi discovers the managed link at `~/.pi/agent/skills/quakdb`. Installation writes the canonical skill under `~/.local/share/quak-db/skills/quakdb` and never overwrites an unmanaged directory or symlink. Repeated installation is safe.
 
+## Agent-to-GUI deep links
+
+Open a client-side connection or saved query without executing SQL:
+
+```bash
+# Local agent on macOS
+open 'quak://db/open?connection=local&query=SAVED_QUERY_ID'
+
+# Remote agent through a paired Rex client
+rex -C macbook open 'quak://db/open?connection=staging&query=SAVED_QUERY_ID'
+```
+
+Use `quak://db/open?connection=local` to open only the table explorer. Focus a saved query in the SQL sidebar and press **yl** to copy its complete deep link. Connection-only and saved-query links work during cold start and while the app is running. Cross-connection query links are rejected. URLs never accept SQL text, passwords, or execution flags.
+
+On macOS, native deep links require the bundled application to be installed in `/Applications`; the development web server uses the same route through browser tests. For remote-only databases, establish a Rex port forward first and use a client-side connection for the forwarded endpoint.
+
 ## Essential shortcuts
 
 Use `?` in normal mode for the complete, current shortcut list. Shortcuts are configurable under **Settings → Vim & Keybindings**.

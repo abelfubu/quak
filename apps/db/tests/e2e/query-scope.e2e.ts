@@ -20,7 +20,7 @@ test("custom connection IDs and query scope survive restart without storing pass
   const savedBefore = await page.evaluate(() => JSON.parse(localStorage.getItem("quak-db.saved-queries.v1")!)[0]);
   const customBefore = await page.evaluate(() => JSON.parse(localStorage.getItem("quak-db.custom-connections.v1")!)[0]);
   expect(savedBefore.scope).toEqual({ kind: "connection", connectionId: customBefore.id });
-  expect(customBefore.password).toBe("");
+  expect(customBefore.password).toBeUndefined();
 
   await page.keyboard.press("m");
   await expect(page.locator(".section-header").filter({ hasText: "Global" })).toContainText("1");

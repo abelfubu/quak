@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getDialect, type SqlDialect } from "./dialect";
-import type { ColumnInfo } from "./sql";
+import type { ColumnInfo, TableInfo } from "./sql";
 
 export type SqlCompletionKind = "Keyword" | "Table" | "View" | "Column";
 
@@ -137,4 +137,40 @@ export function referencedTables(sql: string, dialect: SqlDialect = getDialect()
     tables.add(table);
   }
   return [...tables];
+}
+
+export interface ColumnMetadata { isPk: boolean; isFk: boolean }
+export interface ConnectionSnapshot {
+  schemas: string[];
+  tables: TableInfo[];
+  tableColumns: Record<string, string[]>;
+  columnMetadata: Record<string, Record<string, ColumnMetadata>>;
+}
+
+/** Rebuild completion metadata from persisted, non-secret catalog state. */
+export function schemaFromSnapshot(
+  connection: ConnectionSnapshot,
+  metadata: Record<string, Record<string, ColumnMetadata>> = {},
+): { schemas: string[]; tables: SchemaCompletions["tables"]; tableColumns: Record<string, string[]> } {
+  const schemas = [...new Set([...connection.schemas, ...connection.tables.map((table) => table.schema)])].sort();
+  const tables: SchemaCompletions["tables"] = {};
+  const tableColumns: Record<string, string[]> = {};
+  for (const table of connection.tables) {
+    const key = `${table.schema}.${table.name}`;
+    const columns = connection.tableColumns[key] ?? [];
+    tables[key] = columns.map((column) => ({
+      name: column,
+      isPk: metadata[key]?.[column]?.isPk ?? false,
+      isFk: metadata[key]?.[column]?.isFk ?? false,
+    }));
+    tableColumns[key] = columns;
+  }
+  return { schemas, tables, tableColumns };
+}
+
+/** Internal shape shared with SqlEditor without importing UI code into persistence. */
+export interface SchemaCompletions {
+  schemas: string[];
+  tables: Record<string, Array<{ name: string; isPk: boolean; isFk: boolean }>>;
+  tableColumns: Record<string, string[]>;
 }

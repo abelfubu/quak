@@ -62,3 +62,15 @@ Read-only execution is the default. Use `--allow-write` only when the user expli
 ## Timeouts
 
 The default statement timeout is 10 seconds. Use `--timeout MS` for a different server-side timeout and `--lock-timeout MS` for lock waits. A zero timeout disables that limit only when the user requests it.
+
+## Agent-to-GUI handoff
+
+A local agent on macOS can open a saved query in the native app without executing it:
+
+```sh
+open 'quak://db/open?connection=local&query=SAVED_QUERY_ID'
+```
+
+A remote agent can use `rex -C CLIENT open 'quak://db/open?...'`. Forward the database port first when it is reachable only from the remote host. The connection must exist on the client. In quak db, focus a saved query in the SQL sidebar and press `yl` to copy its complete link. Connection-only links use `quak://db/open?connection=local`.
+
+The app opens SQL for review but never runs it automatically. Deep links reject SQL text, passwords, execution flags, and cross-connection query access.

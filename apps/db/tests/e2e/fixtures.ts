@@ -165,6 +165,7 @@ export async function installBackendMock(
       const engines: Record<string, string> = {};
       const w = window as unknown as Record<string, unknown>;
       w.__e2eInvokeCalls = calls;
+      w.__QUAK_E2E__ = true;
 
       const handle = (cmd: string, args: Record<string, unknown>): unknown => {
         switch (cmd) {

@@ -40,6 +40,7 @@ chrono = { version = "0.4", features = ["serde"] }
 uuid = { version = "1", features = ["serde"] }
 rust_decimal = "1"
 clap = { version = "4", features = ["derive", "env"] }
+tauri-plugin-deep-link = "2"
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration

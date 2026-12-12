@@ -1,4 +1,4 @@
-import { createEffect, createSignal, on, Show } from "solid-js";
+import { createEffect, createSignal, on, onCleanup, onMount, Show } from "solid-js";
 import { SplitPane, ToastHost } from "@quak/ui";
 import { toast } from "../../lib/toast";
 import { useRegisterCommands } from "../../lib/commands/registry";
@@ -6,6 +6,9 @@ import { useKeybinds } from "../../lib/keybinds/manager";
 import { useWorkspace, type FocusSection } from "../../stores/workspace";
 import { useExplorer } from "../../stores/explorer";
 import { useEdits } from "../../stores/edits";
+import { useConnections } from "../../stores/connections";
+import { useQueries } from "../../stores/queries";
+import { DB_DEEP_LINK_EVENT, parseDbDeepLink } from "../../lib/deepLinks";
 import { EditorArea } from "./EditorArea";
 import { EditorTabs } from "./EditorTabs";
 import { Inspector } from "./Inspector";
@@ -24,10 +27,94 @@ export function AppShell() {
   const keys = useKeybinds();
   const explorer = useExplorer();
   const edits = useEdits();
+  const connections = useConnections();
+  const queries = useQueries();
   const [paletteOpen, setPaletteOpen] = createSignal(false);
   const [helpOpen, setHelpOpen] = createSignal(false);
   const [settingsOpen, setSettingsOpen] = createSignal(false);
   let paletteReturnFocus: HTMLElement | null = null;
+  let deepLinkQueue = Promise.resolve();
+
+  async function openDeepLink(raw: string) {
+    const target = parseDbDeepLink(raw);
+    const saved = target.savedQueryId ? queries.saved.find((query) => query.id === target.savedQueryId) : undefined;
+    if (target.savedQueryId && !saved) throw new Error(`Saved query not found: ${target.savedQueryId}`);
+    if (saved?.scope.kind === "connection" && saved.scope.connectionId !== target.connectionId) {
+      throw new Error(`${saved.name} belongs to another connection`);
+    }
+
+    let connection = connections.find(target.connectionId);
+    if (!connection) {
+      // File-managed connections load asynchronously during a cold start.
+      await connections.loadConfig();
+      connection = connections.find(target.connectionId);
+    }
+    if (!connection) throw new Error(`Connection not found: ${target.connectionId}`);
+    if (connection.status !== "connected") {
+      await connections.connect(connection.config);
+      connection = connections.find(target.connectionId);
+    }
+    if (connection?.status !== "connected") {
+      throw new Error(connection?.error ?? `Could not connect to ${target.connectionId}`);
+    }
+
+    explorer.select(target.connectionId);
+    if (saved) {
+      ws.openTab("editor", saved.name, undefined, {
+        sql: saved.sql,
+        connId: target.connectionId,
+        savedId: saved.id,
+      });
+      ws.requestFocus("editor");
+      keys.setScope("editor");
+      ws.setStatus({ feedback: `Opened ${saved.name} — not executed` });
+      toast.show(`Opened ${saved.name}. Query was not executed.`);
+    } else {
+      queueMicrotask(() => {
+        ws.requestFocus("sidebar");
+        keys.setScope("sidebar");
+      });
+      ws.setStatus({ feedback: `Opened ${connection.config.name}` });
+    }
+  }
+
+  function queueDeepLink(raw: string) {
+    deepLinkQueue = deepLinkQueue.then(() => openDeepLink(raw)).catch((error: unknown) => {
+      const message = error instanceof Error ? error.message : String(error);
+      ws.setStatus({ feedback: message });
+      toast.error(message);
+    });
+  }
+
+  onMount(() => {
+    const onLocalDeepLink = (event: Event) => {
+      const url = (event as CustomEvent<unknown>).detail;
+      if (typeof url === "string") queueDeepLink(url);
+    };
+    window.addEventListener(DB_DEEP_LINK_EVENT, onLocalDeepLink);
+    let unlisten: (() => void) | undefined;
+    let disposed = false;
+
+    if (!window.__QUAK_E2E__ && "__TAURI_INTERNALS__" in window) {
+      void (async () => {
+        const { getCurrent, onOpenUrl } = await import("@tauri-apps/plugin-deep-link");
+        if (disposed) return;
+        unlisten = await onOpenUrl((urls) => urls.forEach(queueDeepLink));
+        if (disposed) {
+          unlisten();
+          return;
+        }
+        const initial = await getCurrent();
+        initial?.forEach(queueDeepLink);
+      })().catch((error: unknown) => toast.error(`Deep link setup: ${String(error)}`));
+    }
+
+    onCleanup(() => {
+      disposed = true;
+      window.removeEventListener(DB_DEEP_LINK_EVENT, onLocalDeepLink);
+      unlisten?.();
+    });
+  });
 
   function openPalette() {
     paletteReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
