@@ -1,255 +1,27 @@
-# quak-db
+# quak suite
 
-A keyboard-first desktop database client built with **Tauri 2**, **SolidJS**, **Monaco**, and **Vim keybindings**.
+Keyboard-first desktop applications with shared SolidJS primitives.
 
-PostgreSQL is supported. MySQL and SQLite have dialect-aware frontend support, but their backend drivers are not implemented yet.
+## Workspace
 
-## Features
+- `apps/db` — quak db, the PostgreSQL client and Tauri shell.
+- `packages/ui` — shared accessible UI components.
+- `packages/keybinds` — pure key parsing and modal dispatch engine.
 
-- PostgreSQL connections with configurable SSL and read-only metadata.
-- YAML connection configuration with environment-variable expansion.
-- Table explorer, filtering, virtualized data grids, and row previews.
-- Monaco SQL editor with Vim modes and schema-aware completions.
-- Correct quoting for mixed-case PostgreSQL identifiers.
-- Connection-scoped or global saved queries and persistent query history.
-- Persistent UI-created connections without plaintext password storage.
-- Typed pending cell edits and row deletions with SQL review and atomic apply.
-- `EXPLAIN ANALYZE` plans with rollback protection for write statements.
-- Schema inspector for columns, indexes, constraints, and DDL.
-- Command palette, configurable shortcuts, and keyboard reference.
-- System, dark, and light themes. System is the default and follows live OS appearance changes.
-- Persistent primary color, grid, and Vim preferences.
-- Reusable UI primitives and a driver-based backend architecture.
-
-## Requirements
-
-- Node.js 22 or later.
-- A stable Rust toolchain.
-- The [Tauri system prerequisites](https://v2.tauri.app/start/prerequisites/) for your platform.
-- PostgreSQL for database use and live integration tests.
-
-## Development
+## Commands
 
 ```bash
-npm install
-npm run tauri dev
+npx pnpm@12.29.0 install
+npx pnpm@12.29.0 dev
+npx pnpm@12.29.0 test
+npx pnpm@12.29.0 typecheck
+npx pnpm@12.29.0 build
 ```
 
-Create a production frontend build:
+Run the desktop app through Tauri:
 
 ```bash
-npm run build
+npx pnpm@12.29.0 tauri dev
 ```
 
-Create a desktop bundle:
-
-```bash
-npm run tauri build
-```
-
-## Connection configuration
-
-Create the configuration file:
-
-```bash
-mkdir -p "$HOME/.config/quak-db"
-cp config.example.yml "$HOME/.config/quak-db/config.yml"
-chmod 600 "$HOME/.config/quak-db/config.yml"
-```
-
-Example:
-
-```yaml
-connections:
-  - id: local
-    name: Local PostgreSQL
-    host: localhost
-    port: 5432
-    database: postgres
-    username: postgres
-    password: ${POSTGRES_PASSWORD}
-    ssl_mode: disable
-    read_only: false
-    env_tag: local
-```
-
-Required keys: `id`, `name`, `host`, `database`, and `username`.
-
-Optional keys:
-
-| Key | Default | Notes |
-| --- | --- | --- |
-| `port` | `5432` | MySQL defaults to `3306`. |
-| `password` | Empty | Prefer `${ENV_VAR}` over plaintext. |
-| `ssl_mode` | `prefer` | `disable`, `allow`, `prefer`, `require`, or `verify-full`. |
-| `read_only` | `false` | Recorded as connection metadata. Enforce permissions in PostgreSQL too. |
-| `env_tag` | Unset | Display label such as `local` or `production`. |
-| `engine` | `postgres` | Only the PostgreSQL backend is currently available. |
-
-Use `${ENV_VAR}` in string fields. Missing variables and invalid YAML produce a visible configuration error.
-
-File-managed connections load at startup. Use **Reload connection config** after editing the file. Connections created through the UI keep a stable ID and persist locally, but their passwords are never written to local storage. Enter the password when reconnecting, or use file-managed environment variables for non-interactive startup.
-
-## Agent and shell CLI
-
-`quakdb` uses the same YAML configuration and Rust database drivers as the desktop app. It does not require Tauri, a browser, or a daemon.
-
-Build or install it:
-
-```bash
-cargo build --manifest-path src-tauri/Cargo.toml --bin quakdb
-cargo install --path src-tauri --bin quakdb
-```
-
-Run one SQL statement:
-
-```bash
-quakdb -c local -q 'SELECT * FROM "orderItems" LIMIT 20'
-quakdb query -c local --file report.sql --format json
-printf 'SELECT 1' | quakdb query -c local
-```
-
-Inspect configuration and schemas:
-
-```bash
-quakdb connections list
-quakdb tables -c local
-quakdb schema -c local --table orderItems
-```
-
-Connection IDs come from `~/.config/quak-db/config.yml`. `QUAKDB_CONNECTION` can supply the default connection ID. Connections list output never includes passwords.
-
-### CLI output and safety
-
-- JSON is the default for pipes and agents; tables are the default in an interactive terminal.
-- Formats: `--format json`, `jsonl`, `csv`, or `table`. JSONL records use `{columns, values}` so duplicate column names do not lose data.
-- `--limit` defaults to 1000 rows.
-- `--timeout` defaults to 10000 ms; zero disables it.
-- `--lock-timeout` controls PostgreSQL lock waits; zero disables it.
-- PostgreSQL uses a real **read-only transaction** by default.
-- Writes require the explicit `--allow-write` flag.
-- SQL input is one statement per invocation.
-- Query data goes to stdout; diagnostics go to stderr.
-
-Exit codes: `0` success, `2` usage or output error, `3` configuration error, `4` connection or unsupported driver, `5` query error, and `6` timeout.
-
-The CLI currently reads file-managed connections only. UI-created connections are stored in the desktop app's local storage.
-
-### Agent skill integration
-
-Install the bundled `quakdb` skill so coding agents discover how to use the CLI safely:
-
-```bash
-# Interactive Pi, Claude Code, and Codex picker
-quakdb integration
-
-# Explicit and automation-friendly forms
-quakdb integration --harness pi
-quakdb integration --harness claude --harness codex
-quakdb integration --all
-quakdb integration --skills-dir /path/to/skills
-
-# Inspect or preview without changing files
-quakdb integration --list --format json
-quakdb integration --all --dry-run
-
-# Remove managed symlinks; keep the canonical skill
-quakdb integration --all --remove
-
-# Print the skill without installing it
-quakdb skill
-```
-
-Pi discovers the managed link at `~/.pi/agent/skills/quakdb`. Installation writes the canonical skill under `~/.local/share/quak-db/skills/quakdb` and never overwrites an unmanaged directory or symlink. Repeated installation is safe.
-
-## Essential shortcuts
-
-Use `?` in normal mode for the complete, current shortcut list. Shortcuts are configurable under **Settings → Vim & Keybindings**.
-
-| Shortcut | Action |
-| --- | --- |
-| `Cmd+P` | Open command palette. |
-| `Cmd+,` | Open settings. |
-| `Cmd+T` | Open a SQL editor. |
-| `Cmd+B` | Toggle explorer. |
-| `Ctrl+H` / `Ctrl+L` | Focus the contextual sidebar or return to the active tab's main view. |
-| `Cmd+Shift+B` | Focus saved queries in SQL editors; focus the explorer in table views. |
-| `Cmd+1` / `Cmd+2` / `Cmd+3` | Focus editor, results, or inspector. |
-| `Shift+H` / `Shift+L` | Previous or next tab. |
-| `Cmd+W` | Close the current tab. |
-| `Cmd+Enter` | Run the query or selected SQL. |
-| `Cmd+S` | Save or update the current query. |
-| `Cmd+F` | Format SQL without replacing Vim's `=` motion. |
-| `Cmd+E` | Explain the query with execution analysis. |
-| `Cmd+K` | Open schema completions in Monaco. |
-| `j` / `k` | Navigate results, saved queries, schema, and previews. |
-| `h` / `l` | Navigate grid columns. |
-| `i` | Edit the selected table cell. |
-| `dd` | Stage deletion of the selected table row. |
-| `c` | Review pending cell edits and row deletions. |
-| `Shift+D` | Show table DDL; row deletion uses `dd`. |
-| `p` | Toggle the row preview. |
-| `m` | Move the selected saved query between this connection and global. |
-| `yc` | Copy the current cell. |
-| `yr` / `yy` | Copy the current row. |
-| `ya` / `yj` | Copy all rows or copy them as JSON. |
-| `yt` | Choose a language and copy a type inferred from the row. |
-| `/` | Focus the active filter. |
-| `s` | Open the table schema inspector. |
-
-## Editing and query safety
-
-Table edits and row deletions remain local until you review and apply them. `dd` stages a deletion; it never deletes immediately. The backend uses the original primary-key value, preserves PostgreSQL value types, requires exactly one affected row per change, and applies updates and deletions in one transaction.
-
-`EXPLAIN ANALYZE` runs write statements inside a transaction that is rolled back. Read-only intent is not a substitute for database permissions. Use a PostgreSQL role with only the required privileges, especially for production connections.
-
-## Verification
-
-Frontend unit and component tests:
-
-```bash
-npm test
-```
-
-Browser integration tests with real Monaco and mocked Tauri commands:
-
-```bash
-npm run test:e2e:install
-npm run test:e2e
-```
-
-Rust tests:
-
-```bash
-cd src-tauri
-cargo test
-```
-
-Run PostgreSQL integration tests against a disposable local database:
-
-```bash
-cd src-tauri
-QUAK_TEST_DATABASE_URL=postgresql://postgres@localhost:5432/postgres cargo test
-```
-
-The integration suite creates and removes its own test tables. Do not use a production database.
-
-## Project structure
-
-```text
-src/
-  components/       Application features and reusable UI primitives
-  lib/              Commands, keybinds, dialects, SQL, and domain helpers
-  stores/           Workspace, connection, query, history, and preference state
-  styles/           Design tokens and global styles
-src-tauri/
-  src/config.rs     YAML connection configuration
-  src/db/           Driver contract and PostgreSQL implementation
-  src/lib.rs        Tauri command dispatch
-tests/e2e/          Playwright workflows
-.ai/design/         Source design specifications
-```
-
-## License
-
-MIT
+See [apps/db/README.md](apps/db/README.md) for database configuration, CLI, and application shortcuts.

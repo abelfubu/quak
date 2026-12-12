@@ -1,41 +1,19 @@
 {
-  "name": "quak-db",
-  "version": "0.1.0",
-  "description": "",
-  "type": "module",
+  "name": "quak-suite",
+  "private": true,
+  "packageManager": "pnpm@12.29.0",
+  "engines": { "node": ">=22" },
   "scripts": {
-    "start": "vite",
-    "dev": "vite",
-    "build": "vite build",
-    "serve": "vite preview",
-    "test": "vitest run",
-    "test:e2e": "playwright test",
-    "test:e2e:install": "playwright install chromium",
-    "tauri": "tauri"
-  },
-  "license": "MIT",
-  "dependencies": {
-    "@kobalte/core": "^0.13.15",
-    "@tauri-apps/api": "^2",
-    "@tauri-apps/plugin-opener": "^2",
-    "monaco-editor": "^0.58.0",
-    "monaco-vim": "^0.4.4",
-    "quicktype-core": "^26.0.0",
-    "shiki": "^4.6.1",
-    "solid-js": "^1.9.3",
-    "sql-formatter": "^15.10.0"
+    "dev": "turbo run dev",
+    "start": "turbo run dev",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "test:e2e": "turbo run test:e2e",
+    "test:e2e:install": "pnpm --filter @quak/db exec playwright install chromium",
+    "tauri": "pnpm --filter @quak/db run tauri"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.2",
-    "@solidjs/testing-library": "^0.8.10",
-    "@tauri-apps/cli": "^2",
-    "jsdom": "^31.0.1",
-    "typescript": "~6.0.3",
-    "vite": "^8.0.16",
-    "vite-plugin-solid": "^2.11.12",
-    "vitest": "^5.1.2"
-  },
-  "overrides": {
-    "dompurify": "^3.5.0"
+    "turbo": "2.11.14"
   }
 }
