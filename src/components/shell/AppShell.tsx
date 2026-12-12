@@ -253,7 +253,7 @@ export function AppShell() {
         <Show when={!inManager()} fallback={<ConnectionManager />}>
           <div class="app-shell-content">
             <SplitPane
-              initial={260}
+              initial={280}
               min={180}
               max={480}
               collapsed={!ws.state.sidebarVisible}
@@ -261,7 +261,7 @@ export function AppShell() {
               second={
                 <SplitPane
                   side="second"
-                  initial={300}
+                  initial={320}
                   min={220}
                   max={520}
                   collapsed={!ws.state.inspectorVisible}

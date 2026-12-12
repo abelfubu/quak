@@ -171,7 +171,7 @@ export function Tree(props: TreeProps) {
             aria-selected={node.id === props.selectedId}
             aria-expanded={node.hasChildren ? node.expanded : undefined}
             class={cx("tree-row", node.id === props.selectedId && "tree-row-selected")}
-            style={{ "padding-left": `${node.depth * 14 + 8}px` }}
+            style={{ "padding-left": `${node.depth * 8 + 4}px` }}
             onClick={() => {
               list.focus();
               props.onSelect(node);

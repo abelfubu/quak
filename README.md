@@ -193,6 +193,7 @@ Use `?` in normal mode for the complete, current shortcut list. Shortcuts are co
 | `yc` | Copy the current cell. |
 | `yr` / `yy` | Copy the current row. |
 | `ya` / `yj` | Copy all rows or copy them as JSON. |
+| `yt` | Choose a language and copy a type inferred from the row. |
 | `/` | Focus the active filter. |
 | `s` | Open the table schema inspector. |
 

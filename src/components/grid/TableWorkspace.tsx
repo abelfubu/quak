@@ -2,6 +2,7 @@ import { createEffect, createMemo, createSignal, on, onCleanup, Show } from "sol
 import { invoke } from "@tauri-apps/api/core";
 import { Badge, Button, EmptyState, Icon, Kbd } from "../ui";
 import { DataGrid } from "./DataGrid";
+import { RowTypeModal } from "./RowTypeModal";
 import {
   buildTableQuery,
   formatCell,
@@ -53,6 +54,7 @@ export function TableWorkspace(props: TableWorkspaceProps) {
   const [editing, setEditing] = createSignal(false);
   const [draft, setDraft] = createSignal("");
   const [editOriginal, setEditOriginal] = createSignal<CellValue>(null);
+  const [typeOpen, setTypeOpen] = createSignal(false);
   let gridEl: HTMLDivElement | undefined;
   let filterEditor: SqlEditorHandle | undefined;
   let filterFocusRequested = false;
@@ -371,6 +373,7 @@ export function TableWorkspace(props: TableWorkspaceProps) {
     { id: "grid.copy-cell", title: "Copy cell", group: "Grid", keys: "yc", scope: "grid", hint: true, run: copyCell },
     { id: "grid.copy", title: "Copy row", group: "Grid", keys: "yy", scope: "grid", run: copyRow },
     { id: "grid.copy-json", title: "Copy row as JSON", group: "Grid", keys: "yj", scope: "grid", run: copyJson },
+    { id: "grid.copy-type", title: "Copy row as type", group: "Grid", keys: "yt", scope: "grid", run: () => { if (activeValues()) setTypeOpen(true); } },
     { id: "grid.filter", title: "Filter rows", group: "Grid", keys: "/", scope: "grid", run: focusFilter },
     { id: "grid.refresh", title: "Refresh rows", group: "Grid", keys: "r", scope: "grid", run: load },
     { id: "grid.preview", title: "Row preview", group: "Grid", keys: "p", scope: "grid", run: preview },
@@ -446,6 +449,7 @@ export function TableWorkspace(props: TableWorkspaceProps) {
         <Button variant="ghost" size="sm" onClick={copyCell}>Copy cell <Kbd keys="yc" /></Button>
         <Button variant="ghost" size="sm" onClick={copyRow}>Copy row <Kbd keys="yy" /></Button>
         <Button variant="ghost" size="sm" onClick={copyJson}>Copy as JSON <Kbd keys="yj" /></Button>
+        <Button variant="ghost" size="sm" onClick={() => { if (activeValues()) setTypeOpen(true); }}>Copy type <Kbd keys="yt" /></Button>
         <Show when={pendingCount()}>
           <Badge variant="warning" mono class="table-pending-badge">
             {pendingCount()} pending change{pendingCount() === 1 ? "" : "s"}
@@ -504,6 +508,13 @@ export function TableWorkspace(props: TableWorkspaceProps) {
           </Show>
         )}
       </Show>
+      <RowTypeModal
+        open={typeOpen()}
+        title={`${props.schema}.${props.table}`}
+        columns={result()?.columns ?? []}
+        values={activeValues() ?? []}
+        onClose={() => setTypeOpen(false)}
+      />
     </section>
   );
 }

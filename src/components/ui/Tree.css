@@ -15,7 +15,7 @@
   gap: var(--gutter-sm);
   height: 26px;
   padding-right: var(--gutter-sm);
-  border-radius: var(--radius-sm);
+  border-radius: 0;
   color: var(--on-surface-variant);
   cursor: pointer;
   white-space: nowrap;
@@ -24,13 +24,13 @@
 }
 
 .tree-row:hover {
-  background: var(--surface-container-high);
+  background: var(--surface-container-low);
 }
 
 .tree-row-selected,
 .tree-row-selected:hover {
-  background: var(--primary-container);
-  color: var(--on-primary-container);
+  background: var(--surface-container-high);
+  color: var(--on-surface);
 }
 
 .tree-chevron {
@@ -39,6 +39,10 @@
   display: grid;
   place-items: center;
   color: var(--outline);
+}
+
+.tree-chevron:empty {
+  width: 4px;
 }
 
 .tree-icon {

@@ -72,7 +72,11 @@ test("j/k scroll the focused preview without changing the selected row", async (
   const inspector = page.locator("aside.inspector");
   const body = inspector.locator(".inspector-body");
   await expect(inspector).toBeFocused();
-  await expect.poll(() => inspector.evaluate((element) => element.getBoundingClientRect().width)).toBe(300);
+  await expect.poll(() => inspector.evaluate((element) => element.getBoundingClientRect().width)).toBe(320);
+  await body.evaluate((element) => {
+    element.style.flex = "0 0 120px";
+    element.style.height = "120px";
+  });
   await page.waitForTimeout(250);
   expect(await body.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
 
@@ -128,6 +132,12 @@ test("h/l horizontal grid navigation returns fully to the first data column", as
     .evaluate((el) => el.getBoundingClientRect().right);
   const firstCellLeft = await firstCell.evaluate((el) => el.getBoundingClientRect().left);
   expect(firstCellLeft).toBeGreaterThanOrEqual(rowNumberRight - 1);
+
+  // Auto-repeat at the left boundary must not start another scroll cycle.
+  for (let i = 0; i < 8; i++) {
+    await page.keyboard.press("h");
+    await expect.poll(() => grid.evaluate((el) => el.scrollLeft)).toBe(0);
+  }
 });
 
 test("Ctrl+H focuses the contextual sidebar and Ctrl+L returns to the tab's main view", async ({ page }) => {

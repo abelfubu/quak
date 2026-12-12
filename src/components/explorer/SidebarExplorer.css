@@ -7,6 +7,7 @@
 
 .sexplorer-header {
   display: flex;
+  flex-shrink: 0;
   flex-direction: column;
   gap: 2px;
   padding: var(--gutter-sm) var(--gutter-md);
@@ -27,11 +28,18 @@
 
 /* FilterInput primitive (ui/FilterInput) supplies field/icon/kbd styles. */
 .sexplorer-filter {
+  flex-shrink: 0;
   margin: var(--gutter-sm) var(--gutter-md);
 }
 
 .sexplorer-schema {
+  flex-shrink: 0;
   padding: 0 var(--gutter-md) var(--gutter-xs);
+}
+
+.sexplorer > .tree {
+  flex: 1;
+  min-height: 0;
 }
 
 .sexplorer-schema .section-header-title {

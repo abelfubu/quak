@@ -13,6 +13,7 @@ let registry: CommandRegistry;
 let keys: ReturnType<typeof useKeybinds>;
 let focusResults: () => void;
 const back = vi.fn();
+const active = vi.fn();
 
 function Harness() {
   ws = useWorkspace();
@@ -29,10 +30,10 @@ function Harness() {
   });
   return (
     <QueryResults
-      result={{ columns: [{ name: "id", dataType: "int8" }], rows: [[1]], durationMs: 1, truncated: false, rowCount: 1 }}
+      result={{ columns: [{ name: "id", dataType: "int8" }, { name: "name", dataType: "text" }], rows: [[1, "Ada"]], durationMs: 1, truncated: false, rowCount: 1 }}
       loading={false}
       error=""
-      onActive={() => {}}
+      onActive={active}
       onBack={back}
       ref={(handle) => { focusResults = handle.focus; }}
     />
@@ -41,6 +42,7 @@ function Harness() {
 
 beforeEach(() => {
   back.mockClear();
+  active.mockClear();
   Element.prototype.scrollIntoView = vi.fn();
 });
 afterEach(cleanup);
@@ -67,5 +69,28 @@ describe("query result focus navigation", () => {
     expect(notPrevented).toBe(false);
     await waitFor(() => expect(ws.state.focusRequest.id).toBe(2));
     await waitFor(() => expect(back).toHaveBeenCalledTimes(2));
+  });
+  it("does not reselect or refresh the preview at a navigation boundary", async () => {
+    render(() => (
+      <CommandProvider>
+        <PreferencesProvider>
+          <KeybindProvider>
+            <WorkspaceProvider><Harness /></WorkspaceProvider>
+          </KeybindProvider>
+        </PreferencesProvider>
+      </CommandProvider>
+    ));
+    await waitFor(() => expect(keys.scope()).toBe("query-results"));
+
+    fireEvent.keyDown(document.activeElement!, { key: "h" });
+    expect(active).not.toHaveBeenCalled();
+    expect(ws.state.selectedRow).toBeNull();
+
+    fireEvent.keyDown(document.activeElement!, { key: "l" });
+    expect(active).toHaveBeenCalledTimes(1);
+    const selected = ws.state.selectedRow;
+    fireEvent.keyDown(document.activeElement!, { key: "l" });
+    expect(active).toHaveBeenCalledTimes(1);
+    expect(ws.state.selectedRow).toBe(selected);
   });
 });

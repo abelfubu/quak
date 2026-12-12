@@ -7,7 +7,7 @@ test.beforeEach(async ({ page }) => {
 
 const setRowLimit = async (dialog: import("@playwright/test").Locator, value: number) => {
   await dialog.getByRole("combobox", { name: "Default row limit" }).click();
-  await dialog.getByRole("option", { name: `${value} rows` }).click();
+  await dialog.page().getByRole("option", { name: `${value} rows` }).click();
 };
 
 const openSettings = async (page: import("@playwright/test").Page) => {
@@ -130,10 +130,10 @@ test("settings persist appearance, grid options, and reset defaults", async ({ p
 
   const reopened = await openSettings(page);
   await reopened.getByRole("tab", { name: /Query & Grid/ }).click();
-  await expect(reopened.getByRole("combobox", { name: "Default row limit" })).toHaveText("500 rows");
+  await expect(reopened.getByRole("combobox", { name: "Default row limit" })).toContainText("500 rows");
   await reopened.getByRole("button", { name: /Reset defaults/ }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  await expect(reopened.getByRole("combobox", { name: "Default row limit" })).toHaveText("250 rows");
+  await expect(reopened.getByRole("combobox", { name: "Default row limit" })).toContainText("250 rows");
 });
 
 test("Vim navigation and row limits apply to real grids", async ({ page }) => {

@@ -1,0 +1,21 @@
+.row-type-form {
+  display: grid;
+  gap: var(--gutter-md);
+}
+
+.row-type-description,
+.row-type-error {
+  margin: 0;
+  font-size: var(--text-xs);
+  line-height: 1.5;
+}
+
+.row-type-description { color: var(--on-surface-variant); }
+.row-type-name {
+  display: grid;
+  gap: var(--gutter-xs);
+  color: var(--on-surface-variant);
+  font-size: var(--text-xs);
+}
+.row-type-name code { color: var(--on-surface); font: var(--text-mono-sm); }
+.row-type-error { color: var(--danger); }

@@ -154,7 +154,7 @@ const FIXTURE = {
  */
 export async function installBackendMock(
   page: Page,
-  options: { savedQueries?: SavedQuerySeed[]; fileConnections?: Array<Record<string, unknown>> } = {},
+  options: { savedQueries?: SavedQuerySeed[]; fileConnections?: Array<Record<string, unknown>>; tables?: typeof FIXTURE.tables } = {},
 ): Promise<void> {
   await page.addInitScript(
     ({ fixture, savedQueries, storageKey, fileConnections }) => {
@@ -226,7 +226,7 @@ case "explain":
       };
     },
     {
-      fixture: FIXTURE,
+      fixture: { ...FIXTURE, tables: options.tables ?? FIXTURE.tables },
       savedQueries: options.savedQueries ?? [],
       fileConnections: options.fileConnections ?? [],
       storageKey: SAVED_QUERIES_KEY,

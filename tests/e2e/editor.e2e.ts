@@ -27,6 +27,24 @@ test("Cmd+T opens a real Monaco editor where Vim enters and leaves insert mode",
   await page.keyboard.type("SELECT 1");
   await page.keyboard.press("Escape");
   await expect(vimStatus(page)).toHaveText("NORMAL");
+  const mode = page.locator(".mode-pill");
+  const footerBox = (await page.locator(".statusbar").boundingBox())!;
+  const modeBox = (await mode.boundingBox())!;
+  expect(modeBox.x).toBe(footerBox.x);
+  expect(modeBox.y).toBe(footerBox.y + 1);
+  expect(modeBox.height).toBe(footerBox.height - 1);
+  await expect(mode).toHaveCSS("border-radius", "0px");
+  const normalWidth = (await mode.boundingBox())!.width;
+  expect(normalWidth).toBe(96);
+  await page.keyboard.press("i");
+  await expect(mode).toHaveText("INSERT");
+  expect((await mode.boundingBox())!.width).toBe(normalWidth);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("v");
+  await expect(mode).toHaveText("VISUAL");
+  expect((await mode.boundingBox())!.width).toBe(normalWidth);
+  await page.keyboard.press("Escape");
+  await expect(mode).toHaveText("NORMAL");
   await expect(page.locator(".monaco-editor .view-lines").first()).toContainText("SELECT 1");
 });
 
@@ -74,6 +92,7 @@ test("primary action keycaps inherit the button's inverted contrast", async ({ p
     await run.evaluate((element) => getComputedStyle(element).color),
   );
   await expect(keycap).toHaveCSS("border-bottom-width", "1px");
+  await expect(keycap).toHaveCSS("border-radius", "2px");
 });
 
 test("typing SQL then Cmd+Enter invokes run_query with the SQL and shows results", async ({ page }) => {

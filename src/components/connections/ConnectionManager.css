@@ -75,8 +75,8 @@
 }
 
 .cm-item:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: -2px;
+  outline: 1px solid var(--focus-ring);
+  outline-offset: -1px;
 }
 
 .cm-item-selected,

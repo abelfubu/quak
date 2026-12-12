@@ -23,6 +23,7 @@ test("yc copies the active cell in tables and query results", async ({ page }) =
   await page.keyboard.press("Meta+Enter");
   const results = page.getByRole("grid");
   await expect(results).toBeVisible();
+  await results.focus();
   await page.keyboard.press("l");
   await page.keyboard.press("l");
   await page.keyboard.press("y");

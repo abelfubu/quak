@@ -3,7 +3,7 @@
   display: flex;
   align-items: center;
   gap: var(--gutter-md);
-  padding: 0 var(--gutter-md);
+  padding: 0 var(--gutter-sm) 0 0;
   background: var(--surface-container-lowest);
   border-top: 1px solid var(--outline-variant);
   font: var(--text-mono-xs);
@@ -30,10 +30,16 @@
   font: var(--text-mono-xs);
 }
 
-/* Mode pill per design: NORMAL primary, INSERT warning, VISUAL tertiary. */
+/* Mode segment fills the footer height and sits flush against the left edge. */
 .mode-pill {
-  padding: 2px 8px;
-  border-radius: var(--radius-sm);
+  align-self: stretch;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 96px;
+  flex: 0 0 96px;
+  padding: 0;
+  border-radius: 0;
   font: var(--text-label-sm);
   text-transform: uppercase;
   letter-spacing: 0.4px;

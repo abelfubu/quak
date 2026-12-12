@@ -75,7 +75,9 @@ export function Modal(props: ModalProps) {
     props.onOpen?.();
     if (props.focus !== false) {
       queueMicrotask(() => {
-        dialog.querySelector<HTMLElement>("input, button:not([aria-label])")?.focus();
+        const target = dialog.querySelector<HTMLElement>("[data-autofocus], [autofocus]")
+          ?? dialog.querySelector<HTMLElement>("input, button:not([aria-label])");
+        target?.focus();
       });
     }
   });
@@ -87,6 +89,11 @@ export function Modal(props: ModalProps) {
           class="modal-backdrop"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) props.onClose();
+          }}
+          onKeyDown={(e) => {
+            // Preserve Modal's document-level focus trap and Escape handling.
+            // Unhandled keys must not reach the workspace behind the modal.
+            if (e.key !== "Tab" && e.key !== "Escape") e.stopPropagation();
           }}
         >
           <div

@@ -1,6 +1,7 @@
 import { createEffect, createSignal, on, Show } from "solid-js";
 import { Badge, EmptyState, Spinner } from "../ui";
 import { DataGrid } from "../grid/DataGrid";
+import { RowTypeModal } from "../grid/RowTypeModal";
 import { QueryPlan } from "./QueryPlan";
 import type { QueryPlan as QueryPlanData } from "../../lib/queryPlan";
 import { formatCell, rowToObject, rowToTsv, type QueryResult } from "../../lib/sql";
@@ -29,6 +30,7 @@ export function QueryResults(props: QueryResultsProps) {
   const preferences = usePreferences();
   const [row, setRow] = createSignal(0);
   const [col, setCol] = createSignal(0);
+  const [typeOpen, setTypeOpen] = createSignal(false);
   let grid: HTMLDivElement | undefined;
   let planResults: { focus: () => void } | undefined;
 
@@ -51,11 +53,12 @@ export function QueryResults(props: QueryResultsProps) {
     { defer: true },
   ));
 
-  function select(nextRow: number, nextCol: number) {
+  function select(nextRow: number, nextCol: number, force = false) {
     const result = props.result;
     if (!result?.rows.length || !result.columns.length) return;
     const safeRow = Math.max(0, Math.min(nextRow, result.rows.length - 1));
     const safeCol = Math.max(0, Math.min(nextCol, result.columns.length - 1));
+    if (!force && safeRow === row() && safeCol === col()) return;
     setRow(safeRow);
     setCol(safeCol);
     props.onActive(safeRow, safeCol);
@@ -108,6 +111,7 @@ export function QueryResults(props: QueryResultsProps) {
     { id: "query-results.copy-cell", title: "Copy result cell", group: "Query results", keys: "yc", scope: "query-results", hint: true, run: () => copyCell() },
   { id: "query-results.copy", title: "Copy result row", group: "Query results", keys: "yy", scope: "query-results", run: () => copyRow() },
     { id: "query-results.copy-json", title: "Copy result row as JSON", group: "Query results", keys: "yj", scope: "query-results", run: () => copyRow(true) },
+    { id: "query-results.copy-type", title: "Copy result row as type", group: "Query results", keys: "yt", scope: "query-results", run: () => { if (result() && currentRow()) setTypeOpen(true); } },
     { id: "query-results.preview", title: "Toggle row preview", group: "Query results", keys: "p", scope: "query-results", run: preview },
     { id: "query-results.back", title: "Back to SQL editor", group: "Query results", keys: "Escape", scope: "query-results", run: () => ws.requestFocus("editor") },
   );
@@ -152,7 +156,7 @@ export function QueryResults(props: QueryResultsProps) {
                       activeRow={Math.min(row(), Math.max(0, value().rows.length - 1))}
                       activeCol={col()}
                       relativeRows={preferences.state.relativeRows}
-                      onActive={select}
+                      onActive={(nextRow, nextCol) => select(nextRow, nextCol, true)}
                     />
                   </Show>
                 )}
@@ -170,6 +174,13 @@ export function QueryResults(props: QueryResultsProps) {
           </Show>
         </Show>
       </Show>
+      <RowTypeModal
+        open={typeOpen()}
+        title="Query"
+        columns={result()?.columns ?? []}
+        values={currentRow() ?? []}
+        onClose={() => setTypeOpen(false)}
+      />
     </section>
   );
 }

@@ -27,8 +27,9 @@
   color: var(--success);
 }
 :root[data-theme="light"] .toast-success {
-  color: #fff;
-  background: var(--success);
+  color: var(--success);
+  background: #dafbe1;
+  border-color: #aceebb;
 }
 
 .toast-error {

@@ -30,8 +30,8 @@
 }
 
 .filter-input-field:focus {
-  border-color: var(--primary);
-  box-shadow: 0 0 0 1px var(--primary);
+  border-color: var(--focus-ring);
+  box-shadow: 0 0 0 1px var(--focus-ring);
 }
 
 /* The field owns its focus style — no extra global :focus-visible outline. */

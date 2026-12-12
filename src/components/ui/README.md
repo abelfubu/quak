@@ -23,7 +23,7 @@ import { Button, Modal, Kbd, createToaster, ToastHost } from "./components/ui";
 | `StatusDot` | Connected/disconnected status indicator | connection list, connection detail |
 | `IconButton` | Icon-only button with required accessible label | toolbars, section actions |
 | `SectionHeader` | Uppercase label + metadata + actions | list groups, schema header |
-| `Select` | Themable listbox with keyboard nav | connection form, query builder |
+| `Select` | Kobalte combobox/listbox, typeahead, Portal positioning, visible chevron | connection form, preferences, row types |
 | `Switch` | Toggle (`role="switch"`) | read-only mode, SSL |
 | `Modal` / `ConfirmModal` | Dialog shell: backdrop, Esc, focus trap | connection manager, cheat sheet, confirms |
 | `Menu` | Context/dropdown menu at `{x, y}`, keyboard nav, danger items | table context menu, row actions |
@@ -37,6 +37,9 @@ import { Button, Modal, Kbd, createToaster, ToastHost } from "./components/ui";
 | `cx` | Class-name join helper | all components |
 
 ## Conventions
+
+- `Select` uses `@kobalte/core` internally. Keep the wrapper API and existing
+  design tokens; its Portal isolates keyboard events from background grids.
 
 - **Keybinds as data**: anything showing a shortcut takes a binding string
   (`keys="Cmd+K"`) — never pre-rendered glyphs — so remapped keys stay correct.

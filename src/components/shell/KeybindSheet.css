@@ -34,8 +34,8 @@
 }
 
 .keybind-search input:focus-visible {
-  border-color: var(--primary);
-  outline: 1px solid var(--primary);
+  border-color: var(--focus-ring);
+  outline: 1px solid var(--focus-ring);
 }
 
 .keybind-groups {
