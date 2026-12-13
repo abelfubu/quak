@@ -5,7 +5,7 @@ import {
 } from "@quak/ui";
 import { ReviewFileTree } from "@quak/review-ui";
 import { commentAnchorIncludes, type ReviewComment, type ReviewEvent, type ReviewSession } from "@quak/review-core";
-import { DiffViewer, type DiffViewerHandle } from "./components/DiffViewer";
+import { DiffViewer, InlineCommentThread, type DiffViewerHandle } from "./components/DiffViewer";
 import { ReviewStatusBar } from "./components/ReviewStatusBar";
 import { ReviewSettingsModal } from "./components/ReviewSettingsModal";
 import { createReviewAppearance } from "./appearance";
@@ -63,6 +63,7 @@ export default function App() {
 
   const active = () => ws.active();
   const pendingCount = () => active()?.comments.length ?? 0;
+  const staleCount = () => active()?.comments.filter((comment) => comment.stale).length ?? 0;
   const isAgent = () => active()?.session?.source.kind === "agent";
   const reviewOptions = createMemo(() => {
     const capabilities = active()?.session?.capabilities;
@@ -492,6 +493,11 @@ export default function App() {
                     <header>Review <button aria-label="Close inspector" onClick={ws.toggleInspector}><Icon name="close" size={14} /></button></header>
                     <div class="review-file-info"><Icon name="file" size={14} /><code>{tab().selectedPath?.split("/").pop()}</code><Badge variant="primary">{tab().session!.files.find((file) => file.path === tab().selectedPath)?.status === "renamed" ? "R" : "M"}</Badge></div>
                     <div class="review-file-stats"><span><i class="add" /> +{tab().session!.files.find((file) => file.path === tab().selectedPath)?.additions}</span><span><i class="delete" /> -{tab().session!.files.find((file) => file.path === tab().selectedPath)?.deletions}</span><span><Icon name="comment" size={12} /> {fileComments().length}</span><span><Icon name="view" size={12} /> 1</span></div>
+                    <Show when={fileComments().some((comment) => comment.stale)}>
+                      <section class="review-comments"><h3>Needs review <span>{fileComments().filter((comment) => comment.stale).length}</span></h3>
+                        <For each={fileComments().filter((comment) => comment.stale)}>{(comment) => <InlineCommentThread comment={comment} onEdit={editCommentAction} onDelete={deleteCommentAction} />}</For>
+                      </section>
+                    </Show>
                     <section class="review-pending" ref={pendingReview} tabIndex={-1} aria-label="Pending review"><span>Pending review</span><span>{pendingCount()} comments</span><p>Drafts are saved on this device. Submit to {tab().session?.source.kind === "agent" ? "return them to the agent" : "publish them to GitHub"}.</p><Show when={tab().submissionError}><p class="review-submit-error" role="alert">{tab().submissionError}</p></Show><Button variant="secondary" size="sm" onClick={openSubmitReview} disabled={pendingCount() === 0 || tab().submitting}>Submit review</Button></section>
                   </aside>
                 </Show>
@@ -518,8 +524,9 @@ export default function App() {
           <Textarea label="Review summary" value={reviewBody()} onInput={(event) => setReviewBody(event.currentTarget.value)} rows={4} autofocus required={reviewEvent() === "request-changes"} placeholder={reviewEvent() === "request-changes" ? "Explain the required changes…" : "Add an overall review summary (optional with comments)…"} />
           <Select label="Review decision" value={reviewEvent()} onChange={(value) => setReviewEvent(value as ReviewEvent)} options={reviewOptions()} disabled={active()?.submitting} />
           <Show when={active()?.comments.length}><div class="review-submit-comments"><h3>Pending comments <Badge variant="outline">{pendingCount()}</Badge></h3><For each={active()?.comments}>{(comment) => <div><code>{comment.path}:{comment.line}</code><p>{comment.body}</p></div>}</For></div></Show>
+          <Show when={staleCount() > 0}><p class="review-submit-error" role="alert">{staleCount()} pending comment{staleCount() === 1 ? "" : "s"} could not be matched after the update. Delete and recreate {staleCount() === 1 ? "it" : "them"} on the current diff before submitting.</p></Show>
           <Show when={active()?.submissionError}><p class="review-submit-error" role="alert">{active()?.submissionError}</p></Show>
-          <div class="review-submit-actions"><Button type="button" variant="ghost" onClick={() => setSubmitOpen(false)} disabled={active()?.submitting}>Cancel <Kbd keys="Esc" size="sm" /></Button><Button type="submit" variant="primary" disabled={active()?.submitting}>{active()?.submitting ? (isAgent() ? "Writing feedback…" : "Publishing to GitHub…") : (isAgent() ? "Send feedback" : "Publish review")} <Kbd keys="Cmd+Enter" size="sm" /></Button></div>
+          <div class="review-submit-actions"><Button type="button" variant="ghost" onClick={() => setSubmitOpen(false)} disabled={active()?.submitting}>Cancel <Kbd keys="Esc" size="sm" /></Button><Button type="submit" variant="primary" disabled={active()?.submitting || staleCount() > 0}>{active()?.submitting ? (isAgent() ? "Writing feedback…" : "Publishing to GitHub…") : (isAgent() ? "Send feedback" : "Publish review")} <Kbd keys="Cmd+Enter" size="sm" /></Button></div>
         </form>
       </Modal>
       <Modal open={!!commentToDelete()} title="Delete GitHub comment?" width={420} onClose={() => { if (!active()?.commentSaving) setCommentToDelete(null); }}>

@@ -129,12 +129,12 @@ function InlineCommentEditor(props: { onSave: () => void; onCancel: () => void }
   );
 }
 
-function InlineCommentThread(props: { comment: ReviewComment; onEdit: (id: string) => void; onDelete: (id: string) => void }) {
+export function InlineCommentThread(props: { comment: ReviewComment; onEdit: (id: string) => void; onDelete: (id: string) => void }) {
   const ws = useReviewWorkspace();
   const manageable = () => canManageReviewComment(ws.active(), props.comment);
   return (
-    <article class="review-comment" data-comment-id={props.comment.id} tabIndex={0} aria-label={`${props.comment.state} comment at line ${props.comment.line}`}>
-      <header><span>{commentLineLabel(props.comment)}</span><span class={`review-comment-pending ${props.comment.state}`}>{props.comment.state === "pending" ? "Pending" : `${props.comment.author ? `@${props.comment.author} · ` : ""}${props.comment.state === "outdated" ? "Outdated" : "Submitted"}`}</span></header>
+    <article class="review-comment" data-comment-id={props.comment.id} tabIndex={0} aria-label={`${props.comment.state} comment at line ${props.comment.line}`} title={props.comment.staleReason}>
+      <header><span>{commentLineLabel(props.comment)}</span><span class={`review-comment-pending ${props.comment.state}`}>{props.comment.state === "pending" ? (props.comment.stale ? "Needs review" : "Pending") : `${props.comment.author ? `@${props.comment.author} · ` : ""}${props.comment.state === "outdated" ? "Outdated" : "Submitted"}`}</span></header>
       <p>{props.comment.body}</p>
       <Show when={manageable()}>
         <footer>
@@ -151,9 +151,16 @@ export function DiffViewer(props: DiffViewerProps) {
   const source = () => {
     const tab = ws.active();
     const file = ws.selectedFile();
-    return tab?.session && file ? `${tab.id}:${file.path}` : null;
+    return tab?.session && file ? `${tab.id}:${file.path}:${tab.fileRevision ?? 0}` : null;
   };
-  const [diff] = createResource(source, () => ws.loadDiff());
+  const [diff] = createResource(source, async () => {
+    try {
+      return await ws.loadDiff();
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return undefined;
+      throw error;
+    }
+  });
   const mode = createMemo(() => ws.active()?.mode);
   const hideWhitespace = createMemo(() => ws.active()?.hideWhitespace);
   const rows = createMemo(() => parseDiff(diff()?.patch ?? "", mode(), hideWhitespace()));

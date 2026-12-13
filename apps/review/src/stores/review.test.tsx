@@ -52,6 +52,36 @@ describe("pending line comments", () => {
     expect(JSON.parse(localStorage.getItem(REVIEW_COMMENTS_STORAGE_KEY)!)[session.id]).toEqual([]);
   });
 
+  it("remaps pending comments after refresh and blocks stale submission", async () => {
+    const oldPatch = "@@ -1,2 +1,2 @@\n one\n target";
+    const movedPatch = "@@ -1,4 +1,4 @@\n zero\n one\n two\n target";
+    const removedPatch = "@@ -1,2 +1,2 @@\n one\n other";
+    const refreshed = (patch: string, sha: string): ReviewSession => ({
+      ...session, head: { sha, label: "head" }, files: [{ ...session.files[0], patch }],
+    });
+    const loadFileDiff = vi.fn<ReviewProvider["loadFileDiff"]>().mockImplementation(async (current, file) => ({
+      file, oldText: null, newText: null, patch: current.head.sha === "old" ? oldPatch : current.head.sha === "moved" ? movedPatch : removedPatch,
+    }));
+    const refresh = vi.fn<ReviewProvider["refresh"]>().mockResolvedValueOnce(refreshed(movedPatch, "moved"));
+    const submit = vi.fn<ReviewProvider["submit"]>().mockResolvedValue({ id: "review", url: "https://example.com/review" });
+    const store = createReviewWorkspace({ ...provider, load: async () => refreshed(oldPatch, "old"), loadFileDiff, refresh, submit });
+    await store.openGithub("cli/cli", 1);
+    await store.loadDiff();
+    store.startComment({ path: "src/App.tsx", side: "RIGHT", line: 2 });
+    store.setCommentBody("Follow the target");
+    store.saveComment();
+
+    await expect(store.refreshActive()).resolves.toBe(true);
+    expect(store.active()?.comments[0]).toMatchObject({ line: 4, stale: undefined, body: "Follow the target" });
+
+    refresh.mockResolvedValueOnce(refreshed(removedPatch, "removed"));
+    await expect(store.refreshActive()).resolves.toBe(true);
+    expect(store.active()?.comments[0]).toMatchObject({ stale: true, body: "Follow the target" });
+    await expect(store.submitReview("", "comment")).resolves.toBe(false);
+    expect(submit).not.toHaveBeenCalled();
+    expect(store.active()?.submissionError).toContain("updated line");
+  });
+
   it("extends backwards and saves a normalized multi-line anchor", async () => {
     const store = createReviewWorkspace(provider);
     await store.openGithub("cli/cli", 1);

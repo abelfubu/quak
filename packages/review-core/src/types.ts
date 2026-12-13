@@ -18,6 +18,8 @@ export interface ReviewFile {
   additions: number;
   deletions: number;
   binary?: boolean;
+  /** Optional eager patch; lazy providers load it separately. */
+  patch?: string;
   commentCount?: number;
 }
 
@@ -29,6 +31,9 @@ export interface ReviewCommentAnchor {
   line: number;
   startLine?: number;
   startSide?: ReviewSide;
+  /** Local pending anchor could not be mapped safely after a refresh. */
+  stale?: boolean;
+  staleReason?: string;
 }
 
 export interface ReviewComment extends ReviewCommentAnchor {

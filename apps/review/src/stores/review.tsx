@@ -14,6 +14,7 @@ import {
   type ReviewSource,
 } from "@quak/review-core";
 import type { DiffMode } from "../lib/diff";
+import { remapPendingComments, remapReviewAnchor } from "../lib/remapComments";
 
 export interface ReviewTab {
   id: string;
@@ -40,6 +41,7 @@ export interface ReviewTab {
   refreshing?: boolean;
   refreshError?: string;
   fileRevision?: number;
+  patches?: Record<string, string | undefined>;
   diffRequest?: number;
   draftsHydrated?: boolean;
   submissionError?: string;
@@ -325,9 +327,36 @@ export function createReviewWorkspace(provider: ReviewProvider) {
     try {
       const session = await provider.refresh(tab.session);
       const revision = sessionRevision(session);
-      const current = state.tabs.find((item) => item.id === tab.id);
+      let current = state.tabs.find((item) => item.id === tab.id);
       if (!current || sourceVersions.get(tab.id) !== version) return false;
-      if (current.fileRevision !== revision) setSession(tab.id, session);
+      if (current.fileRevision !== revision) {
+        const oldFiles = current.session!.files.map((file) => ({ ...file, patch: current!.patches?.[file.path] ?? file.patch }));
+        const files = [...session.files];
+        const patches: Record<string, string | undefined> = {};
+        const paths = new Set(current.comments.filter((comment) => comment.state === "pending").map((comment) => comment.path));
+        if (current.commentTarget) paths.add(current.commentTarget.path);
+        for (const path of paths) {
+          const index = files.findIndex((file) => file.path === path || file.oldPath === path);
+          if (index < 0) continue;
+          const loaded = await provider.loadFileDiff(session, files[index]);
+          if (loaded) {
+            files[index] = { ...files[index], patch: loaded.patch };
+            patches[files[index].path] = loaded.patch;
+          }
+        }
+        current = state.tabs.find((item) => item.id === tab.id);
+        if (!current || sourceVersions.get(tab.id) !== version) return false;
+        const nextSession = { ...session, files };
+        const comments = remapPendingComments(current.comments, oldFiles, files);
+        const selectedLine = current.selectedLine ? remapReviewAnchor(current.selectedLine, oldFiles, files) : undefined;
+        const commentTarget = current.commentTarget ? remapReviewAnchor(current.commentTarget, oldFiles, files) : null;
+        setSession(tab.id, nextSession);
+        persistComments(tab.id, comments);
+        update(tab.id, {
+          comments, patches, selectedLine, commentTarget,
+          commentError: commentTarget?.stale ? commentTarget.staleReason : current.commentError,
+        });
+      }
       update(tab.id, { refreshing: false });
       return true;
     } catch (error) {
@@ -402,6 +431,10 @@ export function createReviewWorkspace(provider: ReviewProvider) {
     setCommentBody(commentBody: string) { updateActive({ commentBody }); },
     startComment(anchor = active()?.selectedLine) {
       if (!anchor) return;
+      if (anchor.stale) {
+        updateActive({ selectedLine: anchor, commentError: anchor.staleReason ?? "Select a current diff line before commenting." });
+        return;
+      }
       updateActive({ selectedLine: anchor, commentTarget: normalizeCommentAnchor(anchor), commentBody: "", editingCommentId: undefined, commentError: undefined });
     },
     cancelComment,
@@ -410,6 +443,10 @@ export function createReviewWorkspace(provider: ReviewProvider) {
       const target = tab?.commentTarget;
       const body = tab?.commentBody.trim();
       if (!tab || !target || !body) return false;
+      if (target.stale) {
+        update(tab.id, { commentError: target.staleReason ?? "Review this comment's updated line before saving." });
+        return false;
+      }
       const editingSubmitted = tab.editingCommentId && tab.session?.comments.some((comment) => comment.id === tab.editingCommentId);
       if (editingSubmitted) return updateSubmittedComment(tab, tab.editingCommentId!, body);
       const comments = tab.editingCommentId
@@ -426,6 +463,10 @@ export function createReviewWorkspace(provider: ReviewProvider) {
       const tab = active();
       const comment = [...(tab?.session?.comments ?? []), ...(tab?.comments ?? [])].find((item) => item.id === id);
       if (!tab || !comment || !canManageReviewComment(tab, comment)) return;
+      if (comment.stale) {
+        update(tab.id, { commentError: comment.staleReason ?? "Recreate this comment on the current diff." });
+        return;
+      }
       const { path, side, line, startLine, startSide } = comment;
       updateActive({ selectedLine: { path, side, line, startLine, startSide }, commentTarget: { path, side, line, startLine, startSide }, commentBody: comment.body, editingCommentId: id, commentError: undefined });
     },
@@ -475,6 +516,11 @@ export function createReviewWorkspace(provider: ReviewProvider) {
     async submitReview(body: string, event: ReviewEvent): Promise<boolean> {
       const tab = active();
       if (!tab?.session || tab.submitting) return false;
+      const staleCount = tab.comments.filter((comment) => comment.stale).length;
+      if (staleCount) {
+        update(tab.id, { submissionError: `${staleCount} pending comment${staleCount === 1 ? "" : "s"} need${staleCount === 1 ? "s" : ""} an updated line. Delete and recreate ${staleCount === 1 ? "it" : "them"} on the current diff.` });
+        return false;
+      }
       const summary = body.trim();
       if (event === "comment" && !summary && tab.comments.length === 0) {
         update(tab.id, { submissionError: "Add a review summary or at least one pending comment." });
@@ -522,6 +568,7 @@ export function createReviewWorkspace(provider: ReviewProvider) {
     if (current?.diffRequest !== request || current.selectedPath !== file.path) {
       throw new DOMException("Diff request superseded by a newer file selection", "AbortError");
     }
+    update(tab.id, { patches: { ...current.patches, [file.path]: result.patch } });
     return result;
     },
   };
