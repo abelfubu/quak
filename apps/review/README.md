@@ -2,6 +2,10 @@
 
 Keyboard-first pull request review for GitHub and local coding agents.
 
+## GitHub loading
+
+The initial PR request loads metadata without patches. GraphQL file pages contain up to 100 files and continue until the complete file tree is available. Selecting a file loads REST patch pages with `per_page=100`; the provider caches every scanned patch and cursor, so revisiting files does not repeat requests. REST patch pages preserve `previous_filename` for renames. Submitted review comments are still loaded during the initial PR request.
+
 ## Workspace restoration
 
 Open tabs, the active tab, selected files, split/unified mode, whitespace preference, file-list layout, and expanded folders persist in `localStorage` under `quak.review.workspace.v1`. Reloading restores review references and reloads their source. PR mutations and submitted comments are not stored as a new source of truth. Pending comments remain isolated in `quak.review.comments.v1`. In-progress comment editors are isolated per review in `quak.review.drafts.v1`, including the anchor, body, and editing target; switching tabs cannot leak drafts between reviews.

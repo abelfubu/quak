@@ -55,6 +55,75 @@ pub struct GithubExistingComment {
     pub created_at: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GithubFilePage {
+    pub files: Vec<GithubFile>,
+    pub next_cursor: Option<String>,
+    pub has_next_page: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GraphqlFileResponse {
+    data: GraphqlRepository,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GraphqlRepository {
+    repository: GraphqlPullRequestRepository,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GraphqlPullRequestRepository {
+    pull_request: GraphqlPullRequest,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GraphqlPullRequest {
+    files: GraphqlFileConnection,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GraphqlFileConnection {
+    nodes: Vec<GraphqlFileNode>,
+    page_info: GraphqlPageInfo,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GraphqlPageInfo {
+    has_next_page: bool,
+    end_cursor: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GraphqlFileNode {
+    path: String,
+    change_type: String,
+    additions: u64,
+    deletions: u64,
+    patch: Option<String>,
+}
+
+impl From<GraphqlFileNode> for GithubFile {
+    fn from(file: GraphqlFileNode) -> Self {
+        Self {
+            path: file.path,
+            status: file.change_type.to_lowercase(),
+            old_path: None,
+            additions: file.additions,
+            deletions: file.deletions,
+            patch: file.patch,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GithubReviewSubmission {
@@ -148,8 +217,7 @@ pub fn load_github_review(repo: &str, number: u64) -> Result<GithubReview, Strin
     let pr_raw = run_gh(&pr_view_args(repo, number))?;
     let pr = parse_pr_view(&pr_raw)?;
 
-    let files_raw = run_gh(&pr_files_args(repo, number))?;
-    let files = parse_pr_files(&files_raw)?;
+    let files = load_github_file_metadata(repo, number)?;
     let comments_raw = run_gh(&pr_review_comments_args(repo, number))?;
     let comments = parse_pr_review_comments(&comments_raw)?;
     let viewer_raw = run_gh(&["api".into(), "user".into()])?;
@@ -208,6 +276,81 @@ fn pr_view_args(repo: &str, number: u64) -> Vec<String> {
     .collect()
 }
 
+fn load_github_file_metadata(repo: &str, number: u64) -> Result<Vec<GithubFile>, String> {
+    let mut files = Vec::new();
+    let mut cursor = None;
+    loop {
+        let page = load_github_file_page(repo, number, cursor.as_deref())?;
+        files.extend(page.files);
+        if !page.has_next_page {
+            return Ok(files);
+        }
+        cursor = Some(page.next_cursor.ok_or_else(|| "GitHub omitted the next file-page cursor".to_string())?);
+    }
+}
+
+/// Load one 100-file page with patches. The frontend scans only until it finds the selected file.
+pub fn load_github_patch_page(
+    repo: &str,
+    number: u64,
+    cursor: Option<&str>,
+) -> Result<GithubFilePage, String> {
+    validate_target(repo, number)?;
+    let page_number = cursor.unwrap_or("1").parse::<u64>()
+        .map_err(|_| format!("Invalid GitHub file-page cursor '{cursor:?}'"))?;
+    if page_number == 0 {
+        return Err("GitHub file pages start at 1".into());
+    }
+    let raw = run_gh(&[
+        "api".into(),
+        format!("repos/{repo}/pulls/{number}/files?per_page=100&page={page_number}"),
+    ])?;
+    parse_pr_patch_page(&raw, page_number)
+}
+
+fn load_github_file_page(
+    repo: &str,
+    number: u64,
+    cursor: Option<&str>,
+) -> Result<GithubFilePage, String> {
+    validate_target(repo, number)?;
+    let raw = run_gh(&pr_file_page_args(repo, number, cursor))?;
+    parse_github_file_page(&raw)
+}
+
+fn parse_github_file_page(raw: &str) -> Result<GithubFilePage, String> {
+    let response: GraphqlFileResponse = serde_json::from_str(raw)
+        .map_err(|error| format!("invalid gh pull-request file-page response: {error}"))?;
+    let connection = response.data.repository.pull_request.files;
+    Ok(GithubFilePage {
+        files: connection.nodes.into_iter().map(GithubFile::from).collect(),
+        next_cursor: connection.page_info.end_cursor,
+        has_next_page: connection.page_info.has_next_page,
+    })
+}
+
+fn pr_file_page_args(repo: &str, number: u64, cursor: Option<&str>) -> Vec<String> {
+    let (owner, name) = repo.split_once('/').expect("validated repository");
+    let query = "query($owner:String!,$name:String!,$number:Int!,$endCursor:String) { repository(owner:$owner,name:$name) { pullRequest(number:$number) { files(first:100,after:$endCursor) { pageInfo { hasNextPage endCursor } nodes { path changeType additions deletions } } } } }";
+    let mut args = vec![
+        "api".into(),
+        "graphql".into(),
+        "-f".into(),
+        format!("query={query}"),
+        "-F".into(),
+        format!("owner={owner}"),
+        "-F".into(),
+        format!("name={name}"),
+        "-F".into(),
+        format!("number={number}"),
+    ];
+    if let Some(cursor) = cursor {
+        args.extend(["-f".into(), format!("endCursor={cursor}")]);
+    }
+    args
+}
+
+#[cfg(test)]
 fn pr_files_args(repo: &str, number: u64) -> Vec<String> {
     vec![
         "api".into(),
@@ -379,6 +522,25 @@ fn parse_pr_view(raw: &str) -> Result<PrView, String> {
     serde_json::from_str(raw).map_err(|error| format!("invalid gh pr view response: {error}"))
 }
 
+fn parse_pr_patch_page(raw: &str, page_number: u64) -> Result<GithubFilePage, String> {
+    let page: Vec<PrFile> = serde_json::from_str(raw)
+        .map_err(|error| format!("invalid gh pull-request patch-page response: {error}"))?;
+    let has_next_page = page.len() == 100;
+    Ok(GithubFilePage {
+        files: page.into_iter().map(|file| GithubFile {
+            path: file.filename,
+            status: map_file_status(&file.status).to_string(),
+            old_path: file.previous_filename,
+            additions: file.additions,
+            deletions: file.deletions,
+            patch: file.patch,
+        }).collect(),
+        next_cursor: has_next_page.then_some((page_number + 1).to_string()),
+        has_next_page,
+    })
+}
+
+#[cfg(test)]
 fn parse_pr_files(raw: &str) -> Result<Vec<GithubFile>, String> {
     let pages: Vec<Vec<PrFile>> = serde_json::from_str(raw)
         .map_err(|error| format!("invalid gh pr files response: {error}"))?;
@@ -479,6 +641,22 @@ pub fn delete_github_comment(repo: &str, comment_id: u64) -> Result<(), String> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parses_graphql_file_pages_under_pull_request() {
+        let page = parse_github_file_page(r#"{
+            "data": { "repository": { "pullRequest": { "files": {
+                "pageInfo": { "hasNextPage": true, "endCursor": "cursor-2" },
+                "nodes": [{ "path": "src/lib.rs", "changeType": "MODIFIED", "additions": 4, "deletions": 2 }]
+            } } } }
+        }"#).unwrap();
+        assert_eq!(page.files.len(), 1);
+        assert_eq!(page.files[0].path, "src/lib.rs");
+        assert_eq!(page.files[0].status, "modified");
+        assert_eq!(page.files[0].patch, None);
+        assert_eq!(page.next_cursor.as_deref(), Some("cursor-2"));
+        assert!(page.has_next_page);
+    }
 
     #[test]
     fn validates_repo_and_number() {
@@ -673,6 +851,31 @@ mod tests {
         assert_eq!(files[6].status, "type-changed");
         assert_eq!(files[7].path, "vendor/generated.rs");
         assert_eq!(files[7].status, "modified");
+    }
+
+    #[test]
+    fn builds_graphql_metadata_pages_without_patch_payloads() {
+        let args = pr_file_page_args("quak/db", 7, Some("cursor-2"));
+        let joined = args.join(" ");
+        assert!(joined.contains("path changeType additions deletions"));
+        assert!(joined.contains("endCursor=cursor-2"));
+        assert!(!joined.contains("patch"));
+        assert!(!joined.contains("previousFilename"));
+    }
+
+    #[test]
+    fn parses_rest_patch_pages_and_rename_metadata() {
+        let page = parse_pr_patch_page(r#"[{"filename":"src/new.rs","previous_filename":"src/old.rs","status":"renamed","additions":2,"deletions":1,"patch":"@@ -1 +1 @@\n-old\n+new"}]"#, 3).unwrap();
+        assert_eq!(page.files.len(), 1);
+        assert!(!page.has_next_page);
+        assert_eq!(page.next_cursor, None);
+        assert_eq!(page.files[0].old_path.as_deref(), Some("src/old.rs"));
+        assert_eq!(page.files[0].patch.as_deref(), Some("@@ -1 +1 @@\n-old\n+new"));
+
+        let full = format!("[{}]", (0..100).map(|index| format!(r#"{{"filename":"file-{index}.rs","status":"modified","additions":1,"deletions":0}}"#)).collect::<Vec<_>>().join(","));
+        let page = parse_pr_patch_page(&full, 3).unwrap();
+        assert!(page.has_next_page);
+        assert_eq!(page.next_cursor.as_deref(), Some("4"));
     }
 
     #[test]

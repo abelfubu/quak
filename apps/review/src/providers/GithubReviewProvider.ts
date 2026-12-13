@@ -21,6 +21,12 @@ interface GithubFile {
   patch?: string | null;
 }
 
+interface GithubFilePage {
+  files: GithubFile[];
+  nextCursor?: string | null;
+  hasNextPage: boolean;
+}
+
 interface GithubReview {
   repo: string;
   number: number;
@@ -50,7 +56,10 @@ interface GithubExistingComment {
 }
 
 export class GithubReviewProvider implements ReviewProvider {
-  private patches = new Map<string, string>();
+  private patches = new Map<string, string | null>();
+  private fileDetails = new Map<string, GithubFile>();
+  private patchCursors = new Map<string, string | null>();
+  private patchLoads = new Map<string, Promise<void>>();
 
   async load(source: ReviewSource): Promise<ReviewSession> {
     if (source.kind !== "github") throw new Error("This provider only opens GitHub pull requests");
@@ -83,7 +92,7 @@ export class GithubReviewProvider implements ReviewProvider {
         status: file.status,
         additions: file.additions,
         deletions: file.deletions,
-        binary: file.patch == null,
+        binary: file.patch === null,
         commentCount: 0,
       })),
     };
@@ -93,12 +102,62 @@ export class GithubReviewProvider implements ReviewProvider {
     return this.load(session.source);
   }
 
+  private async scanPatchPages(session: ReviewSession, file: ReviewFile): Promise<void> {
+    if (session.source.kind !== "github") return;
+    const target = `${session.id}:${file.path}`;
+    let cursor = this.patchCursors.get(session.id) ?? null;
+    while (!this.patches.has(target)) {
+      const page = await invoke<GithubFilePage>("load_github_patch_page", {
+        repo: session.source.repo,
+        number: session.source.pullRequest,
+        cursor,
+      });
+      for (const item of page.files) {
+        this.patches.set(`${session.id}:${item.path}`, item.patch ?? null);
+        this.fileDetails.set(`${session.id}:${item.path}`, item);
+      }
+      if (page.nextCursor) this.patchCursors.set(session.id, page.nextCursor);
+      if (this.patches.has(target)) return;
+      if (!page.hasNextPage) throw new Error(`GitHub did not return a patch for ${file.path}`);
+      cursor = page.nextCursor ?? null;
+      if (!cursor) throw new Error("GitHub omitted the next patch-page cursor");
+      this.patchCursors.set(session.id, cursor);
+    }
+  }
+
+  private async loadPatch(session: ReviewSession, file: ReviewFile): Promise<void> {
+    const key = `${session.id}:${file.path}`;
+    if (this.patches.has(key)) return;
+    const existing = this.patchLoads.get(session.id);
+    if (existing) {
+      await existing;
+      return this.loadPatch(session, file);
+    }
+    const request = this.scanPatchPages(session, file);
+    this.patchLoads.set(session.id, request);
+    try {
+      await request;
+    } finally {
+      if (this.patchLoads.get(session.id) === request) this.patchLoads.delete(session.id);
+    }
+  }
+
   async loadFileDiff(session: ReviewSession, file: ReviewFile): Promise<ReviewFileDiff> {
-    return { file, oldText: null, newText: null, patch: this.patches.get(`${session.id}:${file.path}`) ?? undefined };
+    const key = `${session.id}:${file.path}`;
+    await this.loadPatch(session, file);
+    const patch = this.patches.get(key) ?? undefined;
+    const detail = this.fileDetails.get(key);
+    return {
+      file: { ...file, oldPath: detail?.oldPath ?? file.oldPath, binary: patch == null },
+      oldText: null,
+      newText: null,
+      patch,
+    };
   }
 
   async submit(session: ReviewSession, submission: ReviewSubmission): Promise<ReviewSubmissionResult> {
     if (session.source.kind !== "github") throw new Error("This provider only submits GitHub reviews");
+    if (!session.head.sha) throw new Error("The PR head commit SHA is missing");
     const comments = submission.comments.filter((comment) => comment.state === "pending").map((comment) => ({
       ...normalizeCommentAnchor(comment),
       body: comment.body,

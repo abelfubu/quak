@@ -10,6 +10,19 @@ async fn load_github_review(repo: String, number: u64) -> Result<github::GithubR
 }
 
 #[tauri::command]
+async fn load_github_patch_page(
+    repo: String,
+    number: u64,
+    cursor: Option<String>,
+) -> Result<github::GithubFilePage, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        github::load_github_patch_page(&repo, number, cursor.as_deref())
+    })
+    .await
+    .map_err(|error| format!("GitHub patch-page task failed: {error}"))?
+}
+
+#[tauri::command]
 async fn submit_github_review(
     repo: String,
     number: u64,
@@ -79,6 +92,7 @@ pub fn run() {
         .plugin(tauri_plugin_deep_link::init())
         .invoke_handler(tauri::generate_handler![
             load_github_review,
+            load_github_patch_page,
             submit_github_review,
             update_github_comment,
             delete_github_comment,

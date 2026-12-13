@@ -53,7 +53,7 @@ test("loads a review, renders the mockup, and supports review shortcuts", async 
         if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
         return {
           repo: "cli/cli", number: 123, title: "Interactive PR list", body: "Review fixture",
-          author: "octocat", viewer: "octocat", headRef: "feature/review", baseRef: "main",
+          author: "octocat", viewer: "octocat", headRef: "feature/review", headSha: "feature/review", baseRef: "main",
           url: "https://github.com/cli/cli/pull/123",
           comments: (window as unknown as { __submittedComments?: unknown[] }).__submittedComments ?? [],
           files: [

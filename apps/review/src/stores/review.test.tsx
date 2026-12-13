@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ReviewComment, ReviewProvider, ReviewSession, ReviewSource } from "@quak/review-core";
+import type { ReviewComment, ReviewFileDiff, ReviewProvider, ReviewSession, ReviewSource } from "@quak/review-core";
 import { createReviewWorkspace, REVIEW_COMMENTS_STORAGE_KEY, REVIEW_DRAFTS_STORAGE_KEY, REVIEW_WORKSPACE_STORAGE_KEY } from "./review";
 
 const session: ReviewSession = {
@@ -82,6 +82,32 @@ describe("pending line comments", () => {
     store.saveComment();
     expect(store.active()!.comments).toEqual([]);
     expect(store.active()!.commentTarget).toMatchObject({ side: "LEFT", line: 3 });
+  });
+});
+
+describe("diff request identity", () => {
+  beforeEach(() => localStorage.clear());
+
+  it("rejects an older diff after a newer file selection", async () => {
+    let resolveFirst!: (diff: ReviewFileDiff) => void;
+    let resolveSecond!: (diff: ReviewFileDiff) => void;
+    const loadFileDiff = vi.fn<ReviewProvider["loadFileDiff"]>().mockImplementation((_session, file) => new Promise((resolve) => {
+      if (file.path === "README.md") resolveFirst = resolve;
+      else resolveSecond = resolve;
+    }));
+    const readme = { path: "README.md", status: "modified" as const, additions: 1, deletions: 0 };
+    const load = vi.fn<ReviewProvider["load"]>().mockResolvedValue({ ...session, files: [...session.files, readme] });
+    const store = createReviewWorkspace({ ...provider, load, loadFileDiff });
+    await store.openGithub("cli/cli", 1);
+    store.selectFile("README.md");
+    const stale = store.loadDiff();
+    store.selectFile("src/App.tsx");
+    const current = store.loadDiff();
+    await vi.waitFor(() => expect(loadFileDiff).toHaveBeenCalledTimes(2));
+    resolveFirst({ file: readme, oldText: null, newText: null, patch: "old" });
+    await expect(stale).rejects.toMatchObject({ name: "AbortError" });
+    resolveSecond({ file: session.files[0], oldText: null, newText: null, patch: "new" });
+    await expect(current).resolves.toMatchObject({ patch: "new" });
   });
 });
 

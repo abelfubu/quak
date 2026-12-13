@@ -8,20 +8,98 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 const source: ReviewSource = { kind: "github", repo: "cli/cli", pullRequest: 1 };
 
 describe("GithubReviewProvider", () => {
-  beforeEach(() => vi.mocked(invoke).mockReset());
+  beforeEach(() => { vi.mocked(invoke).mockReset(); });
 
   it("normalizes nullable Rust optional fields for file-tree and diff consumers", async () => {
-    vi.mocked(invoke).mockResolvedValue({
-      repo: "cli/cli", number: 1, title: "Interactive PR list", body: "", author: "octocat", viewer: "octocat",
-      headRef: "feature", headSha: "abc123", baseRef: "main", url: "https://github.com/cli/cli/pull/1",
-      files: [{ path: "README.md", status: "modified", oldPath: null, additions: 1, deletions: 0, patch: null }],
+    vi.mocked(invoke).mockImplementation(async (command) => {
+      if (command === "load_github_patch_page") {
+        return { files: [{ path: "README.md", status: "modified", oldPath: null, additions: 1, deletions: 0, patch: null }], nextCursor: null, hasNextPage: false };
+      }
+      return {
+        repo: "cli/cli", number: 1, title: "Interactive PR list", body: "", author: "octocat", viewer: "octocat",
+        headRef: "feature", headSha: "abc123", baseRef: "main", url: "https://github.com/cli/cli/pull/1",
+        files: [{ path: "README.md", status: "modified", oldPath: null, additions: 1, deletions: 0 }],
+      };
     });
     const provider = new GithubReviewProvider();
     const session = await provider.load(source);
 
-    expect(session.files[0]).toMatchObject({ oldPath: undefined, binary: true });
+    expect(session.files[0]).toMatchObject({ oldPath: undefined, binary: false });
     expect(() => buildReviewFileTree(session.files)).not.toThrow();
-    expect((await provider.loadFileDiff(session, session.files[0])).patch).toBeUndefined();
+    expect((await provider.loadFileDiff(session, session.files[0])).file.binary).toBe(true);
+  });
+
+  it("loads patch pages on demand and caches every scanned file", async () => {
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === "load_github_review") {
+        return {
+          repo: "cli/cli", number: 1, title: "Large PR", body: "", author: "octocat", viewer: "octocat",
+          headRef: "feature", headSha: "abc123", baseRef: "main", url: "",
+          files: [
+            { path: "first.ts", status: "modified", additions: 1, deletions: 0 },
+            { path: "second.ts", status: "modified", additions: 1, deletions: 0 },
+          ],
+        };
+      }
+      const cursor = (args as { cursor?: string } | undefined)?.cursor;
+      return cursor === "2"
+        ? { files: [{ path: "second.ts", status: "modified", additions: 1, deletions: 0, patch: "@@ -1 +1 @@\n-a\n+b" }], nextCursor: null, hasNextPage: false }
+        : { files: [{ path: "first.ts", status: "modified", additions: 1, deletions: 0, patch: "@@ -1 +1 @@\n-a\n+b" }], nextCursor: "2", hasNextPage: true };
+    });
+    const provider = new GithubReviewProvider();
+    const session = await provider.load(source);
+    expect((await provider.loadFileDiff(session, session.files[0])).patch).toContain("+b");
+    await provider.loadFileDiff(session, session.files[0]);
+    expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === "load_github_patch_page")).toHaveLength(1);
+    expect((await provider.loadFileDiff(session, session.files[1])).patch).toContain("+b");
+    expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === "load_github_patch_page")).toHaveLength(2);
+    expect(vi.mocked(invoke).mock.calls.at(-1)?.[1]).toMatchObject({ cursor: "2" });
+    await provider.loadFileDiff(session, session.files[0]);
+    expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === "load_github_patch_page")).toHaveLength(2);
+  });
+
+  it("shares one in-flight patch scan between concurrent file selections", async () => {
+    let resolvePage!: (value: unknown) => void;
+    vi.mocked(invoke).mockImplementation(async (command) => {
+      if (command === "load_github_review") {
+        return {
+          repo: "cli/cli", number: 1, title: "Concurrent", body: "", author: "octocat", viewer: "octocat",
+          headRef: "feature", headSha: "abc123", baseRef: "main", url: "", comments: [],
+          files: [
+            { path: "first.ts", status: "modified", additions: 1, deletions: 0 },
+            { path: "second.ts", status: "modified", additions: 1, deletions: 0 },
+          ],
+        };
+      }
+      return new Promise((resolve) => { resolvePage = resolve; });
+    });
+    const provider = new GithubReviewProvider();
+    const session = await provider.load(source);
+    expect(session.files.every((file) => !file.binary)).toBe(true);
+    const first = provider.loadFileDiff(session, session.files[0]);
+    const second = provider.loadFileDiff(session, session.files[1]);
+    await vi.waitFor(() => expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === "load_github_patch_page")).toHaveLength(1));
+    resolvePage({
+      files: [
+        { path: "first.ts", status: "modified", additions: 1, deletions: 0, patch: "first patch" },
+        { path: "second.ts", status: "modified", additions: 1, deletions: 0, patch: "second patch" },
+      ],
+      nextCursor: null, hasNextPage: false,
+    });
+    expect((await first).patch).toBe("first patch");
+    expect((await second).patch).toBe("second patch");
+    expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === "load_github_patch_page")).toHaveLength(1);
+  });
+
+  it("requires the PR head commit for submission", async () => {
+    vi.mocked(invoke).mockResolvedValue({
+      repo: "cli/cli", number: 1, title: "Missing SHA", body: "", author: "octocat", viewer: "octocat",
+      headRef: "feature", baseRef: "main", url: "", comments: [], files: [],
+    });
+    const provider = new GithubReviewProvider();
+    const session = await provider.load(source);
+    session.head.sha = "";
+    await expect(provider.submit(session, { body: "Review", event: "comment", comments: [] })).rejects.toThrow("head commit SHA is missing");
   });
 
   it("submits only pending comments against the loaded head SHA", async () => {

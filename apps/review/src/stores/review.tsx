@@ -40,6 +40,7 @@ export interface ReviewTab {
   refreshing?: boolean;
   refreshError?: string;
   fileRevision?: number;
+  diffRequest?: number;
   draftsHydrated?: boolean;
   submissionError?: string;
   lastSubmissionUrl?: string;
@@ -153,6 +154,7 @@ export function createReviewWorkspace(provider: ReviewProvider) {
   };
 
   let persistenceReady = false;
+  let nextDiffRequest = 0;
   let saveScheduled = false;
   let pendingWorkspace: PersistedWorkspace | null = null;
   createEffect(() => {
@@ -499,11 +501,18 @@ export function createReviewWorkspace(provider: ReviewProvider) {
         return false;
       }
     },
-    loadDiff(): Promise<ReviewFileDiff | undefined> {
+    async loadDiff(): Promise<ReviewFileDiff | undefined> {
       const tab = active();
       const file = selectedFile();
       if (!tab?.session || !file) return Promise.resolve(undefined);
-      return provider.loadFileDiff(tab.session, file);
+      const request = ++nextDiffRequest;
+    updateActive({ diffRequest: request });
+    const result = await provider.loadFileDiff(tab.session, file);
+    const current = state.tabs.find((item) => item.id === tab.id);
+    if (current?.diffRequest !== request || current.selectedPath !== file.path) {
+      throw new DOMException("Diff request superseded by a newer file selection", "AbortError");
+    }
+    return result;
     },
   };
 }
