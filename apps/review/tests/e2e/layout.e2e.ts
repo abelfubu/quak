@@ -31,7 +31,8 @@ test("a long file tree scrolls inside the workspace without moving the footer", 
   await page.getByRole("textbox", { name: "Pull request", exact: true }).fill("owner/repo#1");
   await page.locator(".review-open-form").getByRole("button", { name: "Open review" }).click();
   await expect(page.locator(".review-statusbar")).toBeVisible();
-  await expect(page.locator(".diff-row")).toHaveCount(1201);
+  await expect(page.locator(".diff-row")).not.toHaveCount(0);
+  expect(await page.locator(".diff-row").count()).toBeLessThan(60);
   await page.locator(".diff-code.added").click();
   await page.keyboard.press("c");
   const inputStarted = Date.now();
@@ -65,4 +66,10 @@ test("a long file tree scrolls inside the workspace without moving the footer", 
   await page.setViewportSize({ width: 1440, height: 760 });
   await expect.poll(() => page.locator(".review-statusbar").evaluate((element) => element.getBoundingClientRect().bottom)).toBe(760);
   expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(760);
+  await page.getByRole("treeitem", { name: /File1\.tsx/ }).click();
+  await expect(page.locator(".diff-row")).toHaveCount(1);
+  const smallDiff = await page.locator(".review-diff-focus").evaluate((element) => ({ client: element.clientHeight, scroll: element.scrollHeight }));
+  expect(smallDiff.scroll).toBeLessThanOrEqual(smallDiff.client + 1);
+  await page.locator(".review-diff-focus").evaluate((element) => { element.scrollTop = 100; });
+  expect(await page.locator(".review-diff-focus").evaluate((element) => element.scrollTop)).toBe(0);
 });

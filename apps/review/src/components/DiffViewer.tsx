@@ -1,10 +1,26 @@
-import { createMemo, createResource, createSignal, For, onCleanup, onMount, Show } from "solid-js";
+import { createEffect, createMemo, createResource, createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import { Button, EmptyState, highlightCode, Icon, Spinner, Textarea } from "@quak/ui";
 import { commentAnchorIncludes, normalizeCommentAnchor, type ReviewComment, type ReviewCommentAnchor, type ReviewSide } from "@quak/review-core";
 import { languageForPath, parseDiff, type DiffCell } from "../lib/diff";
 import { canManageReviewComment, useReviewWorkspace, type ReviewTab } from "../stores/review";
+import { rowOffsets, virtualRowRange } from "../lib/virtualRows";
 
 type DiffRow = ReturnType<typeof parseDiff>[number];
+export interface DiffRowDescriptor { id: string; leftLine?: number; rightLine?: number }
+export interface DiffViewerHandle {
+  rows: () => DiffRowDescriptor[];
+  focusRow: (id: string, side?: ReviewSide, onFocus?: () => void) => void;
+  revealRow: (id: string) => void;
+}
+export interface DiffViewerProps {
+  theme: "dark" | "light";
+  visualMode: boolean;
+  onSaveComment: () => void;
+  onCancelComment: () => void;
+  onEditComment: (id: string) => void;
+  onDeleteComment: (id: string) => void;
+  ref?: (handle: DiffViewerHandle | undefined) => void;
+}
 
 function tabComments(tab: ReviewTab | undefined): ReviewComment[] {
   return tab ? [...(tab.session?.comments ?? []), ...tab.comments] : [];
@@ -130,7 +146,7 @@ function InlineCommentThread(props: { comment: ReviewComment; onEdit: (id: strin
   );
 }
 
-export function DiffViewer(props: { theme: "dark" | "light"; visualMode: boolean; onSaveComment: () => void; onCancelComment: () => void; onEditComment: (id: string) => void; onDeleteComment: (id: string) => void }) {
+export function DiffViewer(props: DiffViewerProps) {
   const ws = useReviewWorkspace();
   const source = () => {
     const tab = ws.active();
@@ -141,6 +157,172 @@ export function DiffViewer(props: { theme: "dark" | "light"; visualMode: boolean
   const mode = createMemo(() => ws.active()?.mode);
   const hideWhitespace = createMemo(() => ws.active()?.hideWhitespace);
   const rows = createMemo(() => parseDiff(diff()?.patch ?? "", mode(), hideWhitespace()));
+  const [measuredHeights, setMeasuredHeights] = createSignal<Record<string, number>>({});
+  const [scrollPosition, setScrollPosition] = createSignal(0);
+  const [viewportHeight, setViewportHeight] = createSignal(0);
+  let list: HTMLDivElement | undefined;
+  let scroller: HTMLElement | undefined;
+  createEffect(() => { rows(); setMeasuredHeights({}); });
+  const offsets = createMemo(() => rowOffsets(rows().map((row) => measuredHeights()[row.id] ?? (row.kind === "hunk" ? 24 : 26))));
+  let previousOffsetHeight = 0;
+  createEffect(() => {
+    const height = viewportHeight();
+    const nextHeight = offsets().at(-1) ?? 0;
+    if (scroller && height && previousOffsetHeight > height && nextHeight <= height) {
+      scroller.scrollTop = 0;
+      setScrollPosition(0);
+    }
+    previousOffsetHeight = nextHeight;
+  });
+  const listTop = () => list && scroller
+    ? list.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop
+    : 0;
+  const range = createMemo(() => virtualRowRange(
+    offsets(),
+    Math.max(0, scrollPosition() - listTop()),
+    viewportHeight(),
+  ));
+  const visibleRows = createMemo(() => rows().slice(range().start, range().end));
+  const descriptors = () => rows().flatMap((row) => row.kind === "hunk" ? [] : [{
+    id: row.id,
+    leftLine: row.left?.line,
+    rightLine: row.right?.line,
+  }]);
+  const observedRows = new Set<HTMLElement>();
+  const rowIds = new WeakMap<HTMLElement, string>();
+  const pendingMeasurements = new Set<HTMLElement>();
+  let measurementFrame = 0;
+  const measurePendingRows = () => {
+    measurementFrame = 0;
+    const current = measuredHeights();
+    const updates: Record<string, number> = {};
+    let changed = false;
+    for (const element of pendingMeasurements) {
+      const id = rowIds.get(element);
+      const height = element.getBoundingClientRect().height;
+      if (!id || !height || Math.abs((current[id] ?? 0) - height) < 1) continue;
+      if (updates[id] === undefined && Math.abs((current[id] ?? 0) - height) >= 1) changed = true;
+      updates[id] = height;
+    }
+    let compensation = 0;
+    if (scroller && changed) {
+      const currentOffsets = offsets();
+      const contentScroll = Math.max(0, scroller.scrollTop - listTop());
+      const firstVisible = rows().findIndex((_, index) => currentOffsets[index + 1] > contentScroll);
+      const indices = new Map(rows().map((row, index) => [row.id, index]));
+      for (const element of pendingMeasurements) {
+        const id = rowIds.get(element);
+        const index = id ? indices.get(id) : undefined;
+        if (!id || index === undefined || index >= firstVisible || updates[id] === undefined) continue;
+        const row = rows()[index];
+        const estimated = row.kind === "hunk" ? 24 : 26;
+        compensation += updates[id] - (current[id] ?? estimated);
+      }
+    }
+    pendingMeasurements.clear();
+    if (compensation && scroller) {
+      scroller.scrollTo({ top: Math.max(0, scroller.scrollTop + compensation), behavior: "instant" });
+      setScrollPosition(scroller.scrollTop);
+    }
+    if (changed) setMeasuredHeights((heights) => ({ ...heights, ...updates }));
+  };
+  const scheduleMeasurement = (element: HTMLElement) => {
+    pendingMeasurements.add(element);
+    if (!measurementFrame) measurementFrame = requestAnimationFrame(measurePendingRows);
+  };
+  const rowObserver = new ResizeObserver((entries) => {
+    for (const entry of entries) scheduleMeasurement(entry.target as HTMLElement);
+  });
+  createEffect(() => {
+    visibleRows();
+    queueMicrotask(() => {
+      for (const element of observedRows) {
+        if (element.isConnected) continue;
+        rowObserver.unobserve(element);
+        observedRows.delete(element);
+        pendingMeasurements.delete(element);
+      }
+    });
+  });
+  const observeRow = (row: DiffRow, element: HTMLElement) => {
+    rowIds.set(element, row.id);
+    observedRows.add(element);
+    rowObserver.observe(element);
+    scheduleMeasurement(element);
+  };
+  const reobserveConnectedRows = () => {
+    for (const element of list?.querySelectorAll<HTMLElement>(".diff-inline-item, .diff-hunk") ?? []) {
+      const id = element.id || element.querySelector<HTMLElement>(".diff-row")?.id;
+      if (!id) continue;
+      if (!observedRows.has(element)) {
+        rowIds.set(element, id);
+        observedRows.add(element);
+        rowObserver.observe(element);
+      }
+      scheduleMeasurement(element);
+    }
+  };
+  onCleanup(() => {
+    rowObserver.disconnect();
+    focusGeneration += 1;
+    observedRows.clear();
+    pendingMeasurements.clear();
+    if (measurementFrame) cancelAnimationFrame(measurementFrame);
+  });
+  const revealRow = (id: string) => {
+    if (!scroller) return;
+    const index = rows().findIndex((row) => row.id === id);
+    if (index < 0) return;
+    const top = Math.max(0, listTop() + offsets()[index] - (scroller.clientHeight - (offsets()[index + 1] - offsets()[index])) / 2);
+    scroller.scrollTo({ top, behavior: "instant" });
+    setScrollPosition(scroller.scrollTop);
+  };
+  let focusGeneration = 0;
+  const focusRow = (id: string, side?: ReviewSide, onFocus?: () => void) => {
+    const generation = ++focusGeneration;
+    const focus = (remaining: number) => {
+      if (generation !== focusGeneration || !list?.isConnected) return;
+      const row = document.getElementById(id);
+      const buttons = [...(row?.querySelectorAll<HTMLButtonElement>("button.diff-line-number") ?? [])];
+      const button = buttons.find((item) => item.dataset.side === side) ?? buttons.at(-1);
+      if (button) {
+        button.focus({ preventScroll: true });
+        onFocus?.();
+        return;
+      }
+      if (remaining <= 0) return;
+      revealRow(id);
+      requestAnimationFrame(() => focus(remaining - 1));
+    };
+    revealRow(id);
+    requestAnimationFrame(() => focus(12));
+  };
+  onMount(() => {
+    scroller = list?.closest<HTMLElement>(".review-diff-focus") ?? undefined;
+    if (!scroller) return;
+    let width = scroller.clientWidth;
+    const update = () => {
+      if (scroller!.clientWidth !== width) {
+        width = scroller!.clientWidth;
+        setMeasuredHeights({});
+      }
+      setScrollPosition(scroller!.scrollTop);
+      setViewportHeight(scroller!.clientHeight);
+    };
+    scroller.addEventListener("scroll", update, { passive: true });
+    const observer = new ResizeObserver(() => {
+      update();
+      queueMicrotask(reobserveConnectedRows);
+    });
+    observer.observe(scroller);
+    update();
+    props.ref?.({ rows: descriptors, focusRow, revealRow });
+    onCleanup(() => {
+      scroller?.removeEventListener("scroll", update);
+      observer.disconnect();
+      props.ref?.(undefined);
+    });
+  });
   const language = () => languageForPath(ws.selectedFile()?.path ?? "");
   const selectRow = (row: DiffRow, extend = false) => {
     const cell = row.right ?? row.left;
@@ -188,14 +370,15 @@ export function DiffViewer(props: { theme: "dark" | "light"; visualMode: boolean
       <Show when={diff()?.file}>
         <div class="diff-column-labels"><span classList={{ "side-active": ws.active()?.selectedLine?.side === "LEFT" }}>Original · LEFT (h)</span><span classList={{ "side-active": ws.active()?.selectedLine?.side === "RIGHT" }}>{ws.selectedFile()?.path} · RIGHT (l)</span></div>
       </Show>
-      <div class={`diff-rows ${mode() === "unified" ? "unified" : "diff-split"}`}>
+      <div class={`diff-rows ${mode() === "unified" ? "unified" : "diff-split"}`} ref={list}>
         <Show when={!diff.loading} fallback={<div class="diff-loading"><Spinner size={20} label="Loading diff" /></div>}>
           <Show when={diff()?.patch} fallback={<EmptyState title="No text diff" description="Binary, large, or unavailable patches are not rendered as text." />}>
-            <For each={rows()}>
+            <div aria-hidden="true" style={{ height: `${range().top}px`, flex: "none" }} />
+            <For each={visibleRows()}>
               {(row) => row.kind === "hunk" ? (
-                <div class="diff-hunk" id={row.id}><Icon name="chevron-down" size={12} /><code>{row.header}</code></div>
+                <div class="diff-hunk" id={row.id} ref={(element) => observeRow(row, element)}><Icon name="chevron-down" size={12} /><code>{row.header}</code></div>
               ) : (
-                <div class="diff-inline-item">
+                <div class="diff-inline-item" ref={(element) => observeRow(row, element)}>
                   <div class={`diff-row ${row.kind} ${selectedRow(row, currentSelectedLine()) ? `selected ${currentSelectedLine()?.side === "RIGHT" ? "right-active" : "left-active"}` : ""}`} id={row.id} onClick={(event) => selectRow(row, event.shiftKey)}>
                     <Show when={mode() === "split"} fallback={
                       <>
@@ -225,6 +408,7 @@ export function DiffViewer(props: { theme: "dark" | "light"; visualMode: boolean
                 </div>
               )}
             </For>
+            <div aria-hidden="true" style={{ height: `${range().bottom}px`, flex: "none" }} />
           </Show>
         </Show>
       </div>

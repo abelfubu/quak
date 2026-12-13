@@ -1,11 +1,11 @@
 import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import {
-  Badge, Button, CommandPalette, EmptyState, FilterInput, Icon, QuakLogo,
+  Badge, Button, CommandPalette, ConfirmModal, EmptyState, FilterInput, Icon, QuakLogo,
   Input, Modal, Select, Spinner, Textarea, ContextTabs, IconButton, Kbd, type CommandPaletteItem,
 } from "@quak/ui";
 import { ReviewFileTree } from "@quak/review-ui";
 import { commentAnchorIncludes, type ReviewComment, type ReviewEvent, type ReviewSession } from "@quak/review-core";
-import { DiffViewer } from "./components/DiffViewer";
+import { DiffViewer, type DiffViewerHandle } from "./components/DiffViewer";
 import { ReviewStatusBar } from "./components/ReviewStatusBar";
 import { ReviewSettingsModal } from "./components/ReviewSettingsModal";
 import { createReviewAppearance } from "./appearance";
@@ -22,7 +22,7 @@ const HELP = [
   ["f", "Toggle file tree"], ["t", "Flat / folder file list"], ["i", "Toggle inspector"],
   ["c", "Comment on selected line or range"], ["e", "Edit pending comment"],
   ["Shift+Backspace", "Delete pending comment"], ["Escape", "Cancel comment / clear selection"],
-  ["Ctrl+J / Ctrl+K", "Scroll diff"], ["R", "Refresh active review"], ["Cmd+,", "Appearance settings"], ["Cmd+P", "Command palette"],
+  ["Ctrl+J / Ctrl+K", "Scroll diff"], ["R", "Refresh active review"], ["Cmd+W", "Close review tab"], ["Cmd+,", "Appearance settings"], ["Cmd+P", "Command palette"],
 ];
 
 function sourceLabel(session: ReviewSession | undefined): string {
@@ -44,6 +44,7 @@ export default function App() {
   const [help, setHelp] = createSignal(false);
   const [settingsOpen, setSettingsOpen] = createSignal(false);
   const [submitOpen, setSubmitOpen] = createSignal(false);
+  const [closeReviewId, setCloseReviewId] = createSignal<string | null>(null);
   const [commentToDelete, setCommentToDelete] = createSignal<string | null>(null);
   const [reviewBody, setReviewBody] = createSignal("");
   const [reviewEvent, setReviewEvent] = createSignal<ReviewEvent>("comment");
@@ -55,6 +56,7 @@ export default function App() {
   let tree: HTMLDivElement | undefined;
   let filter: HTMLInputElement | undefined;
   let diff: HTMLDivElement | undefined;
+  let diffViewer: DiffViewerHandle | undefined;
   let pendingReview: HTMLElement | undefined;
   let agentRefreshTimer: number | undefined;
   let deepLinkQueue = Promise.resolve();
@@ -91,15 +93,27 @@ export default function App() {
     return `${selected.side} · ${side}${selected.startLine ? `${selected.startLine}–` : ""}${selected.line}`;
   };
 
+  function requestCloseReview(id: string) {
+    const tab = ws.state.tabs.find((item) => item.id === id);
+    if (!tab) return;
+    if (tab.comments.length > 0 || (tab.commentTarget && tab.commentBody.trim())) setCloseReviewId(id);
+    else closeReviewNow(id);
+  }
+  function closeReviewNow(id: string) {
+    ws.close(id);
+    setCloseReviewId(null);
+    if (ws.state.tabs.length === 0) setOpenDialog(true);
+  }
+
   const commands = createMemo<CommandPaletteItem[]>(() => [
     { id: "open", scope: "review", icon: "pullRequest", title: "Open GitHub pull request", meta: "GitHub", keys: "Cmd+O", run: () => { setOpenDialog(true); } },
     { id: "files", scope: "layout", icon: "list", title: "Toggle file tree", meta: "Layout", keys: "f", run: () => { setFilePane((value) => !value); } },
     { id: "flat-files", scope: "layout", icon: "file", title: "Toggle flat file list", meta: "Layout", keys: "t", run: () => { setFlatFiles((value) => !value); } },
-    { id: "inspector", scope: "layout", icon: "view", title: "Toggle inspector", meta: "Layout", keys: "i", run: () => { ws.toggleInspector(); } },
+    { id: "inspector", scope: "layout", icon: "view", title: "Toggle inspector", meta: "Layout", keys: "i", run: () => toggleInspector() },
     { id: "go-comment", scope: "review", icon: "comment", title: "Go to comment", meta: "Review", disabled: fileComments().length === 0, run: () => goToComment() },
     { id: "review-pending", scope: "review", icon: "check", title: "Review pending comments", meta: "Review", disabled: pendingCount() === 0, run: () => reviewPendingComments() },
     { id: "refresh", scope: "review", icon: "refresh", title: "Refresh active review", meta: "Review", keys: "R", disabled: active()?.status !== "ready" || active()?.refreshing, run: () => { void ws.refreshActive(); } },
-    { id: "split", scope: "diff", icon: "columns", title: "Switch split / unified diff", meta: "Diff", keys: "s", run: () => ws.setMode(ws.active()?.mode === "split" ? "unified" : "split") },
+    { id: "split", scope: "diff", icon: "columns", title: "Switch split / unified diff", meta: "Diff", keys: "s", run: toggleDiffMode },
     { id: "whitespace", scope: "diff", icon: "code", title: "Toggle whitespace changes", meta: "Diff", run: ws.toggleWhitespace },
     { id: "viewed", scope: "review", icon: "checkCircle", title: "Toggle viewed file", meta: "Review", keys: "x", run: () => ws.toggleViewed() },
     { id: "comment", scope: "review", icon: "comment", title: "Comment on selected line or range", meta: "Review", keys: "c", disabled: !active()?.selectedLine, run: () => { setVisualMode(false); ws.startComment(); } },
@@ -111,11 +125,19 @@ export default function App() {
   { id: "submit", scope: "review", icon: "check", title: `Submit review (${pendingCount()} pending)`, meta: "Review", keys: "Shift+Return", disabled: active()?.status !== "ready" || active()?.submitting, run: () => openSubmitReview() },
   ]);
 
+  function focusFileTree() {
+    const previousFocus = document.activeElement;
+    requestAnimationFrame(() => {
+      const currentFocus = document.activeElement;
+      if (currentFocus !== previousFocus && currentFocus !== document.body) return;
+      if (!document.querySelector(".modal-backdrop")) tree?.focus();
+    });
+  }
   async function openReview() {
     setSourceError("");
     const match = /^(?:https?:\/\/github\.com\/)?([^/\s]+\/[^/\s]+?)(?:\/pull\/)?[#/](\d+)\/?$/.exec(sourceInput().trim());
     if (!match) { setSourceError("Enter owner/repo#123 or a GitHub pull request URL."); return; }
-    try { await ws.openGithub(match[1], Number(match[2])); setSourceInput(""); if (ws.active()?.status === "ready") setOpenDialog(false); else setSourceError(ws.active()?.error ?? "Review failed to load"); }
+    try { await ws.openGithub(match[1], Number(match[2])); setSourceInput(""); if (ws.active()?.status === "ready") { setOpenDialog(false); focusFileTree(); } else setSourceError(ws.active()?.error ?? "Review failed to load"); }
     catch (error) { setSourceError(error instanceof Error ? error.message : String(error)); }
   }
   function scrollDiff(delta: number) { diff?.scrollBy({ top: delta, behavior: "instant" }); }
@@ -128,11 +150,15 @@ export default function App() {
     if (!comment) return;
     if (!active()?.inspector) ws.toggleInspector();
     ws.selectLine({ path: comment.path, side: comment.side, line: comment.line, startLine: comment.startLine, startSide: comment.startSide });
-    queueMicrotask(() => {
+    const row = diffViewer?.rows().find((item) => comment.side === "LEFT" ? item.leftLine === comment.line : item.rightLine === comment.line);
+    if (row) diffViewer?.focusRow(row.id, comment.side);
+    const focusComment = (remaining: number) => {
       const element = document.querySelector<HTMLElement>(`[data-comment-id="${comment.id}"]`);
-      element?.scrollIntoView({ block: "center", behavior: "instant" });
-      element?.focus({ preventScroll: true });
-    });
+      if (element) { element.focus({ preventScroll: true }); return; }
+      if (remaining <= 0) return;
+      requestAnimationFrame(() => focusComment(remaining - 1));
+    };
+    requestAnimationFrame(() => focusComment(12));
   }
   function reviewPendingComments() {
     if (!pendingCount()) return;
@@ -152,38 +178,33 @@ export default function App() {
   function navigateDiffTo(index: number, extend: boolean, preferredSide?: "LEFT" | "RIGHT") {
     const path = active()?.selectedPath;
     if (!diff || !path) return;
-    const rows = [...diff.querySelectorAll<HTMLElement>(".diff-row")];
+    const rows = diffViewer?.rows() ?? [];
     if (!rows.length) return;
     const selected = active()?.selectedLine;
     const next = Math.max(0, Math.min(rows.length - 1, index));
-    const buttons = [...rows[next].querySelectorAll<HTMLButtonElement>("button.diff-line-number")];
-    const button = buttons.find((item) => item.dataset.side === (preferredSide ?? selected?.side)) ?? buttons.at(-1);
-    if (!button) return;
-    const side = button.dataset.side as "LEFT" | "RIGHT";
-    ws.selectLine({ path, side, line: Number(button.dataset.line) }, extend);
-    button.focus({ preventScroll: true });
-    button.scrollIntoView({ block: "nearest" });
+    const row = rows[next];
+    const preferred = preferredSide ?? selected?.side;
+    const side = preferred === "LEFT" && row.leftLine !== undefined ? "LEFT" : row.rightLine !== undefined ? "RIGHT" : "LEFT";
+    const line = side === "LEFT" ? row.leftLine : row.rightLine;
+    if (line === undefined) return;
+    ws.selectLine({ path, side, line }, extend);
+    diffViewer?.focusRow(row.id, side);
   }
   function switchDiffSide(side: "LEFT" | "RIGHT") {
     const selected = active()?.selectedLine;
     if (!selected) { navigateDiffTo(0, false, side); return; }
-    const row = [...(diff?.querySelectorAll<HTMLElement>(".diff-row") ?? [])].find((item) =>
-      [...item.querySelectorAll<HTMLButtonElement>("button.diff-line-number")].some((button) =>
-        button.dataset.side === selected.side && Number(button.dataset.line) === selected.line));
-    const button = row?.querySelector<HTMLButtonElement>(`button.diff-line-number[data-side="${side}"]`);
-    if (!button) return;
+    const row = diffViewer?.rows().find((row) => selected.side === "LEFT" ? row.leftLine === selected.line : row.rightLine === selected.line);
+    const line = side === "LEFT" ? row?.leftLine : row?.rightLine;
+    if (!row || line === undefined) return;
     setVisualMode(false);
-    ws.selectLine({ path: selected.path, side, line: Number(button.dataset.line) });
-    button.focus({ preventScroll: true });
+    ws.selectLine({ path: selected.path, side, line });
+    diffViewer?.focusRow(row.id, side, revealActiveCode);
   }
   function navigateDiff(delta: number, extend: boolean) {
     if (!diff) return;
-    const rows = [...diff.querySelectorAll<HTMLElement>(".diff-row")];
+    const rows = diffViewer?.rows() ?? [];
     const selected = active()?.selectedLine;
-    const current = selected ? rows.findIndex((row) =>
-      [...row.querySelectorAll<HTMLButtonElement>("button.diff-line-number")].some((button) =>
-        button.dataset.side === selected.side && Number(button.dataset.line) === selected.line),
-    ) : -1;
+    const current = selected ? rows.findIndex((row) => selected.side === "LEFT" ? row.leftLine === selected.line : row.rightLine === selected.line) : -1;
     navigateDiffTo(current < 0 ? (delta > 0 ? 0 : rows.length - 1) : current + delta, extend);
   }
   function clearGPending() {
@@ -192,11 +213,42 @@ export default function App() {
     if (gTimer) clearTimeout(gTimer);
     gTimer = undefined;
   }
+  function toggleDiffMode() {
+    ws.setMode(ws.active()?.mode === "split" ? "unified" : "split");
+    focusDiffSelection();
+  }
+  function toggleInspector() {
+    const restoreDiff = document.activeElement instanceof HTMLElement && !!document.activeElement.closest(".review-diff-focus");
+    ws.toggleInspector();
+    if (restoreDiff) focusDiffSelection();
+  }
+
+  function revealActiveCode() {
+    if (!diff) return;
+    const row = document.activeElement instanceof HTMLElement ? document.activeElement.closest(".diff-row") : null;
+    const codes = row ? [...row.querySelectorAll<HTMLElement>(".diff-code")] : [];
+    const code = ws.active()?.selectedLine?.side === "LEFT" ? codes[0] : codes.at(-1);
+    if (!code) return;
+    const gutter = row?.querySelector<HTMLElement>(".diff-line-number.selected");
+    const bounds = diff.getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(code);
+    const content = range.getBoundingClientRect();
+    range.detach();
+    const left = Math.max(bounds.left + 8, (gutter?.getBoundingClientRect().right ?? bounds.left) + 12);
+    const right = bounds.right - 16;
+    let scrollLeft = diff.scrollLeft;
+    if (content.right > right) scrollLeft += content.right - right;
+    else if (content.left < left) scrollLeft -= left - content.left;
+    if (scrollLeft !== diff.scrollLeft) diff.scrollTo({ left: Math.max(0, scrollLeft), behavior: "instant" });
+  }
+
   function focusDiffSelection() {
     const selected = active()?.selectedLine;
     queueMicrotask(() => {
-      const button = selected ? diff?.querySelector<HTMLButtonElement>(`button.diff-line-number[data-side="${selected.side}"][data-line="${selected.line}"]`) : null;
-      (button ?? diff)?.focus({ preventScroll: true });
+      const row = selected && diffViewer?.rows().find((item) => selected.side === "LEFT" ? item.leftLine === selected.line : item.rightLine === selected.line);
+      if (row) diffViewer?.focusRow(row.id, selected?.side, revealActiveCode);
+      else diff?.focus({ preventScroll: true });
     });
   }
   async function saveComment() {
@@ -247,9 +299,14 @@ export default function App() {
     });
   }
   function onKeyDown(event: KeyboardEvent) {
-    if (document.querySelector(".modal-backdrop")) return;
     const key = event.key.toLowerCase();
     const mod = event.metaKey || event.ctrlKey;
+    if (mod && key === "w") {
+      event.preventDefault();
+      if (!document.querySelector(".modal-backdrop") && active()) requestCloseReview(active()!.id);
+      return;
+    }
+    if (document.querySelector(".modal-backdrop")) return;
     const typing = event.target instanceof HTMLElement && !!event.target.closest("input,textarea,[contenteditable=true]");
     if (mod && key === "p") { event.preventDefault(); setPalette(true); return; }
     if (mod && key === "o") { event.preventDefault(); setOpenDialog(true); return; }
@@ -303,8 +360,8 @@ export default function App() {
     if (key === "/") { event.preventDefault(); filter?.focus(); }
     else if (key === "f") { event.preventDefault(); setFilePane((value) => !value); }
     else if (key === "t") { event.preventDefault(); setFlatFiles((value) => !value); }
-    else if (key === "i") { event.preventDefault(); ws.toggleInspector(); }
-    else if (key === "s") { event.preventDefault(); ws.setMode(ws.active()?.mode === "split" ? "unified" : "split"); }
+    else if (key === "i") { event.preventDefault(); toggleInspector(); }
+    else if (key === "s") { event.preventDefault(); toggleDiffMode(); }
     else if (key === "c") { event.preventDefault(); setVisualMode(false); ws.startComment(); }
     else if (key === "e") { event.preventDefault(); editCommentAction(); }
     else if (key === "backspace" && event.shiftKey) { event.preventDefault(); deleteCommentAction(); }
@@ -328,6 +385,7 @@ export default function App() {
         if (ws.active()?.status === "ready") {
           setSourceError("");
           setOpenDialog(false);
+          focusFileTree();
         } else {
           setSourceError(ws.active()?.error ?? "Review failed to load");
           setOpenDialog(true);
@@ -392,7 +450,7 @@ export default function App() {
           }))}
           active={ws.state.activeId}
           onChange={(id) => { setVisualMode(false); ws.activate(id); }}
-          onClose={(id) => { setVisualMode(false); ws.close(id); }}
+          onClose={(id) => { setVisualMode(false); requestCloseReview(id); }}
         />
         <IconButton icon="settings" size="sm" label="Appearance settings" onClick={() => setSettingsOpen(true)} />
         <Button variant="ghost" size="sm" onClick={() => setOpenDialog(true)}><Icon name="plus" size={14} /> Open review <kbd>Cmd+O</kbd></Button>
@@ -427,7 +485,7 @@ export default function App() {
                   </aside>
                 </Show>
                 <div class="review-diff-focus" ref={diff} tabIndex={-1} aria-label="Diff viewer">
-                  <DiffViewer theme={appearance.resolved()} visualMode={visualMode()} onSaveComment={saveComment} onCancelComment={cancelComment} onEditComment={editCommentAction} onDeleteComment={deleteCommentAction} />
+                  <DiffViewer theme={appearance.resolved()} visualMode={visualMode()} ref={(handle) => { diffViewer = handle; }} onSaveComment={saveComment} onCancelComment={cancelComment} onEditComment={editCommentAction} onDeleteComment={deleteCommentAction} />
                 </div>
                 <Show when={tab().inspector}>
                   <aside class="review-inspector" aria-label="Review inspector">
@@ -474,6 +532,15 @@ export default function App() {
           </div>
         </div>
       </Modal>
+      <ConfirmModal
+        open={Boolean(closeReviewId())}
+        title="Close review?"
+        message="This review has pending or in-progress comments. They stay on this device and will be restored when you reopen the review."
+        confirmLabel="Close review"
+        danger
+        onConfirm={() => { if (closeReviewId()) closeReviewNow(closeReviewId()!); }}
+        onClose={() => setCloseReviewId(null)}
+      />
       <CommandPalette open={palette()} items={commands()} scopes={SCOPES} onClose={() => setPalette(false)} title="Command Palette" placeholder="Search commands…" variant="gh" />
       <Modal open={help()} title="Review keyboard shortcuts" width={520} onClose={() => setHelp(false)}>
         <div class="review-help"><For each={HELP}>{([keys, label]) => <div><kbd>{keys}</kbd><span>{label}</span></div>}</For></div>

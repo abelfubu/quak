@@ -85,6 +85,7 @@ test("loads a review, renders the mockup, and supports review shortcuts", async 
   await expect(page.locator(".diff-row")).not.toHaveCount(0);
   await expect(page.getByRole("treeitem", { name: /^src/ })).toBeVisible();
   await expect(page.getByRole("treeitem", { name: /^components/ })).toBeVisible();
+  await expect(page.getByRole("tree")).toBeFocused();
   await page.getByRole("button", { name: "Show flat file list", exact: true }).click();
   await expect(page.locator(".tree-label-detail", { hasText: "src/components" })).toBeVisible();
   await expect(page.getByRole("treeitem", { name: "components", exact: true })).toHaveCount(0);
@@ -96,7 +97,8 @@ test("loads a review, renders the mockup, and supports review shortcuts", async 
   const renderedRows = await page.locator(".diff-code").count();
   const highlightedRows = await page.locator(".diff-highlight").count();
   expect(highlightedRows).toBeLessThan(renderedRows);
-  await expect(page.locator(".diff-inline-item").first()).toHaveCSS("content-visibility", "auto");
+  await expect(page.locator(".diff-inline-item").first()).toHaveCSS("content-visibility", "visible");
+  await expect(page.locator(".review-diff-focus")).toHaveCSS("overflow-anchor", "none");
   const footerBounds = await page.getByLabel("Review status").boundingBox();
   expect(footerBounds).not.toBeNull();
   expect(Math.round(footerBounds!.y + footerBounds!.height)).toBe(await page.evaluate(() => window.innerHeight));
@@ -325,6 +327,7 @@ test("loads a review, renders the mockup, and supports review shortcuts", async 
   await page.keyboard.press("g");
   await expect(page.locator(".review-pending-chord")).toHaveCount(0);
   await expect(page.locator(".diff-row").first()).toHaveClass(/selected/);
+  await expect(page.locator(".diff-row").first().locator("button.diff-line-number").last()).toBeFocused();
   await page.keyboard.press("v");
   await expect(page.getByLabel("Vim mode")).toHaveText("VISUAL");
   await page.keyboard.press("j");
@@ -416,6 +419,20 @@ test("opens an agent handoff and returns comment-only feedback", async ({ page }
   await expect(page.locator(".review-source-strip")).toContainText("Updated agent handoff", { timeout: 7000 });
   await expect(page.getByRole("treeitem", { name: /new-file\.ts/ })).toBeVisible();
   await expect(page.locator(".review-comment")).toContainText("Agent feedback");
+  await page.keyboard.press("Meta+w");
+  const closeDialog = page.getByRole("dialog", { name: "Close review?" });
+  await expect(closeDialog).toBeVisible();
+  await expect(closeDialog).toContainText("restored when you reopen");
+  await page.keyboard.press("Escape");
+  await expect(closeDialog).toHaveCount(0);
+  await page.keyboard.press("Meta+w");
+  await closeDialog.getByRole("button", { name: "Close review", exact: true }).click();
+  await expect(page.getByRole("tab", { name: /example/ })).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "Open GitHub pull request" })).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("quak:deep-link", {
+    detail: "quak://review/open?source=agent&review=example&origin=quak-agent",
+  })));
+  await expect(page.locator(".review-comment")).toContainText("Agent feedback");
   await page.locator(".diff-code.added").first().click();
   await page.keyboard.press("c");
   await page.getByRole("textbox", { name: "Pending comment", exact: true }).fill("Unsaved editor");
@@ -442,4 +459,8 @@ test("opens an agent handoff and returns comment-only feedback", async ({ page }
   const submission = await page.evaluate(() => (window as unknown as { __agentSubmission: { commitId: string; comments: unknown[] } }).__agentSubmission);
   expect(submission.commitId).toBe("agent-head");
   expect(submission.comments).toHaveLength(1);
+  await page.keyboard.press("Meta+w");
+  await expect(page.getByRole("tab", { name: /example/ })).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "Close review?" })).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "Open GitHub pull request" })).toBeVisible();
 });
