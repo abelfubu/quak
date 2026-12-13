@@ -183,6 +183,35 @@ describe("agent deep links", () => {
     expect(localStorage.getItem(REVIEW_DRAFTS_STORAGE_KEY)).toContain("Draft for other");
   });
 
+  it("ignores stale loads and refreshes after a tab is closed and reopened", async () => {
+    let resolveOld!: (session: ReviewSession) => void;
+    const oldSession = { ...session, id: "agent:demo", title: "Old", source: { kind: "agent", reviewId: "demo" } as const };
+    const newSession = { ...oldSession, title: "New" };
+    const load = vi.fn<ReviewProvider["load"]>()
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveOld = resolve; }))
+      .mockResolvedValueOnce(newSession);
+    let resolveRefresh!: (session: ReviewSession) => void;
+    const refresh = vi.fn<ReviewProvider["refresh"]>().mockImplementation(() => new Promise((resolve) => { resolveRefresh = resolve; }));
+    const store = createReviewWorkspace({ ...provider, load, refresh });
+
+    const oldOpen = store.openAgent("demo");
+    store.close("agent:demo");
+    const reopened = store.openAgent("demo");
+    await reopened;
+    resolveOld(oldSession);
+    await oldOpen;
+    expect(store.active()?.session?.title).toBe("New");
+
+    const refreshing = store.refreshActive();
+    store.close("agent:demo");
+    load.mockResolvedValue({ ...newSession, title: "Latest" });
+    await store.openAgent("demo");
+    resolveRefresh({ ...newSession, title: "Stale refresh" });
+    await expect(refreshing).resolves.toBe(false);
+    expect(store.active()?.session?.title).toBe("Latest");
+    expect(store.active()?.refreshing).toBeFalsy();
+  });
+
   it("retries a failed handoff when the same deep link is opened again", async () => {
     const agentSession: ReviewSession = {
       ...session, id: "agent:demo", title: "Agent handoff",

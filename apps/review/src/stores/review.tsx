@@ -155,6 +155,12 @@ export function createReviewWorkspace(provider: ReviewProvider) {
 
   let persistenceReady = false;
   let nextDiffRequest = 0;
+  const sourceVersions = new Map<string, number>();
+  const nextSourceVersion = (id: string) => {
+    const version = (sourceVersions.get(id) ?? 0) + 1;
+    sourceVersions.set(id, version);
+    return version;
+  };
   let saveScheduled = false;
   let pendingWorkspace: PersistedWorkspace | null = null;
   createEffect(() => {
@@ -262,15 +268,16 @@ export function createReviewWorkspace(provider: ReviewProvider) {
       comments: readComments(id), commentTarget: null, commentBody: "", commentSaving: false, submitting: false,
     });
     setState("activeId", id);
-    await loadSource(id, source);
+    await loadSource(id, source, nextSourceVersion(id));
   }
 
-  async function loadSource(id: string, source: ReviewSource) {
+  async function loadSource(id: string, source: ReviewSource, version: number) {
     try {
       const session = await provider.load(source);
+      if (sourceVersions.get(id) !== version) return;
       setSession(id, session);
     } catch (error) {
-      update(id, { status: "error", error: error instanceof Error ? error.message : String(error) });
+      if (sourceVersions.get(id) === version) update(id, { status: "error", error: error instanceof Error ? error.message : String(error) });
     }
   }
 
@@ -314,15 +321,17 @@ export function createReviewWorkspace(provider: ReviewProvider) {
     const tab = active();
     if (!tab?.session || tab.refreshing) return false;
     update(tab.id, { refreshing: true, refreshError: undefined });
+    const version = nextSourceVersion(tab.id);
     try {
       const session = await provider.refresh(tab.session);
       const revision = sessionRevision(session);
       const current = state.tabs.find((item) => item.id === tab.id);
-      if (current && current.fileRevision !== revision) setSession(tab.id, session);
+      if (!current || sourceVersions.get(tab.id) !== version) return false;
+      if (current.fileRevision !== revision) setSession(tab.id, session);
       update(tab.id, { refreshing: false });
       return true;
     } catch (error) {
-      update(tab.id, { refreshing: false, refreshError: error instanceof Error ? error.message : String(error) });
+      if (sourceVersions.get(tab.id) === version) update(tab.id, { refreshing: false, refreshError: error instanceof Error ? error.message : String(error) });
       return false;
     }
   }
@@ -344,7 +353,7 @@ export function createReviewWorkspace(provider: ReviewProvider) {
         }]);
       }
       setState("activeId", workspace.activeId);
-      for (const tab of workspace.tabs) if (tab.source) void loadSource(reviewSessionId(tab.source), tab.source);
+      for (const tab of workspace.tabs) if (tab.source) void loadSource(reviewSessionId(tab.source), tab.source, nextSourceVersion(reviewSessionId(tab.source)));
     },
     state,
     active,
@@ -353,6 +362,7 @@ export function createReviewWorkspace(provider: ReviewProvider) {
     openAgent,
     refreshActive,
     close(id: string) {
+      nextSourceVersion(id);
       const index = state.tabs.findIndex((tab) => tab.id === id);
       setState("tabs", (tabs) => tabs.filter((tab) => tab.id !== id));
       if (state.activeId === id) setState("activeId", state.tabs[index]?.id ?? state.tabs[index - 1]?.id ?? null);
