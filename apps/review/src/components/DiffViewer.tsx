@@ -1,4 +1,4 @@
-import { createResource, createSignal, For, onCleanup, onMount, Show } from "solid-js";
+import { createMemo, createResource, createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import { Button, EmptyState, highlightCode, Icon, Spinner, Textarea } from "@quak/ui";
 import { commentAnchorIncludes, normalizeCommentAnchor, type ReviewComment, type ReviewCommentAnchor, type ReviewSide } from "@quak/review-core";
 import { languageForPath, parseDiff, type DiffCell } from "../lib/diff";
@@ -44,19 +44,18 @@ function DiffCode(props: { cell?: DiffCell; language: string; theme: "dark" | "l
   );
 }
 
-function LineNumber(props: { cell?: DiffCell; side: ReviewSide }) {
+function LineNumber(props: { cell?: DiffCell; side: ReviewSide; path: string; selectedLine?: ReviewCommentAnchor; comments: ReviewComment[] }) {
   const ws = useReviewWorkspace();
-  const anchor = (): ReviewCommentAnchor | undefined => props.cell && ws.selectedFile()
-    ? { path: ws.selectedFile()!.path, side: props.side, line: props.cell.line }
+  const anchor = (): ReviewCommentAnchor | undefined => props.cell
+    ? { path: props.path, side: props.side, line: props.cell.line }
     : undefined;
   const selected = () => {
-    const line = ws.active()?.selectedLine;
     const target = anchor();
-    return !!line && !!target && commentAnchorIncludes(line, target.path, target.side, target.line);
+    return !!props.selectedLine && !!target && commentAnchorIncludes(props.selectedLine, target.path, target.side, target.line);
   };
   const commentCount = () => {
     const target = anchor();
-    return target ? tabComments(ws.active()).filter((comment) => commentAnchorIncludes(comment, target.path, target.side, target.line)).length : 0;
+    return target ? props.comments.filter((comment) => commentAnchorIncludes(comment, target.path, target.side, target.line)).length : 0;
   };
   return props.cell ? (
     <button
@@ -139,15 +138,20 @@ export function DiffViewer(props: { theme: "dark" | "light"; visualMode: boolean
     return tab?.session && file ? `${tab.id}:${file.path}` : null;
   };
   const [diff] = createResource(source, () => ws.loadDiff());
-  const rows = () => parseDiff(diff()?.patch ?? "", ws.active()?.mode, ws.active()?.hideWhitespace);
+  const mode = createMemo(() => ws.active()?.mode);
+  const hideWhitespace = createMemo(() => ws.active()?.hideWhitespace);
+  const rows = createMemo(() => parseDiff(diff()?.patch ?? "", mode(), hideWhitespace()));
   const language = () => languageForPath(ws.selectedFile()?.path ?? "");
   const selectRow = (row: DiffRow, extend = false) => {
     const cell = row.right ?? row.left;
     const file = ws.selectedFile();
     if (cell && file) ws.selectLine({ path: file.path, side: row.right ? "RIGHT" : "LEFT", line: cell.line }, extend);
   };
-  const selectedRow = (row: DiffRow) => {
-    const selected = ws.active()?.selectedLine;
+  const currentSelectedLine = createMemo(() => ws.active()?.selectedLine);
+  const commentTarget = createMemo(() => ws.active()?.commentTarget);
+  const comments = createMemo(() => tabComments(ws.active()));
+  const editingCommentId = createMemo(() => ws.active()?.editingCommentId);
+  const selectedRow = (row: DiffRow, selected = currentSelectedLine()) => {
     return !!selected && [row.left && { cell: row.left, side: "LEFT" }, row.right && { cell: row.right, side: "RIGHT" }]
       .some((item) => item && commentAnchorIncludes(selected, ws.selectedFile()?.path ?? "", item.side as ReviewSide, item.cell.line));
   };
@@ -156,10 +160,10 @@ export function DiffViewer(props: { theme: "dark" | "light"; visualMode: boolean
     const cell = anchor.side === "LEFT" ? row.left : row.right;
     return cell?.line === anchor.line;
   };
-  const commentsForRow = (row: DiffRow, side?: ReviewSide) => tabComments(ws.active()).filter((comment) =>
-    comment.id !== ws.active()?.editingCommentId && (!side || comment.side === side) && matchesRow(comment, row)) ?? [];
+  const commentsForRow = (row: DiffRow, side?: ReviewSide) => comments().filter((comment) =>
+    comment.id !== editingCommentId() && (!side || comment.side === side) && matchesRow(comment, row)) ?? [];
   const editorForRow = (row: DiffRow, side?: ReviewSide) => {
-    const target = ws.active()?.commentTarget;
+    const target = commentTarget();
     return !!target && (!side || target.side === side) && matchesRow(target, row);
   };
 
@@ -184,7 +188,7 @@ export function DiffViewer(props: { theme: "dark" | "light"; visualMode: boolean
       <Show when={diff()?.file}>
         <div class="diff-column-labels"><span classList={{ "side-active": ws.active()?.selectedLine?.side === "LEFT" }}>Original · LEFT (h)</span><span classList={{ "side-active": ws.active()?.selectedLine?.side === "RIGHT" }}>{ws.selectedFile()?.path} · RIGHT (l)</span></div>
       </Show>
-      <div class={`diff-rows ${ws.active()?.mode === "unified" ? "unified" : "diff-split"}`}>
+      <div class={`diff-rows ${mode() === "unified" ? "unified" : "diff-split"}`}>
         <Show when={!diff.loading} fallback={<div class="diff-loading"><Spinner size={20} label="Loading diff" /></div>}>
           <Show when={diff()?.patch} fallback={<EmptyState title="No text diff" description="Binary, large, or unavailable patches are not rendered as text." />}>
             <For each={rows()}>
@@ -192,21 +196,21 @@ export function DiffViewer(props: { theme: "dark" | "light"; visualMode: boolean
                 <div class="diff-hunk" id={row.id}><Icon name="chevron-down" size={12} /><code>{row.header}</code></div>
               ) : (
                 <div class="diff-inline-item">
-                  <div class={`diff-row ${row.kind} ${selectedRow(row) ? "selected" : ""}`} id={row.id} onClick={(event) => selectRow(row, event.shiftKey)}>
-                    <Show when={ws.active()?.mode === "split"} fallback={
+                  <div class={`diff-row ${row.kind} ${selectedRow(row, currentSelectedLine()) ? `selected ${currentSelectedLine()?.side === "RIGHT" ? "right-active" : "left-active"}` : ""}`} id={row.id} onClick={(event) => selectRow(row, event.shiftKey)}>
+                    <Show when={mode() === "split"} fallback={
                       <>
-                        <LineNumber cell={row.left} side="LEFT" />
-                        <LineNumber cell={row.right} side="RIGHT" />
+                        <LineNumber cell={row.left} side="LEFT" path={ws.selectedFile()?.path ?? ""} selectedLine={currentSelectedLine()} comments={comments()} />
+                        <LineNumber cell={row.right} side="RIGHT" path={ws.selectedFile()?.path ?? ""} selectedLine={currentSelectedLine()} comments={comments()} />
                         <DiffCode cell={row.right ?? row.left} language={language()} theme={props.theme} />
                       </>
                     }>
-                      <LineNumber cell={row.left} side="LEFT" />
+                      <LineNumber cell={row.left} side="LEFT" path={ws.selectedFile()?.path ?? ""} selectedLine={currentSelectedLine()} comments={comments()} />
                       <DiffCode cell={row.left} language={language()} theme={props.theme} />
-                      <LineNumber cell={row.right} side="RIGHT" />
+                      <LineNumber cell={row.right} side="RIGHT" path={ws.selectedFile()?.path ?? ""} selectedLine={currentSelectedLine()} comments={comments()} />
                       <DiffCode cell={row.right} language={language()} theme={props.theme} />
                     </Show>
                   </div>
-                  <For each={ws.active()?.mode === "unified" ? [undefined] : (["LEFT", "RIGHT"] as const)}>
+                  <For each={mode() === "unified" ? [undefined] : (["LEFT", "RIGHT"] as const)}>
                     {(side) => (
                       <Show when={editorForRow(row, side) || commentsForRow(row, side).length > 0}>
                         <div class={`diff-inline-feedback ${side ? side.toLowerCase() : "unified-feedback"}`}>

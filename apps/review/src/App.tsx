@@ -1,7 +1,7 @@
-import { createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import {
   Badge, Button, CommandPalette, EmptyState, FilterInput, Icon, QuakLogo,
-  Input, Modal, Select, Spinner, Textarea, ContextTabs, IconButton, type CommandPaletteItem,
+  Input, Modal, Select, Spinner, Textarea, ContextTabs, IconButton, Kbd, type CommandPaletteItem,
 } from "@quak/ui";
 import { ReviewFileTree } from "@quak/review-ui";
 import { commentAnchorIncludes, type ReviewComment, type ReviewEvent, type ReviewSession } from "@quak/review-core";
@@ -35,10 +35,11 @@ function sourceLabel(session: ReviewSession | undefined): string {
 export default function App() {
   const appearance = createReviewAppearance();
   const ws = useReviewWorkspace();
-  const [openDialog, setOpenDialog] = createSignal(true);
+  const [openDialog, setOpenDialog] = createSignal(ws.state.tabs.length === 0);
   const [sourceInput, setSourceInput] = createSignal("");
   const [sourceError, setSourceError] = createSignal("");
-  const [flatFiles, setFlatFiles] = createSignal(false);
+  const flatFiles = () => active()?.flatFiles ?? false;
+  const setFlatFiles = (update: (current: boolean) => boolean) => ws.setFlatFiles(update(flatFiles()));
   const [palette, setPalette] = createSignal(false);
   const [help, setHelp] = createSignal(false);
   const [settingsOpen, setSettingsOpen] = createSignal(false);
@@ -71,6 +72,12 @@ export default function App() {
   });
   const allComments = createMemo(() => [...(active()?.session?.comments ?? []), ...(active()?.comments ?? [])]);
   const fileComments = createMemo(() => allComments().filter((comment) => comment.path === active()?.selectedPath));
+  createEffect(() => {
+    if (ws.active()?.status === "ready") {
+      setSourceError("");
+      setOpenDialog(false);
+    }
+  });
 
   const viewedCount = createMemo(() => {
     const tab = active();
@@ -247,7 +254,9 @@ export default function App() {
     if (mod && key === "p") { event.preventDefault(); setPalette(true); return; }
     if (mod && key === "o") { event.preventDefault(); setOpenDialog(true); return; }
     if (mod && key === ",") { event.preventDefault(); setSettingsOpen(true); return; }
-    if (!typing && event.shiftKey && key === "enter" && active()?.status === "ready") { event.preventDefault(); openSubmitReview(); return; }
+    if (event.shiftKey && key === "enter" && active()?.status === "ready" && !(event.target instanceof HTMLElement && event.target.closest("textarea"))) {
+      event.preventDefault(); openSubmitReview(); return;
+    }
     if (event.ctrlKey && event.shiftKey && key === "r") { event.preventDefault(); void ws.refreshActive(); return; }
     if (event.ctrlKey && key === "h") { event.preventDefault(); tree?.focus(); return; }
     if (event.ctrlKey && key === "l") { event.preventDefault(); diff?.focus(); return; }
@@ -331,6 +340,7 @@ export default function App() {
   }
 
   onMount(() => {
+    ws.restore();
     window.addEventListener("keydown", onKeyDown, true);
     agentRefreshTimer = window.setInterval(() => {
       if (document.visibilityState !== "visible" || active()?.session?.source.kind !== "agent") return;
@@ -445,13 +455,13 @@ export default function App() {
       </Modal>
       <ReviewSettingsModal open={settingsOpen()} onClose={() => setSettingsOpen(false)} settings={appearance.settings} resolved={appearance.resolved} onUpdate={appearance.update} />
       <Modal open={submitOpen()} title={isAgent() ? "Send agent feedback" : "Submit GitHub review"} width={560} onClose={() => { if (!active()?.submitting) setSubmitOpen(false); }}>
-        <form class="review-submit-form" onSubmit={(event) => { event.preventDefault(); void submitReview(); }}>
+        <form class="review-submit-form" onSubmit={(event) => { event.preventDefault(); void submitReview(); }} onKeyDown={(event) => { if ((event.metaKey || event.ctrlKey) && event.key === "Enter") { event.preventDefault(); event.currentTarget.requestSubmit(); } }}>
           <p>{isAgent() ? "Return this feedback to the agent through its local handoff file." : "Publish this review and its pending comments to"} <strong>{sourceLabel(active()?.session)}</strong>.</p>
-          <Textarea label="Review summary" value={reviewBody()} onInput={(event) => setReviewBody(event.currentTarget.value)} rows={4} required={reviewEvent() === "request-changes"} placeholder={reviewEvent() === "request-changes" ? "Explain the required changes…" : "Add an overall review summary (optional with comments)…"} onKeyDown={(event) => { if ((event.metaKey || event.ctrlKey) && event.key === "Enter") { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} />
+          <Textarea label="Review summary" value={reviewBody()} onInput={(event) => setReviewBody(event.currentTarget.value)} rows={4} autofocus required={reviewEvent() === "request-changes"} placeholder={reviewEvent() === "request-changes" ? "Explain the required changes…" : "Add an overall review summary (optional with comments)…"} />
           <Select label="Review decision" value={reviewEvent()} onChange={(value) => setReviewEvent(value as ReviewEvent)} options={reviewOptions()} disabled={active()?.submitting} />
           <Show when={active()?.comments.length}><div class="review-submit-comments"><h3>Pending comments <Badge variant="outline">{pendingCount()}</Badge></h3><For each={active()?.comments}>{(comment) => <div><code>{comment.path}:{comment.line}</code><p>{comment.body}</p></div>}</For></div></Show>
           <Show when={active()?.submissionError}><p class="review-submit-error" role="alert">{active()?.submissionError}</p></Show>
-          <div class="review-submit-actions"><Button type="button" variant="ghost" onClick={() => setSubmitOpen(false)} disabled={active()?.submitting}>Cancel</Button><Button type="submit" variant="primary" disabled={active()?.submitting}>{active()?.submitting ? (isAgent() ? "Writing feedback…" : "Publishing to GitHub…") : (isAgent() ? "Send feedback" : "Publish review")}</Button></div>
+          <div class="review-submit-actions"><Button type="button" variant="ghost" onClick={() => setSubmitOpen(false)} disabled={active()?.submitting}>Cancel <Kbd keys="Esc" size="sm" /></Button><Button type="submit" variant="primary" disabled={active()?.submitting}>{active()?.submitting ? (isAgent() ? "Writing feedback…" : "Publishing to GitHub…") : (isAgent() ? "Send feedback" : "Publish review")} <Kbd keys="Cmd+Enter" size="sm" /></Button></div>
         </form>
       </Modal>
       <Modal open={!!commentToDelete()} title="Delete GitHub comment?" width={420} onClose={() => { if (!active()?.commentSaving) setCommentToDelete(null); }}>

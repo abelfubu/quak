@@ -1,4 +1,4 @@
-import { createContext, createMemo, useContext, type JSX } from "solid-js";
+import { createContext, createEffect, createMemo, useContext, type JSX } from "solid-js";
 import { createStore } from "solid-js/store";
 import {
   reviewSessionId,
@@ -17,6 +17,7 @@ import type { DiffMode } from "../lib/diff";
 
 export interface ReviewTab {
   id: string;
+  source?: ReviewSource;
   status: "loading" | "ready" | "error";
   session?: ReviewSession;
   error?: string;
@@ -24,6 +25,7 @@ export interface ReviewTab {
   expanded: Set<string>;
   viewed: Set<string>;
   filter: string;
+  flatFiles?: boolean;
   mode: DiffMode;
   hideWhitespace: boolean;
   inspector: boolean;
@@ -38,6 +40,7 @@ export interface ReviewTab {
   refreshing?: boolean;
   refreshError?: string;
   fileRevision?: number;
+  draftsHydrated?: boolean;
   submissionError?: string;
   lastSubmissionUrl?: string;
 }
@@ -48,6 +51,69 @@ interface Workspace {
 }
 
 export const REVIEW_COMMENTS_STORAGE_KEY = "quak.review.comments.v1";
+export const REVIEW_WORKSPACE_STORAGE_KEY = "quak.review.workspace.v1";
+export const REVIEW_DRAFTS_STORAGE_KEY = "quak.review.drafts.v1";
+
+interface PersistedWorkspace {
+  version: 1;
+  activeId: string | null;
+  tabs: Array<Pick<ReviewTab, "source" | "selectedPath" | "flatFiles" | "mode" | "hideWhitespace" | "inspector"> & { expanded: string[]; viewed: string[] }>;
+}
+
+interface ReviewDraft {
+  version: 1;
+  target: ReviewCommentAnchor;
+  body: string;
+  editingCommentId?: string;
+  kind: "pending" | "submitted";
+}
+
+function readDrafts(): Record<string, ReviewDraft> {
+  try {
+    const stored = JSON.parse(localStorage.getItem(REVIEW_DRAFTS_STORAGE_KEY) ?? "{}");
+    return stored && typeof stored === "object" && !Array.isArray(stored) ? stored : {};
+  } catch {
+    return {};
+  }
+}
+
+function readDraft(id: string, session: ReviewSession): Partial<ReviewTab> | undefined {
+  const draft = readDrafts()[id];
+  if (!draft || typeof draft.body !== "string" || (draft.kind !== "pending" && draft.kind !== "submitted")) return undefined;
+  if (draft.kind === "submitted" && (!draft.editingCommentId || !session.comments.some((comment) => comment.id === draft.editingCommentId && comment.state !== "pending"))) return undefined;
+  try {
+    return {
+      commentTarget: normalizeCommentAnchor(draft.target),
+      commentBody: draft.body,
+      editingCommentId: draft.editingCommentId,
+      commentError: undefined,
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+function clearStoredDraft(id: string) {
+  try {
+    const drafts = readDrafts();
+    if (!(id in drafts)) return;
+    delete drafts[id];
+    if (Object.keys(drafts).length) localStorage.setItem(REVIEW_DRAFTS_STORAGE_KEY, JSON.stringify(drafts));
+    else localStorage.removeItem(REVIEW_DRAFTS_STORAGE_KEY);
+  } catch { /* The visible editor is already closed. */ }
+}
+
+function draftSignature(tab: ReviewTab | undefined): string {
+  if (!tab?.commentTarget || tab.commentBody === undefined) return "";
+  return JSON.stringify({ target: tab.commentTarget, body: tab.commentBody, editingCommentId: tab.editingCommentId });
+}
+
+function readWorkspace(): PersistedWorkspace | null {
+  try {
+    const value = JSON.parse(localStorage.getItem(REVIEW_WORKSPACE_STORAGE_KEY) ?? "null") as PersistedWorkspace | null;
+    return value?.version === 1 && Array.isArray(value.tabs) ? value : null;
+  } catch { return null; }
+}
 
 function isPendingComment(value: unknown): value is ReviewComment {
   if (!value || typeof value !== "object") return false;
@@ -86,6 +152,62 @@ export function createReviewWorkspace(provider: ReviewProvider) {
     if (state.activeId) update(state.activeId, patch);
   };
 
+  let persistenceReady = false;
+  let saveScheduled = false;
+  let pendingWorkspace: PersistedWorkspace | null = null;
+  createEffect(() => {
+    const workspace: PersistedWorkspace = {
+      version: 1, activeId: state.activeId,
+      tabs: state.tabs.filter((tab) => tab.source).map((tab) => ({
+        source: tab.source!, selectedPath: tab.selectedPath, flatFiles: tab.flatFiles,
+        expanded: [...tab.expanded], viewed: [...tab.viewed],
+        mode: tab.mode, hideWhitespace: tab.hideWhitespace, inspector: tab.inspector,
+      })),
+    };
+    if (!persistenceReady) { persistenceReady = true; return; }
+    pendingWorkspace = workspace;
+    if (saveScheduled) return;
+    saveScheduled = true;
+    queueMicrotask(() => {
+      saveScheduled = false;
+      const latest = pendingWorkspace;
+      pendingWorkspace = null;
+      if (!latest) return;
+      try {
+        if (!latest.tabs.length) localStorage.removeItem(REVIEW_WORKSPACE_STORAGE_KEY);
+        else localStorage.setItem(REVIEW_WORKSPACE_STORAGE_KEY, JSON.stringify(latest));
+      } catch { /* Storage can be disabled. */ }
+    });
+  });
+
+  createEffect(() => {
+    const tab = active();
+    const signature = draftSignature(tab);
+    if (!persistenceReady || !tab?.source || !tab.draftsHydrated) return;
+    const id = tab.id;
+    const target = tab.commentTarget ? normalizeCommentAnchor(tab.commentTarget) : null;
+    const body = tab.commentBody;
+    const editingCommentId = tab.editingCommentId;
+    queueMicrotask(() => {
+      const current = state.tabs.find((item) => item.id === id);
+      if (!current || draftSignature(current) !== signature) return;
+      const drafts = readDrafts();
+      if (!signature) delete drafts[id];
+      else if (target && body !== undefined) {
+        drafts[id] = {
+          version: 1, target, body, editingCommentId,
+          kind: editingCommentId && tab.session?.comments.some((comment) => comment.id === editingCommentId) ? "submitted" : "pending",
+        };
+      }
+      try {
+        if (Object.keys(drafts).length) localStorage.setItem(REVIEW_DRAFTS_STORAGE_KEY, JSON.stringify(drafts));
+        else localStorage.removeItem(REVIEW_DRAFTS_STORAGE_KEY);
+      } catch {
+        update(id, { commentError: "This device could not save the in-progress comment." });
+      }
+    });
+  });
+
   function persistComments(id: string, comments: ReviewComment[]) {
     try {
       const stored = JSON.parse(localStorage.getItem(REVIEW_COMMENTS_STORAGE_KEY) ?? "{}");
@@ -110,6 +232,7 @@ export function createReviewWorkspace(provider: ReviewProvider) {
       await provider.updateComment(tab.session!, id, body);
       const session = { ...tab.session!, comments: tab.session!.comments.map((item) => item.id === id ? { ...item, body } : item) };
       update(tab.id, { session, commentTarget: null, commentBody: "", editingCommentId: undefined, commentSaving: false });
+      clearStoredDraft(tab.id);
       return true;
     } catch (error) {
       update(tab.id, { commentSaving: false, commentError: error instanceof Error ? error.message : String(error) });
@@ -118,7 +241,9 @@ export function createReviewWorkspace(provider: ReviewProvider) {
   }
 
   function cancelComment() {
+    const id = state.activeId;
     updateActive({ commentTarget: null, commentBody: "", editingCommentId: undefined });
+    if (id) clearStoredDraft(id);
   }
 
   async function openSource(source: ReviewSource) {
@@ -130,11 +255,15 @@ export function createReviewWorkspace(provider: ReviewProvider) {
     }
     if (existing) setState("tabs", (tabs) => tabs.filter((tab) => tab.id !== id));
     setState("tabs", state.tabs.length, {
-      id, status: "loading", expanded: new Set<string>(), viewed: new Set<string>(), filter: "",
+      id, source, status: "loading", expanded: new Set<string>(), viewed: new Set<string>(), filter: "", flatFiles: false,
       mode: "split", hideWhitespace: false, inspector: false,
       comments: readComments(id), commentTarget: null, commentBody: "", commentSaving: false, submitting: false,
     });
     setState("activeId", id);
+    await loadSource(id, source);
+  }
+
+  async function loadSource(id: string, source: ReviewSource) {
     try {
       const session = await provider.load(source);
       setSession(id, session);
@@ -169,7 +298,14 @@ export function createReviewWorkspace(provider: ReviewProvider) {
     const viewed = new Set([...tab.viewed].filter((path) => session.files.some((file) => file.path === path)));
     const expanded = new Set([...tab.expanded].filter((path) => session.files.some((file) => file.path === path || file.path.startsWith(`${path}/`))));
     for (const directory of reviewDirectoryIds(buildReviewFileTree(session.files))) expanded.add(directory);
-    update(id, { status: "ready", session, selectedPath, viewed, expanded, fileRevision: sessionRevision(session), error: undefined });
+    const draft = tab.draftsHydrated ? undefined : readDraft(id, session);
+    const editor = tab.draftsHydrated ? {} : {
+      commentTarget: draft?.commentTarget ?? null,
+      commentBody: draft?.commentBody ?? "",
+      editingCommentId: draft?.editingCommentId,
+      commentError: draft?.commentError,
+    };
+    update(id, { status: "ready", session, selectedPath, viewed, expanded, fileRevision: sessionRevision(session), error: undefined, draftsHydrated: true, ...editor });
   }
 
   async function refreshActive(): Promise<boolean> {
@@ -190,6 +326,24 @@ export function createReviewWorkspace(provider: ReviewProvider) {
   }
 
   return {
+    restore() {
+      const workspace = readWorkspace();
+      if (!workspace) return;
+      for (const saved of workspace.tabs) {
+        if (!saved.source) continue;
+        const id = reviewSessionId(saved.source);
+        setState("tabs", (tabs) => [...tabs, {
+          id, source: saved.source, status: "loading", expanded: new Set(saved.expanded),
+          viewed: new Set(saved.viewed), filter: "", mode: saved.mode, hideWhitespace: saved.hideWhitespace,
+          inspector: saved.inspector, selectedPath: saved.selectedPath, flatFiles: saved.flatFiles ?? false,
+          comments: readComments(id), commentTarget: null,
+          commentBody: "", editingCommentId: undefined,
+          commentError: undefined, commentSaving: false, submitting: false,
+        }]);
+      }
+      setState("activeId", workspace.activeId);
+      for (const tab of workspace.tabs) if (tab.source) void loadSource(reviewSessionId(tab.source), tab.source);
+    },
     state,
     active,
     selectedFile,
@@ -253,6 +407,7 @@ export function createReviewWorkspace(provider: ReviewProvider) {
           }];
       updateActive({ comments, commentTarget: null, commentBody: "", editingCommentId: undefined, commentError: undefined });
       persistComments(tab.id, comments);
+      clearStoredDraft(tab.id);
       return true;
     },
     editComment(id: string) {
@@ -293,6 +448,7 @@ export function createReviewWorkspace(provider: ReviewProvider) {
       }
     },
     setFilter(filter: string) { updateActive({ filter }); },
+    setFlatFiles(flatFiles: boolean) { updateActive({ flatFiles }); },
     setExpanded(expanded: Set<string>) { updateActive({ expanded }); },
     setMode(mode: DiffMode) { updateActive({ mode }); },
     toggleWhitespace() { if (active()) updateActive({ hideWhitespace: !active()!.hideWhitespace }); },

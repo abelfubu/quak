@@ -2,6 +2,10 @@
 
 Keyboard-first pull request review for GitHub and local coding agents.
 
+## Workspace restoration
+
+Open tabs, the active tab, selected files, split/unified mode, whitespace preference, file-list layout, and expanded folders persist in `localStorage` under `quak.review.workspace.v1`. Reloading restores review references and reloads their source. PR mutations and submitted comments are not stored as a new source of truth. Pending comments remain isolated in `quak.review.comments.v1`. In-progress comment editors are isolated per review in `quak.review.drafts.v1`, including the anchor, body, and editing target; switching tabs cannot leak drafts between reviews.
+
 ## Appearance
 
 Open **Settings** with the header button, command palette, or `Cmd+,`. Appearance, GitHub theme, and accent color use the same form as the other Quak apps and persist to `~/.config/quak/global.yml`. Focus changes and a two-second poll synchronize changes between running apps. Diff syntax highlighting follows the resolved light or dark appearance.

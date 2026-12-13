@@ -3,10 +3,11 @@ import { expect, test } from "@playwright/test";
 test("a long file tree scrolls inside the workspace without moving the footer", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.addInitScript(() => {
+    const largePatch = ["@@ -1 +1,1201 @@", "-old", "+new", ...Array.from({ length: 1200 }, (_, index) => ` const value${index} = ${index};`)].join("\n");
     const files = Array.from({ length: 120 }, (_, index) => ({
       path: `apps/platform-web/src/view/components/section-${index % 10}/nested-${index % 4}/File${index}.tsx`,
       status: "modified", additions: 1, deletions: 0,
-      patch: "@@ -1 +1 @@\n-old\n+new",
+      patch: index === 0 ? largePatch : "@@ -1 +1 @@\n-old\n+new",
     }));
     Object.assign(window, {
       __TAURI_INTERNALS__: {
@@ -30,6 +31,13 @@ test("a long file tree scrolls inside the workspace without moving the footer", 
   await page.getByRole("textbox", { name: "Pull request", exact: true }).fill("owner/repo#1");
   await page.locator(".review-open-form").getByRole("button", { name: "Open review" }).click();
   await expect(page.locator(".review-statusbar")).toBeVisible();
+  await expect(page.locator(".diff-row")).toHaveCount(1201);
+  await page.locator(".diff-code.added").click();
+  await page.keyboard.press("c");
+  const inputStarted = Date.now();
+  await page.getByRole("textbox", { name: "Pending comment", exact: true }).pressSequentially("Responsive keyboard input");
+  expect(Date.now() - inputStarted).toBeLessThan(4000);
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Show flat file list", exact: true }).click();
   await expect(page.locator(".review-tree-file-flat")).toHaveCount(120);
 

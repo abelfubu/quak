@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReviewComment, ReviewProvider, ReviewSession, ReviewSource } from "@quak/review-core";
-import { createReviewWorkspace, REVIEW_COMMENTS_STORAGE_KEY } from "./review";
+import { createReviewWorkspace, REVIEW_COMMENTS_STORAGE_KEY, REVIEW_DRAFTS_STORAGE_KEY, REVIEW_WORKSPACE_STORAGE_KEY } from "./review";
 
 const session: ReviewSession = {
   id: "github:cli/cli#1",
@@ -100,6 +100,63 @@ describe("agent deep links", () => {
     expect(store.active()).toMatchObject({ id: "agent:demo", status: "ready", session: agentSession });
   });
 
+  it("restores the active workspace and unsaved comment editor", async () => {
+    const agentSession: ReviewSession = {
+      ...session, id: "agent:demo", title: "Agent handoff",
+      source: { kind: "agent", reviewId: "demo", origin: "quak" },
+    };
+    const load = vi.fn<ReviewProvider["load"]>().mockResolvedValue(agentSession);
+    const store = createReviewWorkspace({ ...provider, load });
+    await store.openAgent("demo", "quak");
+    store.setMode("unified");
+    store.toggleInspector();
+    store.startComment({ path: "src/App.tsx", side: "RIGHT", line: 2 });
+    store.setCommentBody("Unsaved after restart");
+    await vi.waitFor(() => expect(localStorage.getItem(REVIEW_DRAFTS_STORAGE_KEY)).toContain("Unsaved after restart"));
+
+    const restored = createReviewWorkspace({ ...provider, load });
+    restored.restore();
+    await vi.waitFor(() => expect(restored.active()?.status).toBe("ready"));
+    expect(restored.active()).toMatchObject({
+      id: "agent:demo", mode: "unified", inspector: true,
+      commentBody: "Unsaved after restart", commentTarget: expect.objectContaining({ line: 2 }),
+    });
+  });
+
+  it("keeps in-progress comments isolated when switching and restoring tabs", async () => {
+    const load = vi.fn<ReviewProvider["load"]>().mockImplementation(async (source) => ({
+      ...session,
+      id: source.kind === "agent" ? `agent:${source.reviewId}` : session.id,
+      source,
+    }));
+    const store = createReviewWorkspace({ ...provider, load });
+    await store.openAgent("demo", "quak");
+    store.startComment({ path: "src/App.tsx", side: "RIGHT", line: 2 });
+    store.setCommentBody("Draft for demo");
+    await vi.waitFor(() => expect(localStorage.getItem(REVIEW_DRAFTS_STORAGE_KEY)).toContain("Draft for demo"));
+
+    await store.openAgent("other", "quak");
+    store.startComment({ path: "src/App.tsx", side: "RIGHT", line: 3 });
+    store.setCommentBody("Draft for other");
+    await vi.waitFor(() => expect(localStorage.getItem(REVIEW_DRAFTS_STORAGE_KEY)).toContain("Draft for other"));
+    store.activate("agent:demo");
+    expect(store.active()?.commentBody).toBe("Draft for demo");
+    store.activate("agent:other");
+    expect(store.active()?.commentBody).toBe("Draft for other");
+
+    const restored = createReviewWorkspace({ ...provider, load });
+    restored.restore();
+    await vi.waitFor(() => expect(restored.state.tabs.every((tab) => tab.status === "ready")).toBe(true));
+    expect(restored.active()).toMatchObject({ id: "agent:other", commentBody: "Draft for other" });
+    restored.activate("agent:demo");
+    expect(restored.active()?.commentBody).toBe("Draft for demo");
+    expect(localStorage.getItem(REVIEW_WORKSPACE_STORAGE_KEY)).not.toContain("Draft for");
+
+    restored.cancelComment();
+    await vi.waitFor(() => expect(localStorage.getItem(REVIEW_DRAFTS_STORAGE_KEY)).not.toContain("Draft for demo"));
+    expect(localStorage.getItem(REVIEW_DRAFTS_STORAGE_KEY)).toContain("Draft for other");
+  });
+
   it("retries a failed handoff when the same deep link is opened again", async () => {
     const agentSession: ReviewSession = {
       ...session, id: "agent:demo", title: "Agent handoff",
@@ -154,7 +211,7 @@ describe("review refresh", () => {
 describe("submitted comment mutations", () => {
   beforeEach(() => localStorage.clear());
 
-  async function storeWithSubmitted(methods: Partial<ReviewProvider> = {}, author = "octocat") {
+  async function storeWithSubmitted(methods: Partial<ReviewProvider> = {}, author = "octocat", open = true) {
     const comment: ReviewComment = {
       id: "101", path: "src/App.tsx", side: "RIGHT", line: 12,
       body: "Original GitHub body", state: "submitted", author,
@@ -165,7 +222,7 @@ describe("submitted comment mutations", () => {
       load: async () => submittedSession,
       refresh: async () => submittedSession,
     });
-    await store.openGithub("cli/cli", 1);
+    if (open) await store.openGithub("cli/cli", 1);
     return { store, comment };
   }
 
@@ -190,6 +247,26 @@ describe("submitted comment mutations", () => {
     expect(store.active()!.commentBody).toBe("Unsaved update");
     expect(store.active()!.commentTarget).not.toBeNull();
     expect(store.active()!.commentError).toBe("GitHub update failed");
+  });
+
+  it("restores a submitted-comment edit only while its comment still exists", async () => {
+    const { store, comment } = await storeWithSubmitted();
+    store.editComment(comment.id);
+    store.setCommentBody("Unsaved submitted edit");
+    await vi.waitFor(() => expect(localStorage.getItem(REVIEW_DRAFTS_STORAGE_KEY)).toContain("Unsaved submitted edit"));
+
+    const restored = await storeWithSubmitted({}, "octocat", false);
+    restored.store.restore();
+    await vi.waitFor(() => expect(restored.store.active()?.status).toBe("ready"));
+    expect(restored.store.active()).toMatchObject({ commentBody: "Unsaved submitted edit", editingCommentId: comment.id });
+
+    const drafts = JSON.parse(localStorage.getItem(REVIEW_DRAFTS_STORAGE_KEY)!);
+    drafts[session.id].editingCommentId = "missing";
+    localStorage.setItem(REVIEW_DRAFTS_STORAGE_KEY, JSON.stringify(drafts));
+    const stale = await storeWithSubmitted({}, "octocat", false);
+    stale.store.restore();
+    await vi.waitFor(() => expect(stale.store.active()?.status).toBe("ready"));
+    expect(stale.store.active()).toMatchObject({ commentTarget: null, commentBody: "", editingCommentId: undefined });
   });
 
   it("deletes only own comments and preserves the comment after a failure", async () => {

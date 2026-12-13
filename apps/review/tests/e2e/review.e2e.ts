@@ -16,8 +16,11 @@ test("loads a review, renders the mockup, and supports review shortcuts", async 
   await page.addInitScript(({ reviewPatch }) => {
     let appearanceSettings = { theme: "dark", colorTheme: "github", primaryColor: null as string | null };
     const internals = {
+      transformCallback: (callback: unknown) => callback,
       invoke: async (command: string, args?: { submission?: unknown; commentId?: number; body?: string; settings?: typeof appearanceSettings }) => {
         if (command === "plugin:deep-link|get_current") return null;
+        if (command === "plugin:event|listen") return 1;
+        if (command === "plugin:event|unlisten") return null;
         if (command === "load_appearance_settings") return { ...appearanceSettings, ...(window as any).__REVIEW_REMOTE_APPEARANCE__ };
         if (command === "save_appearance_settings") {
           appearanceSettings = args?.settings as typeof appearanceSettings;
@@ -148,6 +151,7 @@ test("loads a review, renders the mockup, and supports review shortcuts", async 
   await expect(page.locator(".diff-line-number.selected")).toHaveAttribute("data-side", "LEFT");
   await page.keyboard.press("l");
   await expect(page.locator(".diff-line-number.selected")).toHaveAttribute("data-side", "RIGHT");
+  await expect(page.locator(".diff-row.selected")).toHaveClass(/right-active/);
   await page.keyboard.press("h");
   await expect(page.locator(".diff-line-number.selected")).toHaveAttribute("data-side", "LEFT");
   await page.keyboard.press("l");
@@ -232,8 +236,6 @@ test("loads a review, renders the mockup, and supports review shortcuts", async 
   await page.getByRole("button", { name: "Add comment", exact: true }).click();
 
   await page.reload();
-  await page.getByRole("textbox", { name: "Pull request", exact: true }).fill("cli/cli#123");
-  await page.locator(".review-open-form").getByRole("button", { name: "Open review" }).click();
   await expect(page.locator(".review-comment")).toContainText("Persist this note");
   await expect(page.locator(".diff-line-number.has-comments")).toHaveCount(1);
   await page.keyboard.press("Shift+Enter");
@@ -241,11 +243,11 @@ test("loads a review, renders the mockup, and supports review shortcuts", async 
   await page.getByRole("combobox", { name: "Review decision", exact: true }).click();
   await page.getByRole("option", { name: "Request changes", exact: true }).click();
   await page.evaluate(() => Object.assign(window, { __failNextSubmission: true }));
-  await page.getByRole("button", { name: "Publish review", exact: true }).click();
-  await expect(page.getByRole("alert")).toContainText("Simulated GitHub failure");
+  await page.getByRole("button", { name: /Publish review/ }).click();
+  await expect(page.getByRole("dialog", { name: "Submit GitHub review" }).getByRole("alert")).toContainText("Simulated GitHub failure");
   await expect(page.locator(".review-comment")).toContainText("Persist this note");
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("quak.review.comments.v1")!)["github:cli/cli#123"].length)).toBe(1);
-  await page.getByRole("button", { name: "Publish review", exact: true }).click();
+  await page.getByRole("button", { name: /Publish review/ }).click();
   await expect(page.getByRole("dialog", { name: "Submit GitHub review" })).toHaveCount(0);
   await expect(page.locator(".review-comment")).toContainText("Persist this note");
   await expect(page.locator(".review-comment-pending.submitted")).toContainText("@octocat · Submitted");
@@ -276,8 +278,7 @@ test("loads a review, renders the mockup, and supports review shortcuts", async 
   expect(submission.comments).toHaveLength(1);
 
   await page.reload();
-  await page.getByRole("textbox", { name: "Pull request", exact: true }).fill("cli/cli#123");
-  await page.locator(".review-open-form").getByRole("button", { name: "Open review" }).click();
+  await expect(page.locator(".diff-row")).not.toHaveCount(0);
   await expect(page.locator(".review-comment")).toHaveCount(0);
 
   await page.keyboard.press("Control+l");
@@ -294,8 +295,6 @@ test("loads a review, renders the mockup, and supports review shortcuts", async 
   await expect(page.getByRole("button", { name: "Select new line 3", exact: true })).toBeFocused();
 
   await page.reload();
-  await page.getByRole("textbox", { name: "Pull request", exact: true }).fill("cli/cli#123");
-  await page.locator(".review-open-form").getByRole("button", { name: "Open review" }).click();
   await expect(page.locator(".review-comment")).toContainText("New lines 1–3");
   await page.locator(".review-comment").focus();
   await page.keyboard.press("Shift+Backspace");
@@ -417,10 +416,28 @@ test("opens an agent handoff and returns comment-only feedback", async ({ page }
   await expect(page.locator(".review-source-strip")).toContainText("Updated agent handoff", { timeout: 7000 });
   await expect(page.getByRole("treeitem", { name: /new-file\.ts/ })).toBeVisible();
   await expect(page.locator(".review-comment")).toContainText("Agent feedback");
+  await page.locator(".diff-code.added").first().click();
+  await page.keyboard.press("c");
+  await page.getByRole("textbox", { name: "Pending comment", exact: true }).fill("Unsaved editor");
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("quak.review.drafts.v1"))).toContain("Unsaved editor");
+  expect(await page.evaluate(() => localStorage.getItem("quak.review.workspace.v1"))).not.toContain("Unsaved editor");
+  await page.reload();
+  await expect(page.getByRole("tab", { name: /example/ })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Pending comment", exact: true })).toHaveValue("Unsaved editor");
+  await expect(page.getByRole("dialog", { name: "Open GitHub pull request" })).toHaveCount(0);
+  await expect(page.locator(".review-comment")).toContainText("Agent feedback");
+  await page.keyboard.press("Escape");
   await page.keyboard.press("Shift+Enter");
-  await expect(page.getByRole("dialog")).toContainText("Send agent feedback");
+  const feedbackDialog = page.getByRole("dialog", { name: "Send agent feedback" });
+  await expect(feedbackDialog).toBeVisible();
+  const reviewSummary = feedbackDialog.getByRole("textbox", { name: "Review summary", exact: true });
+  await expect(reviewSummary).toBeFocused();
+  await expect(feedbackDialog.getByRole("button", { name: /Cancel/ })).toContainText("Esc");
+  await expect(feedbackDialog.getByRole("button", { name: /Send feedback/ }).locator("kbd svg")).toBeVisible();
+  await expect(feedbackDialog.getByRole("button", { name: /Send feedback/ })).toContainText("⌘");
   await expect(page.getByRole("option", { name: "Approve", exact: true })).toHaveCount(0);
-  await page.getByRole("button", { name: "Send feedback", exact: true }).click();
+  await reviewSummary.fill("Reviewed from the keyboard");
+  await page.keyboard.press("Control+Enter");
   await expect.poll(() => page.evaluate(() => (window as unknown as { __agentSubmission?: { event: string; commitId: string; comments: unknown[] } }).__agentSubmission?.event)).toBe("comment");
   const submission = await page.evaluate(() => (window as unknown as { __agentSubmission: { commitId: string; comments: unknown[] } }).__agentSubmission);
   expect(submission.commitId).toBe("agent-head");
