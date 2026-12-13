@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ReviewComment, ReviewProvider, ReviewSession } from "@quak/review-core";
+import type { ReviewComment, ReviewProvider, ReviewSession, ReviewSource } from "@quak/review-core";
 import { createReviewWorkspace, REVIEW_COMMENTS_STORAGE_KEY } from "./review";
 
 const session: ReviewSession = {
@@ -115,6 +115,39 @@ describe("agent deep links", () => {
     await store.openDeepLink(url);
     expect(load).toHaveBeenCalledTimes(2);
     expect(store.active()).toMatchObject({ id: "agent:demo", status: "ready", session: agentSession });
+  });
+});
+
+describe("review refresh", () => {
+  beforeEach(() => localStorage.clear());
+
+  it("reloads a changed handoff without losing drafts, editor state, or viewed files", async () => {
+    const source: ReviewSource = { kind: "agent", reviewId: "demo", origin: "quak" };
+    const agentSession: ReviewSession = { ...session, id: "agent:demo", source };
+    let current = agentSession;
+    const refreshed: ReviewSession = { ...agentSession, title: "Updated handoff", files: [...agentSession.files, { path: "src/new.ts", status: "added", additions: 2, deletions: 0 }] };
+    const load = vi.fn<ReviewProvider["load"]>().mockImplementation(async () => current);
+    const refresh = vi.fn<ReviewProvider["refresh"]>().mockImplementation(async () => current);
+    const store = createReviewWorkspace({ ...provider, load, refresh });
+    await store.openDeepLink("quak://review/open?source=agent&review=demo&origin=quak");
+    store.toggleViewed();
+    store.startComment({ path: "src/App.tsx", side: "RIGHT", line: 2 });
+    store.setCommentBody("Pending draft");
+    await store.saveComment();
+    store.startComment({ path: "src/App.tsx", side: "RIGHT", line: 3 });
+    store.setCommentBody("Unsaved editor text");
+
+    current = refreshed;
+    await store.refreshActive();
+    expect(store.active()).toMatchObject({
+      session: refreshed, comments: [expect.objectContaining({ body: "Pending draft" })],
+      commentBody: "Unsaved editor text", commentTarget: expect.objectContaining({ line: 3 }),
+      refreshing: false,
+    });
+    expect(store.active()?.viewed.has("src/App.tsx")).toBe(true);
+    await store.refreshActive();
+    expect(refresh).toHaveBeenCalledTimes(2);
+    expect(store.active()).toMatchObject({ session: { title: "Updated handoff" }, refreshing: false });
   });
 });
 

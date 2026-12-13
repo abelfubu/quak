@@ -89,6 +89,11 @@ test("loads a review, renders the mockup, and supports review shortcuts", async 
   await expect(page.getByRole("treeitem", { name: /^components/ })).toBeVisible();
   await expect(page.locator(".tree-label-detail", { hasText: "src/components" })).toHaveCount(0);
   await expect(page.locator(".diff-code.added")).not.toHaveCount(0);
+  await expect(page.locator(".diff-highlight")).not.toHaveCount(0);
+  const renderedRows = await page.locator(".diff-code").count();
+  const highlightedRows = await page.locator(".diff-highlight").count();
+  expect(highlightedRows).toBeLessThan(renderedRows);
+  await expect(page.locator(".diff-inline-item").first()).toHaveCSS("content-visibility", "auto");
   const footerBounds = await page.getByLabel("Review status").boundingBox();
   expect(footerBounds).not.toBeNull();
   expect(Math.round(footerBounds!.y + footerBounds!.height)).toBe(await page.evaluate(() => window.innerHeight));
@@ -372,7 +377,7 @@ test("opens an agent handoff and returns comment-only feedback", async ({ page }
             return { id: "agent-feedback:example", path: "/tmp/example.feedback.json" };
           }
           if (command !== "load_agent_review") throw new Error(`Unexpected command: ${command}`);
-          return {
+          const artifact = {
             id: "agent:example", title: "Example agent handoff",
             source: { kind: "agent", reviewId: "example", origin: "quak-agent" },
             base: { sha: "main", label: "main" }, head: { sha: "agent-head", label: "agent-work" },
@@ -380,6 +385,7 @@ test("opens an agent handoff and returns comment-only feedback", async ({ page }
             comments: [], capabilities: { approve: true, requestChanges: true, submitComments: true },
             patches: { "src/example.ts": "@@ -1 +1 @@\n-oldCall();\n+newCall();" },
           };
+          return { ...artifact, ...(window as any).__REVIEW_AGENT_UPDATE__ };
         },
       },
     });
@@ -395,6 +401,22 @@ test("opens an agent handoff and returns comment-only feedback", async ({ page }
   await page.keyboard.press("c");
   await page.getByRole("textbox", { name: "Pending comment", exact: true }).fill("Agent feedback");
   await page.getByRole("button", { name: "Add comment", exact: true }).click();
+  await page.evaluate(() => {
+    (window as any).__REVIEW_AGENT_UPDATE__ = {
+      title: "Updated agent handoff",
+      files: [
+        { path: "src/example.ts", status: "modified", additions: 1, deletions: 1 },
+        { path: "src/new-file.ts", status: "added", additions: 2, deletions: 0 },
+      ],
+      patches: {
+        "src/example.ts": "@@ -1 +1 @@\n-oldCall();\n+newCall();",
+        "src/new-file.ts": "@@ -0,0 +1,2 @@\n+first();\n+second();",
+      },
+    };
+  });
+  await expect(page.locator(".review-source-strip")).toContainText("Updated agent handoff", { timeout: 7000 });
+  await expect(page.getByRole("treeitem", { name: /new-file\.ts/ })).toBeVisible();
+  await expect(page.locator(".review-comment")).toContainText("Agent feedback");
   await page.keyboard.press("Shift+Enter");
   await expect(page.getByRole("dialog")).toContainText("Send agent feedback");
   await expect(page.getByRole("option", { name: "Approve", exact: true })).toHaveCount(0);

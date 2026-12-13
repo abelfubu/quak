@@ -62,7 +62,7 @@ The result has this shape:
 }
 ```
 
-The agent reads this file to receive the review. There is no daemon, network service, or automatic agent execution. The app does not watch the file yet; restart or reopen the handoff after an external update.
+The agent reads this file to receive the review. There is no daemon, network service, or automatic agent execution. While an agent review is active and the window is visible, the app polls its handoff every two seconds. Changed artifacts reload in place without clearing pending comments, the active editor, viewed files, or the selected file. Press `R` to refresh any active review manually.
 
 To use an artifact during frontend development, start the Vite app with:
 

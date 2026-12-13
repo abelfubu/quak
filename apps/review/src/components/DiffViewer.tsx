@@ -1,4 +1,4 @@
-import { createResource, For, onMount, Show } from "solid-js";
+import { createResource, createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import { Button, EmptyState, highlightCode, Icon, Spinner, Textarea } from "@quak/ui";
 import { commentAnchorIncludes, normalizeCommentAnchor, type ReviewComment, type ReviewCommentAnchor, type ReviewSide } from "@quak/review-core";
 import { languageForPath, parseDiff, type DiffCell } from "../lib/diff";
@@ -18,12 +18,25 @@ function commentLineLabel(anchor: ReviewCommentAnchor): string {
 }
 
 function DiffCode(props: { cell?: DiffCell; language: string; theme: "dark" | "light" }) {
+  const [shouldHighlight, setShouldHighlight] = createSignal(false);
+  let element: HTMLDivElement | undefined;
+  onMount(() => {
+    if (!element || !props.cell) return;
+    if (!("IntersectionObserver" in window)) { setShouldHighlight(true); return; }
+    const observer = new IntersectionObserver((entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return;
+      setShouldHighlight(true);
+      observer.disconnect();
+    }, { root: element.closest(".review-diff-focus"), rootMargin: "800px 0px" });
+    observer.observe(element);
+    onCleanup(() => observer.disconnect());
+  });
   const [html] = createResource(
-    () => [props.cell?.text ?? "", props.language, props.theme] as const,
-    ([source, language, theme]) => highlightCode(source || " ", language, theme),
+    () => shouldHighlight() && props.cell ? { source: props.cell.text, language: props.language, theme: props.theme } : null,
+    ({ source, language, theme }) => highlightCode(source || " ", language, theme),
   );
   return (
-    <div class={`diff-code diff-${props.cell?.kind ?? "empty"} ${props.cell?.kind ?? "empty"}`}>
+    <div ref={element} class={`diff-code diff-${props.cell?.kind ?? "empty"} ${props.cell?.kind ?? "empty"}`}>
       <Show when={props.cell && html()} fallback={props.cell?.text}>
         <div class="diff-highlight" innerHTML={html()} />
       </Show>

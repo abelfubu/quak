@@ -22,7 +22,7 @@ const HELP = [
   ["f", "Toggle file tree"], ["t", "Flat / folder file list"], ["i", "Toggle inspector"],
   ["c", "Comment on selected line or range"], ["e", "Edit pending comment"],
   ["Shift+Backspace", "Delete pending comment"], ["Escape", "Cancel comment / clear selection"],
-  ["Ctrl+J / Ctrl+K", "Scroll diff"], ["Cmd+,", "Appearance settings"], ["Cmd+P", "Command palette"],
+  ["Ctrl+J / Ctrl+K", "Scroll diff"], ["R", "Refresh active review"], ["Cmd+,", "Appearance settings"], ["Cmd+P", "Command palette"],
 ];
 
 function sourceLabel(session: ReviewSession | undefined): string {
@@ -55,6 +55,7 @@ export default function App() {
   let filter: HTMLInputElement | undefined;
   let diff: HTMLDivElement | undefined;
   let pendingReview: HTMLElement | undefined;
+  let agentRefreshTimer: number | undefined;
   let deepLinkQueue = Promise.resolve();
 
   const active = () => ws.active();
@@ -90,6 +91,7 @@ export default function App() {
     { id: "inspector", scope: "layout", icon: "view", title: "Toggle inspector", meta: "Layout", keys: "i", run: () => { ws.toggleInspector(); } },
     { id: "go-comment", scope: "review", icon: "comment", title: "Go to comment", meta: "Review", disabled: fileComments().length === 0, run: () => goToComment() },
     { id: "review-pending", scope: "review", icon: "check", title: "Review pending comments", meta: "Review", disabled: pendingCount() === 0, run: () => reviewPendingComments() },
+    { id: "refresh", scope: "review", icon: "refresh", title: "Refresh active review", meta: "Review", keys: "R", disabled: active()?.status !== "ready" || active()?.refreshing, run: () => { void ws.refreshActive(); } },
     { id: "split", scope: "diff", icon: "columns", title: "Switch split / unified diff", meta: "Diff", keys: "s", run: () => ws.setMode(ws.active()?.mode === "split" ? "unified" : "split") },
     { id: "whitespace", scope: "diff", icon: "code", title: "Toggle whitespace changes", meta: "Diff", run: ws.toggleWhitespace },
     { id: "viewed", scope: "review", icon: "checkCircle", title: "Toggle viewed file", meta: "Review", keys: "x", run: () => ws.toggleViewed() },
@@ -246,6 +248,7 @@ export default function App() {
     if (mod && key === "o") { event.preventDefault(); setOpenDialog(true); return; }
     if (mod && key === ",") { event.preventDefault(); setSettingsOpen(true); return; }
     if (!typing && event.shiftKey && key === "enter" && active()?.status === "ready") { event.preventDefault(); openSubmitReview(); return; }
+    if (event.ctrlKey && event.shiftKey && key === "r") { event.preventDefault(); void ws.refreshActive(); return; }
     if (event.ctrlKey && key === "h") { event.preventDefault(); tree?.focus(); return; }
     if (event.ctrlKey && key === "l") { event.preventDefault(); diff?.focus(); return; }
     if (event.ctrlKey && key === "j") { event.preventDefault(); scrollDiff(48); return; }
@@ -305,6 +308,7 @@ export default function App() {
       }
     }
     else if (key === "x") { event.preventDefault(); ws.toggleViewed(); }
+    else if (key === "r") { event.preventDefault(); void ws.refreshActive(); }
     else if (key === "?") { event.preventDefault(); setHelp(true); }
   }
 
@@ -328,6 +332,10 @@ export default function App() {
 
   onMount(() => {
     window.addEventListener("keydown", onKeyDown, true);
+    agentRefreshTimer = window.setInterval(() => {
+      if (document.visibilityState !== "visible" || active()?.session?.source.kind !== "agent") return;
+      void ws.refreshActive();
+    }, 2000);
     const onLocalDeepLink = (event: Event) => {
       const url = (event as CustomEvent<unknown>).detail;
       if (typeof url === "string") queueDeepLink(url);
@@ -352,6 +360,7 @@ export default function App() {
       disposed = true;
       clearGPending();
       window.removeEventListener("keydown", onKeyDown, true);
+      window.clearInterval(agentRefreshTimer);
       window.removeEventListener("quak:deep-link", onLocalDeepLink);
       unlisten?.();
     });
@@ -386,6 +395,7 @@ export default function App() {
               <Badge variant="primary"><Icon name={tab().session?.source.kind === "agent" ? "terminal" : "pullRequest"} size={11} /> {tab().session?.source.kind === "agent" ? "Agent" : "GitHub"}</Badge>
               <span class="review-source-label">{sourceLabel(tab().session)}</span>
               <span class="review-branch">{tab().session?.title}</span>
+              <Show when={tab().refreshError}><span class="review-refresh-error" role="alert">{tab().refreshError}</span></Show>
               <span class="review-changes">{tab().session ? `+${tab().session!.files.reduce((n, file) => n + file.additions, 0)} -${tab().session!.files.reduce((n, file) => n + file.deletions, 0)}` : ""}</span>
               <Show when={tab().lastSubmissionUrl}><span class="review-submitted" title={tab().lastSubmissionUrl}><Icon name="check" size={12} /> Submitted</span></Show>
               <Button variant="ghost" size="sm" onClick={goToComment} disabled={fileComments().length === 0}><Icon name="comment" size={13} /> Go to comment</Button>

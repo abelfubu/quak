@@ -35,6 +35,9 @@ export interface ReviewTab {
   commentError?: string;
   commentSaving: boolean;
   submitting: boolean;
+  refreshing?: boolean;
+  refreshError?: string;
+  fileRevision?: number;
   submissionError?: string;
   lastSubmissionUrl?: string;
 }
@@ -134,11 +137,7 @@ export function createReviewWorkspace(provider: ReviewProvider) {
     setState("activeId", id);
     try {
       const session = await provider.load(source);
-      update(id, {
-        status: "ready", session,
-        selectedPath: session.files[0]?.path,
-        expanded: new Set(reviewDirectoryIds(buildReviewFileTree(session.files))),
-      });
+      setSession(id, session);
     } catch (error) {
       update(id, { status: "error", error: error instanceof Error ? error.message : String(error) });
     }
@@ -152,12 +151,51 @@ export function createReviewWorkspace(provider: ReviewProvider) {
     return openSource({ kind: "agent", reviewId, ...(origin ? { origin } : {}) });
   }
 
+  function sessionRevision(session: ReviewSession): number {
+    let hash = 2166136261;
+    const revision = JSON.stringify(session);
+    for (let index = 0; index < revision.length; index += 1) {
+      hash ^= revision.charCodeAt(index);
+      hash = Math.imul(hash, 16777619);
+    }
+    return hash;
+  }
+
+  function setSession(id: string, session: ReviewSession) {
+    const tab = state.tabs.find((item) => item.id === id);
+    if (!tab) return;
+    const selectedPath = tab.selectedPath && session.files.some((file) => file.path === tab.selectedPath)
+      ? tab.selectedPath : session.files[0]?.path;
+    const viewed = new Set([...tab.viewed].filter((path) => session.files.some((file) => file.path === path)));
+    const expanded = new Set([...tab.expanded].filter((path) => session.files.some((file) => file.path === path || file.path.startsWith(`${path}/`))));
+    for (const directory of reviewDirectoryIds(buildReviewFileTree(session.files))) expanded.add(directory);
+    update(id, { status: "ready", session, selectedPath, viewed, expanded, fileRevision: sessionRevision(session), error: undefined });
+  }
+
+  async function refreshActive(): Promise<boolean> {
+    const tab = active();
+    if (!tab?.session || tab.refreshing) return false;
+    update(tab.id, { refreshing: true, refreshError: undefined });
+    try {
+      const session = await provider.refresh(tab.session);
+      const revision = sessionRevision(session);
+      const current = state.tabs.find((item) => item.id === tab.id);
+      if (current && current.fileRevision !== revision) setSession(tab.id, session);
+      update(tab.id, { refreshing: false });
+      return true;
+    } catch (error) {
+      update(tab.id, { refreshing: false, refreshError: error instanceof Error ? error.message : String(error) });
+      return false;
+    }
+  }
+
   return {
     state,
     active,
     selectedFile,
     openGithub,
     openAgent,
+    refreshActive,
     close(id: string) {
       const index = state.tabs.findIndex((tab) => tab.id === id);
       setState("tabs", (tabs) => tabs.filter((tab) => tab.id !== id));
