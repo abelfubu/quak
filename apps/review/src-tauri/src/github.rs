@@ -55,7 +55,7 @@ pub struct GithubExistingComment {
     pub created_at: Option<String>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GithubReviewSubmission {
     pub body: String,
@@ -65,7 +65,7 @@ pub struct GithubReviewSubmission {
     pub comments: Vec<GithubReviewComment>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GithubReviewComment {
     pub path: String,

@@ -143,11 +143,11 @@ export function DiffViewer(props: { theme: "dark" | "light"; visualMode: boolean
     const cell = anchor.side === "LEFT" ? row.left : row.right;
     return cell?.line === anchor.line;
   };
-  const commentsForRow = (row: DiffRow) => tabComments(ws.active()).filter((comment) =>
-    comment.id !== ws.active()?.editingCommentId && matchesRow(comment, row)) ?? [];
-  const editorForRow = (row: DiffRow) => {
+  const commentsForRow = (row: DiffRow, side?: ReviewSide) => tabComments(ws.active()).filter((comment) =>
+    comment.id !== ws.active()?.editingCommentId && (!side || comment.side === side) && matchesRow(comment, row)) ?? [];
+  const editorForRow = (row: DiffRow, side?: ReviewSide) => {
     const target = ws.active()?.commentTarget;
-    return !!target && matchesRow(target, row);
+    return !!target && (!side || target.side === side) && matchesRow(target, row);
   };
 
   return (
@@ -169,7 +169,7 @@ export function DiffViewer(props: { theme: "dark" | "light"; visualMode: boolean
         </div>
       </header>
       <Show when={diff()?.file}>
-        <div class="diff-column-labels"><span>Original</span><span>{ws.selectedFile()?.path}</span></div>
+        <div class="diff-column-labels"><span classList={{ "side-active": ws.active()?.selectedLine?.side === "LEFT" }}>Original · LEFT (h)</span><span classList={{ "side-active": ws.active()?.selectedLine?.side === "RIGHT" }}>{ws.selectedFile()?.path} · RIGHT (l)</span></div>
       </Show>
       <div class={`diff-rows ${ws.active()?.mode === "unified" ? "unified" : "diff-split"}`}>
         <Show when={!diff.loading} fallback={<div class="diff-loading"><Spinner size={20} label="Loading diff" /></div>}>
@@ -193,14 +193,18 @@ export function DiffViewer(props: { theme: "dark" | "light"; visualMode: boolean
                       <DiffCode cell={row.right} language={language()} theme={props.theme} />
                     </Show>
                   </div>
-                  <Show when={editorForRow(row) || commentsForRow(row).length > 0}>
-                    <div class="diff-inline-feedback">
-                      <Show when={editorForRow(row)}>
-                        <InlineCommentEditor onSave={props.onSaveComment} onCancel={props.onCancelComment} />
+                  <For each={ws.active()?.mode === "unified" ? [undefined] : (["LEFT", "RIGHT"] as const)}>
+                    {(side) => (
+                      <Show when={editorForRow(row, side) || commentsForRow(row, side).length > 0}>
+                        <div class={`diff-inline-feedback ${side ? side.toLowerCase() : "unified-feedback"}`}>
+                          <Show when={editorForRow(row, side)}>
+                            <InlineCommentEditor onSave={props.onSaveComment} onCancel={props.onCancelComment} />
+                          </Show>
+                          <For each={commentsForRow(row, side)}>{(comment) => <InlineCommentThread comment={comment} onEdit={props.onEditComment} onDelete={props.onDeleteComment} />}</For>
+                        </div>
                       </Show>
-                      <For each={commentsForRow(row)}>{(comment) => <InlineCommentThread comment={comment} onEdit={props.onEditComment} onDelete={props.onDeleteComment} />}</For>
-                    </div>
-                  </Show>
+                    )}
+                  </For>
                 </div>
               )}
             </For>

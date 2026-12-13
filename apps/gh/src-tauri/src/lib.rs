@@ -1,6 +1,7 @@
 mod browser;
 mod config;
 mod github;
+mod review_app;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -24,6 +25,7 @@ pub fn run() {
             github::mark_pr_ready,
             github::merge_pr,
             browser::open_pr,
+            review_app::open_quak_review,
         ])
         .run(tauri::generate_context!())
         .expect("error while running quak gh");

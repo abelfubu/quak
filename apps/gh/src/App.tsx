@@ -90,6 +90,9 @@ export default function App() {
  const [reviewTarget, setReviewTarget] = createSignal<PullRequest | null>(null);
  const [reviewBusy, setReviewBusy] = createSignal(false);
  const [reviewError, setReviewError] = createSignal("");
+ const [reviewAppPr, setReviewAppPr] = createSignal<PullRequest | null>(null);
+ const [reviewAppOpening, setReviewAppOpening] = createSignal(false);
+ const [reviewAppError, setReviewAppError] = createSignal("");
   const [notice, setNotice] = createSignal("");
   const [loading, setLoading] = createSignal(true);
   const [error, setError] = createSignal("");
@@ -289,6 +292,36 @@ export default function App() {
     } catch (cause) {
       toast.error(`Could not open pull request: ${cause instanceof Error ? cause.message : String(cause)}`);
     } finally { openingPr = false; }
+  }
+
+  async function openInReviewApp(pr = selected()) {
+    if (!pr || reviewAppOpening()) return;
+    setReviewAppOpening(true);
+    setReviewAppError("");
+    try {
+      await invoke("open_quak_review", { repo: pr.repo, number: pr.number });
+      toast.success(`Opened ${pr.repo}#${pr.number} in quak review`);
+    } catch (cause) {
+      setReviewAppError(cause instanceof Error ? cause.message : String(cause));
+      setReviewAppPr(pr);
+    } finally {
+      setReviewAppOpening(false);
+    }
+  }
+
+  function useBuiltInReview() {
+    const pr = reviewAppPr();
+    setReviewAppPr(null);
+    setReviewError("");
+    setReviewTarget(pr);
+  }
+
+  async function openUnavailablePrOnGithub() {
+    const pr = reviewAppPr();
+    setReviewAppPr(null);
+    if (!pr) return;
+    try { await invoke("open_pr", { url: pr.url }); }
+    catch (cause) { toast.error(`Could not open pull request: ${cause instanceof Error ? cause.message : String(cause)}`); }
   }
 
   async function copySelected() {
@@ -548,7 +581,7 @@ export default function App() {
   }
 
   function onKeyDown(event: KeyboardEvent) {
-    if (paletteOpen() || helpOpen() || settingsOpen() || approvalPr() || labelPr() || reviewerPr() || readyPr() || mergePr() || queryOpen()) return;
+    if (paletteOpen() || helpOpen() || settingsOpen() || approvalPr() || labelPr() || reviewerPr() || readyPr() || mergePr() || reviewTarget() || reviewAppPr() || queryOpen()) return;
     if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
     if (handleSequence(event)) return;
     if (event.metaKey || event.ctrlKey || event.altKey) {
@@ -569,6 +602,7 @@ export default function App() {
     else if (key === "o") { event.preventDefault(); void openSelected(); }
     else if (key === "a") { event.preventDefault(); requestApproval(); }
  else if (key === "v") { event.preventDefault(); setReviewError(""); setReviewTarget(selected() ?? null); }
+    else if (key === "V") { event.preventDefault(); void openInReviewApp(); }
     else if (key === "L") { event.preventDefault(); openLabels(); }
     else if (key === "R") { event.preventDefault(); requestReady(); }
     else if (key === "m") { event.preventDefault(); requestMerge(); }
@@ -602,6 +636,7 @@ export default function App() {
     { id: "sync", scope: "action", icon: "refresh", title: "Sync pull requests", meta: "GitHub", keys: "r", run: () => void load() },
     ...(selected() && selected()!.author !== user() ? [{ id: "approve", scope: "action", icon: "check" as const, title: "Approve selected PR", meta: `${selected()!.repo}#${selected()!.number}`, keys: "a", run: () => requestApproval() }] : []),
  { id: "review", scope: "action", icon: "comment" as const, title: "Submit a review", meta: selected() ? `${selected()!.repo}#${selected()!.number}` : "No selection", keys: "v", disabled: !selected(), run: () => { setReviewError(""); setReviewTarget(selected() ?? null); } },
+    { id: "quak-review", scope: "action", icon: "pullRequest", title: "Open in quak review", meta: selected() ? `${selected()!.repo}#${selected()!.number}` : "No selection", keys: "Shift+V", disabled: !selected(), run: () => void openInReviewApp() },
     { id: "labels", scope: "action", icon: "tag", title: "Add labels to selected PR", meta: selected() ? `${selected()!.repo}#${selected()!.number}` : "No selection", keys: "Shift+L", run: () => openLabels() },
     ...(selected()?.isDraft ? [{ id: "ready", scope: "action", icon: "checkCircle" as const, title: "Mark selected PR ready for review", meta: `${selected()!.repo}#${selected()!.number}`, keys: "Shift+R", run: () => requestReady() }] : [{ id: "merge", scope: "action", icon: "checkCircle" as const, title: "Merge selected PR with GitHub", meta: selected() ? `${selected()!.repo}#${selected()!.number}` : "No selection", keys: "m", disabled: !selected(), run: () => requestMerge() }]),
     { id: "reviewers", scope: "action", icon: "users", title: "Request reviewers", meta: selected() ? `${selected()!.repo}#${selected()!.number}` : "No selection", run: () => openReviewers() },
@@ -612,7 +647,7 @@ export default function App() {
   ]);
 
   function onPreviewKey(event: KeyboardEvent) {
-    if (paletteOpen() || helpOpen() || settingsOpen() || approvalPr() || labelPr() || reviewerPr() || readyPr() || mergePr() || queryOpen()) return;
+    if (paletteOpen() || helpOpen() || settingsOpen() || approvalPr() || labelPr() || reviewerPr() || readyPr() || mergePr() || reviewTarget() || reviewAppPr() || queryOpen()) return;
     if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
     if (!preview() || !previewBody) return;
     const key = event.key.toLowerCase();
@@ -789,6 +824,7 @@ export default function App() {
                 <section class="gh-preview-section gh-quick-actions">
                   <span class="gh-eyebrow">QUICK ACTIONS</span>
                   <Show when={pr().author !== user()}><Button icon="check" onClick={() => requestApproval(pr())}>Approve <Kbd keys="a" /></Button></Show>
+                  <Button icon="pullRequest" onClick={() => void openInReviewApp(pr())} disabled={reviewAppOpening()}>{reviewAppOpening() ? "Opening…" : "Open in quak review"} <Kbd keys="Shift+V" /></Button>
                   <Button icon="comment" onClick={() => { setReviewError(""); setReviewTarget(pr()); }}>Review <Kbd keys="v" /></Button>
                   <Show when={pr().isDraft}><Button icon="checkCircle" onClick={() => requestReady(pr())}>Mark ready <Kbd keys="Shift+R" /></Button></Show>
                   <Show when={!pr().isDraft}><Button variant="danger" icon="checkCircle" onClick={() => requestMerge(pr())}>Merge <Kbd keys="m" /></Button></Show>
@@ -846,6 +882,18 @@ export default function App() {
         <Show when={mergeEligibility()?.blockers.length}><ul class="gh-merge-blockers"><For each={mergeEligibility()?.blockers ?? []}>{(blocker) => <li>{blocker.message}</li>}</For></ul></Show>
         <Show when={mergeError()}><p class="gh-ready-error" role="alert">{mergeError()}</p></Show>
       </ConfirmModal>
+      <Modal open={Boolean(reviewAppPr())} title="quak review is unavailable" width={480} onClose={() => setReviewAppPr(null)}>
+        <div class="gh-review-app-fallback">
+          <p>quak review is not installed or could not be opened. Your inbox selection has not changed.</p>
+          <Show when={reviewAppPr()}>{(pr) => <p><strong>{pr().repo}#{pr().number}</strong></p>}</Show>
+          <Show when={reviewAppError()}><p class="gh-ready-error">{reviewAppError()}</p></Show>
+          <div class="modal-footer">
+            <Button onClick={() => setReviewAppPr(null)}>Cancel</Button>
+            <Button onClick={() => void openUnavailablePrOnGithub()}>Open on GitHub</Button>
+            <Button variant="primary" onClick={useBuiltInReview}>Use GitHub review</Button>
+          </div>
+        </div>
+      </Modal>
       <ReviewDialog pr={reviewTarget()} busy={reviewBusy()} error={reviewError()} onClose={() => { if (!reviewBusy()) setReviewTarget(null); }} onSubmit={(event, body, threads, force) => void submitReview(event, body, threads, force)} />
       <Show when={reviewerPr()}>
   <MultiSelectDialog
@@ -875,7 +923,7 @@ export default function App() {
         }} />
         <div class="modal-footer"><Button onClick={() => { setQueryOpen(false); list?.focus(); }}>Cancel <Kbd keys="Esc" /></Button><Button variant="primary" onClick={() => { setFilter(queryDraft()); setQueryOpen(false); list?.focus(); }}>Apply <Kbd keys="Enter" /></Button></div>
       </Modal>
-      <Modal open={helpOpen()} title="quak gh keyboard" onClose={() => setHelpOpen(false)} width={480}><div class="gh-help"><p><Kbd keys="j/k" /> Move between pull requests</p><p><Kbd keys="g/G" /> First / last pull request</p><p><Kbd keys="1-9" /> Switch inbox queue</p><p><Kbd keys="h/l" /> Previous / next queue</p><p><Kbd keys="/" /> Filter pull requests</p><p><Kbd keys="r" /> Sync from GitHub</p><p><Kbd keys="a" /> Approve selected pull request</p><p><Kbd keys="Shift+L" /> Add labels to selected pull request</p><p><Kbd keys="i" /> Assign selected pull request to me</p><p><Kbd keys="Shift+R" /> Mark a draft pull request ready for review</p><p><Kbd keys="m" /> Merge using repository policy</p><p><Kbd keys="p" /> Toggle preview</p><p><Kbd keys="o" /> Open selected PR</p><p><Kbd keys="Cmd+P" /> Command palette</p><p><Kbd keys="K" /> PR actions</p><p><Kbd keys="Esc" /> Close dialog or clear filter</p></div></Modal>
+      <Modal open={helpOpen()} title="quak gh keyboard" onClose={() => setHelpOpen(false)} width={480}><div class="gh-help"><p><Kbd keys="j/k" /> Move between pull requests</p><p><Kbd keys="g/G" /> First / last pull request</p><p><Kbd keys="1-9" /> Switch inbox queue</p><p><Kbd keys="h/l" /> Previous / next queue</p><p><Kbd keys="/" /> Filter pull requests</p><p><Kbd keys="r" /> Sync from GitHub</p><p><Kbd keys="a" /> Approve selected pull request</p><p><Kbd keys="v" /> Submit a GitHub review</p><p><Kbd keys="Shift+V" /> Open in quak review</p><p><Kbd keys="Shift+L" /> Add labels to selected pull request</p><p><Kbd keys="i" /> Assign selected pull request to me</p><p><Kbd keys="Shift+R" /> Mark a draft pull request ready for review</p><p><Kbd keys="m" /> Merge using repository policy</p><p><Kbd keys="p" /> Toggle preview</p><p><Kbd keys="o" /> Open selected PR</p><p><Kbd keys="Cmd+P" /> Command palette</p><p><Kbd keys="K" /> PR actions</p><p><Kbd keys="Esc" /> Close dialog or clear filter</p></div></Modal>
     </div>
   );
 }

@@ -85,6 +85,39 @@ describe("pending line comments", () => {
   });
 });
 
+describe("agent deep links", () => {
+  beforeEach(() => localStorage.clear());
+
+  it("opens an agent handoff in the shared workspace", async () => {
+    const agentSession: ReviewSession = {
+      ...session, id: "agent:demo", title: "Agent handoff",
+      source: { kind: "agent", reviewId: "demo", origin: "quak" },
+    };
+    const load = vi.fn<ReviewProvider["load"]>().mockResolvedValue(agentSession);
+    const store = createReviewWorkspace({ ...provider, load });
+    await store.openDeepLink("quak://review/open?source=agent&review=demo&origin=quak");
+    expect(load).toHaveBeenCalledWith({ kind: "agent", reviewId: "demo", origin: "quak" });
+    expect(store.active()).toMatchObject({ id: "agent:demo", status: "ready", session: agentSession });
+  });
+
+  it("retries a failed handoff when the same deep link is opened again", async () => {
+    const agentSession: ReviewSession = {
+      ...session, id: "agent:demo", title: "Agent handoff",
+      source: { kind: "agent", reviewId: "demo", origin: "quak" },
+    };
+    const load = vi.fn<ReviewProvider["load"]>()
+      .mockRejectedValueOnce(new Error("Handoff is not ready"))
+      .mockResolvedValueOnce(agentSession);
+    const store = createReviewWorkspace({ ...provider, load });
+    const url = "quak://review/open?source=agent&review=demo&origin=quak";
+    await store.openDeepLink(url);
+    expect(store.active()).toMatchObject({ status: "error", error: "Handoff is not ready" });
+    await store.openDeepLink(url);
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(store.active()).toMatchObject({ id: "agent:demo", status: "ready", session: agentSession });
+  });
+});
+
 describe("submitted comment mutations", () => {
   beforeEach(() => localStorage.clear());
 

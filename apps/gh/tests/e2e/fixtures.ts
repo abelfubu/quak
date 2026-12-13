@@ -99,6 +99,10 @@ export async function installGhMock(page: Page) {
           readyIds.add(args.pr.id);
           return null;
         }
+        if (cmd === "open_quak_review") {
+          if ((window as any).__GH_FAIL_REVIEW_APP__) throw new Error("quak review is not installed or could not be opened");
+          return null;
+        }
         if (cmd === "open_pr") {
           if ((window as any).__GH_FAIL_OPEN__) throw new Error("Could not open browser");
           return null;

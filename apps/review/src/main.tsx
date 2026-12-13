@@ -1,11 +1,11 @@
 import { render } from "solid-js/web";
 import "@quak/ui/tokens.css";
 import App from "./App";
-import { GithubReviewProvider } from "./providers/GithubReviewProvider";
+import { RoutingReviewProvider } from "./providers/RoutingReviewProvider";
 import { ReviewWorkspaceProvider } from "./stores/review";
 import "./styles.css";
 
-const provider = new GithubReviewProvider();
+const provider = new RoutingReviewProvider();
 render(() => (
   <ReviewWorkspaceProvider provider={provider}>
     <App />

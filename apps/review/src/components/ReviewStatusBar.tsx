@@ -25,6 +25,7 @@ export function ReviewStatusBar(props: ReviewStatusBarProps) {
         <Show when={props.commenting} fallback={
           <>
             <span><Kbd keys="j/k" size="sm" /> lines</span>
+            <span><Kbd keys="h/l" size="sm" /> side</span>
             <span><Kbd keys="v" size="sm" /> visual</span>
             <span><Kbd keys="c" size="sm" /> comment</span>
             <span><Kbd keys="x" size="sm" /> viewed</span>

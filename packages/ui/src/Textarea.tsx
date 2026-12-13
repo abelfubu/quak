@@ -19,6 +19,10 @@ export function Textarea(props: TextareaProps) {
       <div class="field-box field-box-textarea">
         <textarea
           {...rest}
+          autocomplete="off"
+          autocorrect="off"
+          autocapitalize="off"
+          spellcheck={false}
           id={id}
           rows={props.rows ?? 3}
           class="field-input field-textarea"

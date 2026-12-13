@@ -1,0 +1,71 @@
+# quak review
+
+Keyboard-first pull request review for GitHub and local coding agents.
+
+## Appearance
+
+Open **Settings** with the header button, command palette, or `Cmd+,`. Appearance, GitHub theme, and accent color use the same form as the other Quak apps and persist to `~/.config/quak/global.yml`. Focus changes and a two-second poll synchronize changes between running apps. Diff syntax highlighting follows the resolved light or dark appearance.
+
+## Agent handoff contract
+
+An agent writes one JSON artifact to:
+
+```text
+~/.quak/reviews/<review-id>.json
+```
+
+`review-id` must match `[A-Za-z0-9._-]+`. Agents must use a unique ID per review. The Rust backend reads only this directory; a deep link cannot select an arbitrary filesystem path. Set `QUAK_REVIEW_DIR` to use an isolated review directory in tests.
+
+See `agent-handoff.example.json` for a complete artifact. Its main fields are:
+
+- `id`: `agent:<review-id>`
+- `title`: review title
+- `source`: `{ "kind": "agent", "reviewId": "...", "origin": "..." }`
+- `base` / `head`: `{ "sha": "...", "label": "..." }`
+- `files`: the shared review-file schema
+- `comments`: existing comments, normally an empty array for a new handoff
+- `capabilities`: agent metadata; the provider forces comment-only submission
+- `patches`: an object mapping each file path to its unified diff
+
+Open the artifact with:
+
+```bash
+open 'quak://review/open?source=agent&review=my-review&origin=my-agent'
+```
+
+The app uses the same file tree, diffs, pending comments, and keyboard navigation as GitHub reviews. Pending comments use localStorage key `quak.review.drafts.v1` under `agent:<review-id>`.
+
+Submit feedback with `Shift+Return`. Agent reviews support **Comment** only. Submission writes a result to:
+
+```text
+~/.quak/reviews/<review-id>.feedback.json
+```
+
+The result has this shape:
+
+```json
+{
+  "id": "agent-feedback:my-review",
+  "reviewId": "my-review",
+  "body": "Please address these comments.",
+  "event": "comment",
+  "commitId": "head-sha",
+  "comments": [
+    {
+      "id": "pending-comment-id",
+      "path": "src/App.tsx",
+      "side": "RIGHT",
+      "line": 42,
+      "body": "Handle the empty state."
+    }
+  ]
+}
+```
+
+The agent reads this file to receive the review. There is no daemon, network service, or automatic agent execution. The app does not watch the file yet; restart or reopen the handoff after an external update.
+
+To use an artifact during frontend development, start the Vite app with:
+
+```bash
+VITE_AGENT_ARTIFACT="$(cat apps/review/agent-handoff.example.json)" pnpm dev
+```

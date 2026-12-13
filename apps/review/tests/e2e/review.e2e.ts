@@ -5,6 +5,7 @@ const patch = [
   " import { createSignal } from \"solid-js\";",
   "-export const oldName = true;",
   "+export const newName = true;",
+  `+export const longValue = "${"x".repeat(500)}";`,
   ...Array.from({ length: 100 }, (_, index) => ` const value${index} = ${index};`),
   "+export function review() {",
   "+  return newName;",
@@ -13,9 +14,16 @@ const patch = [
 
 test("loads a review, renders the mockup, and supports review shortcuts", async ({ page }) => {
   await page.addInitScript(({ reviewPatch }) => {
+    let appearanceSettings = { theme: "dark", colorTheme: "github", primaryColor: null as string | null };
     const internals = {
-      invoke: async (command: string, args?: { submission?: unknown; commentId?: number; body?: string }) => {
+      invoke: async (command: string, args?: { submission?: unknown; commentId?: number; body?: string; settings?: typeof appearanceSettings }) => {
         if (command === "plugin:deep-link|get_current") return null;
+        if (command === "load_appearance_settings") return { ...appearanceSettings, ...(window as any).__REVIEW_REMOTE_APPEARANCE__ };
+        if (command === "save_appearance_settings") {
+          appearanceSettings = args?.settings as typeof appearanceSettings;
+          Object.assign(window, { __reviewAppearanceSave: appearanceSettings });
+          return appearanceSettings;
+        }
         if (command === "submit_github_review") {
           Object.assign(window, { __reviewSubmission: args?.submission });
           const fail = (window as unknown as { __failNextSubmission?: boolean }).__failNextSubmission;
@@ -38,6 +46,8 @@ test("loads a review, renders the mockup, and supports review shortcuts", async 
           return null;
         }
         if (command !== "load_github_review") throw new Error(`Unexpected command: ${command}`);
+        const delay = (window as unknown as { __REVIEW_LOAD_DELAY__?: number }).__REVIEW_LOAD_DELAY__;
+        if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
         return {
           repo: "cli/cli", number: 123, title: "Interactive PR list", body: "Review fixture",
           author: "octocat", viewer: "octocat", headRef: "feature/review", baseRef: "main",
@@ -55,8 +65,18 @@ test("loads a review, renders the mockup, and supports review shortcuts", async 
   }, { reviewPatch: patch });
 
   await page.goto("/");
-  await page.getByRole("textbox", { name: "Pull request", exact: true }).fill("cli/cli#123");
+  const pullRequestInput = page.getByRole("textbox", { name: "Pull request", exact: true });
+  await expect(pullRequestInput).toHaveAttribute("autocomplete", "off");
+  await expect(pullRequestInput).toHaveAttribute("autocorrect", "off");
+  await expect(pullRequestInput).toHaveAttribute("autocapitalize", "off");
+  await expect(pullRequestInput).toHaveAttribute("spellcheck", "false");
+  await pullRequestInput.fill("cli/cli#123");
+  await page.evaluate(() => { (window as unknown as { __REVIEW_LOAD_DELAY__: number }).__REVIEW_LOAD_DELAY__ = 600; });
   await page.locator(".review-open-form").getByRole("button", { name: "Open review" }).click();
+  await expect(page.locator(".review-loading")).toBeVisible();
+  const loadingFooterBounds = await page.getByLabel("Review status").boundingBox();
+  expect(loadingFooterBounds).not.toBeNull();
+  expect(Math.round(loadingFooterBounds!.y + loadingFooterBounds!.height)).toBe(await page.evaluate(() => window.innerHeight));
   await expect(page.getByRole("tab", { name: /cli\/cli#123/ })).toBeVisible();
   await expect(page.getByText("src/components/Review.tsx").first()).toBeVisible();
   await expect(page.locator(".diff-row")).not.toHaveCount(0);
@@ -69,6 +89,9 @@ test("loads a review, renders the mockup, and supports review shortcuts", async 
   await expect(page.getByRole("treeitem", { name: /^components/ })).toBeVisible();
   await expect(page.locator(".tree-label-detail", { hasText: "src/components" })).toHaveCount(0);
   await expect(page.locator(".diff-code.added")).not.toHaveCount(0);
+  const footerBounds = await page.getByLabel("Review status").boundingBox();
+  expect(footerBounds).not.toBeNull();
+  expect(Math.round(footerBounds!.y + footerBounds!.height)).toBe(await page.evaluate(() => window.innerHeight));
   await expect(page.locator(".review-mode")).toHaveText("NORMAL");
   await expect(page.getByLabel("Keyboard shortcuts")).toContainText("comment");
   expect(await page.locator("body").evaluate((element) => getComputedStyle(element).fontFamily)).toContain("Geist");
@@ -76,11 +99,56 @@ test("loads a review, renders the mockup, and supports review shortcuts", async 
   expect(await page.locator(".diff-highlight code").first().evaluate((element) => getComputedStyle(element).fontFamily)).toContain("Geist Mono");
   expect(await page.evaluate(async () => (await document.fonts.load('12px "Geist"'))[0]?.status)).toBe("loaded");
   expect(await page.evaluate(async () => (await document.fonts.load('12px "Geist Mono"'))[0]?.status)).toBe("loaded");
+  await page.keyboard.press("Meta+,");
+  const settingsDialog = page.getByRole("dialog", { name: "Settings" });
+  await expect(settingsDialog).toBeVisible();
+  await settingsDialog.getByRole("button", { name: "Light", exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await expect.poll(() => page.evaluate(() => (window as any).__reviewAppearanceSave?.theme)).toBe("light");
+  await settingsDialog.getByLabel("Accent color", { exact: true }).evaluate((input: HTMLInputElement) => {
+    input.value = "#3b82f6";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await expect.poll(() => page.evaluate(() => (window as any).__reviewAppearanceSave?.primaryColor)).toBe("#3b82f6");
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.evaluate(() => {
+    (window as any).__REVIEW_REMOTE_APPEARANCE__ = { theme: "system", colorTheme: "github", primaryColor: null };
+    window.dispatchEvent(new Event("focus"));
+  });
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue("--primary"))).toBe("");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page.keyboard.press("Escape");
+  await expect(settingsDialog).toHaveCount(0);
   await page.screenshot({ path: "/tmp/quak-review-mockup.png", fullPage: true });
 
   await page.getByRole("button", { name: "Unified", exact: true }).click();
   await expect(page.locator(".diff-rows")).toHaveClass(/unified/);
   await page.getByRole("button", { name: "Split", exact: true }).click();
+  await page.keyboard.press("Control+l");
+  await page.keyboard.press("j");
+  await expect(page.locator(".diff-line-number.selected")).toHaveAttribute("data-side", "RIGHT");
+  await expect(page.locator(".review-status-position")).toContainText("RIGHT");
+  await expect(page.locator(".diff-column-labels .side-active")).toContainText("RIGHT");
+  await page.keyboard.press("h");
+  await expect(page.locator(".diff-line-number.selected")).toHaveAttribute("data-side", "LEFT");
+  await expect(page.locator(".review-status-position")).toContainText("LEFT");
+  await expect(page.locator(".diff-column-labels .side-active")).toContainText("LEFT");
+  await expect(page.locator(".diff-column-labels .side-active")).toHaveCSS("border-top-color", /rgb/);
+  await expect(page.locator(".diff-column-labels")).toHaveCSS("border-bottom-width", "0px");
+  await expect(page.locator(".diff-line-number.selected")).toHaveCSS("border-bottom-width", "0px");
+  await expect(page.locator(".diff-row.selected")).toHaveCSS("box-shadow", "none");
+  await page.keyboard.press("j");
+  await expect(page.locator(".diff-line-number.selected")).toHaveAttribute("data-side", "LEFT");
+  await page.keyboard.press("l");
+  await expect(page.locator(".diff-line-number.selected")).toHaveAttribute("data-side", "RIGHT");
+  await page.keyboard.press("h");
+  await expect(page.locator(".diff-line-number.selected")).toHaveAttribute("data-side", "LEFT");
+  await page.keyboard.press("l");
+  await expect(page.locator(".diff-line-number.selected")).toHaveAttribute("data-side", "RIGHT");
+  await expect(page.getByLabel("Keyboard shortcuts")).toContainText("side");
+  await page.keyboard.press("Escape");
   await page.keyboard.press("x");
   await expect(page.getByRole("button", { name: /Unview/ })).toBeVisible();
   await page.keyboard.press("Control+j");
@@ -104,15 +172,49 @@ test("loads a review, renders the mockup, and supports review shortcuts", async 
   await page.keyboard.press("c");
   await expect(page.locator(".review-mode")).toHaveText("INSERT");
   await expect(page.getByLabel("Keyboard shortcuts")).toContainText("save");
-  await page.getByRole("textbox", { name: "Pending comment", exact: true }).fill("First draft");
+  const pendingCommentInput = page.getByRole("textbox", { name: "Pending comment", exact: true });
+  await expect(pendingCommentInput).toHaveAttribute("autocomplete", "off");
+  await expect(pendingCommentInput).toHaveAttribute("autocorrect", "off");
+  await expect(pendingCommentInput).toHaveAttribute("autocapitalize", "off");
+  await expect(pendingCommentInput).toHaveAttribute("spellcheck", "false");
+  await pendingCommentInput.fill("First draft");
   await page.getByRole("button", { name: "Add comment", exact: true }).click();
   await expect(page.locator(".review-mode")).toHaveText("NORMAL");
   await expect(page.locator(".review-comment")).toContainText("First draft");
   await expect(page.locator(".diff-comment-dot")).toHaveCount(0);
   await expect(page.locator(".diff-line-number.has-comments").first()).toHaveCSS("box-shadow", /rgb/);
-  const feedbackWidth = await page.locator(".diff-inline-feedback").evaluate((element) => element.getBoundingClientRect().width);
-  const viewportWidth = await page.locator(".review-diff-focus").evaluate((element) => element.clientWidth);
-  expect(feedbackWidth).toBeGreaterThan(viewportWidth * 0.75);
+  const rightFeedback = page.locator(".diff-inline-feedback.right");
+  await expect(rightFeedback).toBeVisible();
+  await expect(page.locator(".diff-inline-feedback.left")).toHaveCount(0);
+  await page.getByRole("button", { name: "Go to comment", exact: true }).click();
+  await expect(page.getByLabel("Review inspector")).toBeVisible();
+  await expect(page.locator(".review-comment")).toBeFocused();
+  await page.getByRole("button", { name: "Review pending (1)", exact: true }).click();
+  await expect(page.getByLabel("Pending review")).toBeFocused();
+  await expect(rightFeedback).toHaveCSS("border-radius", "0px");
+  await expect(rightFeedback).toHaveCSS("margin-top", "0px");
+  const feedbackBounds = await rightFeedback.evaluate((element) => { const box = element.getBoundingClientRect(); return { x: box.x, right: box.right }; });
+  const commentedRow = page.locator(".diff-row:has(.diff-line-number.has-comments)").first();
+  const rightGutter = await commentedRow.locator("button[data-side=RIGHT]").evaluate((element) => element.getBoundingClientRect().x);
+  const rightCode = await commentedRow.locator(".diff-code").last().evaluate((element) => element.getBoundingClientRect().right);
+  expect(feedbackBounds.x).toBeCloseTo(rightGutter, 0);
+  expect(feedbackBounds.right).toBeCloseTo(rightCode, 0);
+  await page.getByRole("button", { name: "Unified", exact: true }).click();
+  await expect(page.locator(".diff-inline-feedback.unified-feedback")).toBeVisible();
+  await expect(rightFeedback).toHaveCount(0);
+  await page.getByRole("button", { name: "Split", exact: true }).click();
+  await expect(rightFeedback).toBeVisible();
+
+  await page.locator("button.diff-line-number[data-side=LEFT][data-line='1']").click();
+  await page.keyboard.press("c");
+  await page.getByRole("textbox", { name: "Pending comment", exact: true }).fill("Left-side draft");
+  await page.getByRole("button", { name: "Add comment", exact: true }).click();
+  const leftFeedback = page.locator(".diff-inline-feedback.left");
+  await expect(leftFeedback).toContainText("Left-side draft");
+  await expect(rightFeedback).toContainText("First draft");
+  await leftFeedback.getByRole("button", { name: /Delete/ }).click();
+  await expect(leftFeedback).toHaveCount(0);
+  await page.locator("button.diff-line-number[data-side=RIGHT][data-line='2']").click();
   await page.screenshot({ path: "/tmp/quak-review-inline-comments.png", fullPage: true });
   await page.keyboard.press("e");
   await page.getByRole("textbox", { name: "Edit pending comment", exact: true }).fill("Persist this note");
@@ -234,4 +336,71 @@ test("loads a review, renders the mockup, and supports review shortcuts", async 
   await page.getByPlaceholder("Filter files…").fill("README");
   await expect(page.getByRole("treeitem", { name: /README.md/ })).toBeVisible();
   await expect(page.getByRole("treeitem", { name: /Review.tsx/ })).toHaveCount(0);
+
+  await page.keyboard.press("Control+o");
+  await page.getByRole("textbox", { name: "Pull request", exact: true }).fill("other/repo#456");
+  await page.locator(".review-open-form").getByRole("button", { name: "Open review" }).click();
+  const reviewTabs = page.locator(".review-tabs [role=tab]");
+  await expect(reviewTabs).toHaveCount(2);
+  await expect(reviewTabs.nth(1)).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Control+l");
+  await page.keyboard.press("Shift+H");
+  await expect(reviewTabs.nth(0)).toHaveAttribute("aria-selected", "true");
+  await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest(".review-diff-focus"))).toBe(true);
+  await page.keyboard.press("Shift+L");
+  await expect(reviewTabs.nth(1)).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Shift+L");
+  await expect(reviewTabs.nth(0)).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Shift+H");
+  await expect(reviewTabs.nth(1)).toHaveAttribute("aria-selected", "true");
+});
+
+test("opens an agent handoff and returns comment-only feedback", async ({ page }) => {
+  await page.addInitScript(() => {
+    let appearanceSettings = { theme: "dark", colorTheme: "github", primaryColor: null as string | null };
+    Object.assign(window, {
+      __TAURI_INTERNALS__: {
+        transformCallback: (callback: unknown) => callback,
+        invoke: async (command: string, args?: Record<string, unknown>) => {
+          if (command === "plugin:deep-link|get_current") return null;
+          if (command === "load_appearance_settings") return appearanceSettings;
+          if (command === "save_appearance_settings") return (appearanceSettings = args?.settings as typeof appearanceSettings);
+          if (command === "plugin:event|listen") return 1;
+          if (command === "plugin:event|unlisten") return null;
+          if (command === "submit_agent_review") {
+            Object.assign(window, { __agentSubmission: args?.submission });
+            return { id: "agent-feedback:example", path: "/tmp/example.feedback.json" };
+          }
+          if (command !== "load_agent_review") throw new Error(`Unexpected command: ${command}`);
+          return {
+            id: "agent:example", title: "Example agent handoff",
+            source: { kind: "agent", reviewId: "example", origin: "quak-agent" },
+            base: { sha: "main", label: "main" }, head: { sha: "agent-head", label: "agent-work" },
+            files: [{ path: "src/example.ts", status: "modified", additions: 1, deletions: 1 }],
+            comments: [], capabilities: { approve: true, requestChanges: true, submitComments: true },
+            patches: { "src/example.ts": "@@ -1 +1 @@\n-oldCall();\n+newCall();" },
+          };
+        },
+      },
+    });
+  });
+  await page.goto("/");
+  await expect(page.getByRole("dialog", { name: "Open GitHub pull request" })).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("quak:deep-link", {
+    detail: "quak://review/open?source=agent&review=example&origin=quak-agent",
+  })));
+  await expect(page.getByRole("tab", { name: /example/ })).toBeVisible();
+  await expect(page.locator(".review-source-strip")).toContainText("Agent");
+  await page.locator(".diff-code.added").click();
+  await page.keyboard.press("c");
+  await page.getByRole("textbox", { name: "Pending comment", exact: true }).fill("Agent feedback");
+  await page.getByRole("button", { name: "Add comment", exact: true }).click();
+  await page.keyboard.press("Shift+Enter");
+  await expect(page.getByRole("dialog")).toContainText("Send agent feedback");
+  await expect(page.getByRole("option", { name: "Approve", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Send feedback", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __agentSubmission?: { event: string; commitId: string; comments: unknown[] } }).__agentSubmission?.event)).toBe("comment");
+  const submission = await page.evaluate(() => (window as unknown as { __agentSubmission: { commitId: string; comments: unknown[] } }).__agentSubmission);
+  expect(submission.commitId).toBe("agent-head");
+  expect(submission.comments).toHaveLength(1);
 });

@@ -71,6 +71,12 @@ Views are `grouped`, `flat`, or `stacked`. Stacked mode builds same-repository c
 
 The filter matches multiple tokens across repository, title, author, number, labels, branches, comments, and reviewers. Queue and fold state persist. GitHub refreshes every 60 seconds; overlapping refreshes coalesce and failed queues preserve their previous rows. Below 160px, a compact queue rail replaces the full interface.
 
+## Open a PR in quak review
+
+Select a PR and press `Shift+V`, or use **Open in quak review** in Quick Actions or the command palette. `v` continues to open GH's built-in review dialog; `Shift+R` remains reserved for marking a draft ready.
+
+On macOS, GH launches `com.quak.review` explicitly, avoiding ambiguity with the shared `quak://` URL scheme. If the app is unavailable, GH preserves the selected PR and offers **Use GitHub review** or **Open on GitHub**. It never installs software automatically.
+
 ## Deep links and remote handoff
 
 `quak://review/<owner>/<repo>/<number>` selects the matching PR when available. It does not mutate GitHub or bypass confirmation.

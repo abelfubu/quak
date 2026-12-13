@@ -11,6 +11,7 @@ import {
   type ReviewEvent,
   type ReviewProvider,
   type ReviewSession,
+  type ReviewSource,
 } from "@quak/review-core";
 import type { DiffMode } from "../lib/diff";
 
@@ -117,14 +118,14 @@ export function createReviewWorkspace(provider: ReviewProvider) {
     updateActive({ commentTarget: null, commentBody: "", editingCommentId: undefined });
   }
 
-  async function openGithub(repo: string, pullRequest: number) {
-    const source = { kind: "github", repo, pullRequest } as const;
+  async function openSource(source: ReviewSource) {
     const id = reviewSessionId(source);
     const existing = state.tabs.find((tab) => tab.id === id);
-    if (existing) {
+    if (existing && existing.status !== "error") {
       setState("activeId", id);
       return;
     }
+    if (existing) setState("tabs", (tabs) => tabs.filter((tab) => tab.id !== id));
     setState("tabs", state.tabs.length, {
       id, status: "loading", expanded: new Set<string>(), viewed: new Set<string>(), filter: "",
       mode: "split", hideWhitespace: false, inspector: false,
@@ -143,11 +144,20 @@ export function createReviewWorkspace(provider: ReviewProvider) {
     }
   }
 
+  async function openGithub(repo: string, pullRequest: number) {
+    return openSource({ kind: "github", repo, pullRequest });
+  }
+
+  async function openAgent(reviewId: string, origin?: string) {
+    return openSource({ kind: "agent", reviewId, ...(origin ? { origin } : {}) });
+  }
+
   return {
     state,
     active,
     selectedFile,
     openGithub,
+    openAgent,
     close(id: string) {
       const index = state.tabs.findIndex((tab) => tab.id === id);
       setState("tabs", (tabs) => tabs.filter((tab) => tab.id !== id));
@@ -164,7 +174,13 @@ export function createReviewWorkspace(provider: ReviewProvider) {
         if (!/^[^/]+\/[^/]+$/.test(repo) || !Number.isInteger(pullRequest) || pullRequest <= 0) throw new Error("Invalid GitHub review link");
         return openGithub(repo, pullRequest);
       }
-      throw new Error("Local and agent review providers are not connected yet");
+      if (source === "agent") {
+      const reviewId = url.searchParams.get("review")?.trim() ?? "";
+      const origin = url.searchParams.get("origin")?.trim() || undefined;
+      if (!reviewId) throw new Error("Invalid agent review link");
+      return openAgent(reviewId, origin);
+    }
+    throw new Error("Unsupported review source");
     },
     selectFile(path: string) { updateActive({ selectedPath: path, selectedLine: undefined, commentTarget: null, commentBody: "", editingCommentId: undefined }); },
     selectLine(selectedLine: ReviewCommentAnchor, extend = false) {

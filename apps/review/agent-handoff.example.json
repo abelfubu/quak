@@ -1,0 +1,28 @@
+{
+  "id": "agent:example",
+  "title": "Example agent handoff",
+  "source": {
+    "kind": "agent",
+    "reviewId": "example",
+    "origin": "quak-agent"
+  },
+  "base": { "sha": "main", "label": "main" },
+  "head": { "sha": "agent-head", "label": "agent-work" },
+  "files": [
+    {
+      "path": "src/example.ts",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 1
+    }
+  ],
+  "comments": [],
+  "capabilities": {
+    "approve": false,
+    "requestChanges": false,
+    "submitComments": true
+  },
+  "patches": {
+    "src/example.ts": "@@ -1,3 +1,4 @@\n const enabled = true;\n-oldCall();\n+newCall();\n+reportResult();\n"
+  }
+}

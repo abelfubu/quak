@@ -40,6 +40,10 @@ export function Input(props: InputProps) {
         {local.icon && <Icon name={local.icon} size={14} class="field-icon" />}
         <input
           {...rest}
+          autocomplete="off"
+          autocorrect="off"
+          autocapitalize="off"
+          spellcheck={false}
           id={id}
           class={cx("field-input", local.mono && "mono")}
           aria-invalid={local.error ? true : undefined}

@@ -28,6 +28,9 @@ export function FilterInput(props: {
         ref={props.ref}
         class="filter-input-field"
         type="text"
+        autocomplete="off"
+        autocorrect="off"
+        autocapitalize="off"
         spellcheck={false}
         placeholder={props.placeholder}
         value={props.value}

@@ -51,6 +51,34 @@ test("flat view, section counts, open, and copy URL work", async ({ page, contex
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("https://github.com/quak/suite/pull/1");
 });
 
+test("opens the selected PR in quak review and offers safe fallbacks when unavailable", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".gh-pr-row")).toHaveCount(2);
+
+  await page.keyboard.press("Shift+V");
+  await expect.poll(async () => (await invokeCalls(page, "open_quak_review")).length).toBe(1);
+  expect((await invokeCalls(page, "open_quak_review"))[0].args).toEqual({ repo: "quak/suite", number: 1 });
+  await expect(page.locator(".gh-pr-row[aria-selected=true]")).toContainText("Add the shared command palette");
+
+  await page.evaluate(() => { (window as any).__GH_FAIL_REVIEW_APP__ = true; });
+  await page.getByRole("button", { name: /Open in quak review/ }).click();
+  const fallback = page.getByRole("dialog", { name: "quak review is unavailable" });
+  await expect(fallback).toBeVisible();
+  await expect(fallback).toContainText("Your inbox selection has not changed");
+  await page.keyboard.press("j");
+  await expect(page.locator(".gh-pr-row[aria-selected=true]")).toContainText("Add the shared command palette");
+  await fallback.getByRole("button", { name: "Use GitHub review" }).click();
+  await expect(page.getByRole("dialog", { name: "Review quak/suite#1" })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await page.keyboard.press("Shift+V");
+  await expect(fallback).toBeVisible();
+  await fallback.getByRole("button", { name: "Open on GitHub" }).click();
+  await expect(fallback).toHaveCount(0);
+  expect((await invokeCalls(page, "open_pr")).at(-1)?.args).toEqual({ url: "https://github.com/quak/suite/pull/1" });
+  await expect(page.locator(".gh-pr-row[aria-selected=true]")).toContainText("Add the shared command palette");
+});
+
 test("shared command palette filters sections and runs refresh", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator(".gh-pr-row")).toHaveCount(2);

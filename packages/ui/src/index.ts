@@ -17,6 +17,7 @@ export { MultiSelectDialog, filterOptions, shouldInsertOptionSpace, type MultiSe
 import "./MultiSelectDialog.css";
 export { MarkdownRenderer, type MarkdownRendererProps } from "./MarkdownRenderer";
 export { AppearanceSettings, type AppearanceSettingsValue } from "./AppearanceSettings";
+export { createSyncedAppearance, type AppearancePersistence } from "./createSyncedAppearance";
 export { applyAppearance, applyAccentColor, resolveAppearance, systemAppearance, type Appearance, type ResolvedAppearance, type ColorTheme, type SuiteAppearance } from "./appearance";
 
 export { highlightCode } from "./shiki";
