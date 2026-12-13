@@ -2,83 +2,29 @@
   flex: 0 0 var(--tabs-h);
   height: var(--tabs-h);
   display: flex;
-  align-items: stretch;
-  background: var(--surface-container);
+  align-items: center;
+  gap: 4px;
+  padding: 3px 4px;
+  background: var(--surface-container-lowest);
   border-bottom: 1px solid var(--outline-variant);
 }
 
 .editor-tabs-list {
   flex: 1;
-  display: flex;
-  align-items: stretch;
   overflow-x: auto;
 }
 
-.editor-tab {
-  display: flex;
-  align-items: center;
-  gap: var(--gutter-sm);
-  padding: 0 var(--gutter-sm) 0 var(--gutter-md);
-  border-right: 1px solid var(--outline-variant);
-  color: var(--on-surface-variant);
-  font: var(--text-label-lg);
-  cursor: pointer;
-  white-space: nowrap;
-  user-select: none;
-  transition:
-    background var(--motion-state),
-    color var(--motion-state);
-}
-
-.editor-tab:hover {
-  background: var(--surface-container-high);
-}
-
-.editor-tab-active {
-  background: var(--surface);
-  color: var(--on-surface);
-  box-shadow: inset 0 2px 0 var(--primary);
-}
-
-.editor-tab-dirty {
-  width: 6px;
-  height: 6px;
-  border-radius: var(--radius-full);
-  background: var(--primary);
-}
-
-.editor-tab-close {
-  display: grid;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  border-radius: var(--radius-sm);
-  color: var(--on-surface-variant);
-  opacity: 0;
-  transition:
-    opacity var(--motion-state),
-    background var(--motion-state);
-}
-
-.editor-tab:hover .editor-tab-close,
-.editor-tab-active .editor-tab-close {
-  opacity: 1;
-}
-
-.editor-tab-close:hover {
-  background: var(--surface-container-highest);
-  color: var(--on-surface);
-}
-
 .editor-tabs-new {
-  width: 32px;
+  flex: none;
+  width: 30px;
+  height: 30px;
   display: grid;
   place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
   color: var(--on-surface-variant);
-  border-left: 1px solid var(--outline-variant);
-  transition:
-    background var(--motion-state),
-    color var(--motion-state);
+  transition: background var(--motion-state), color var(--motion-state);
 }
 
 .editor-tabs-new:hover {

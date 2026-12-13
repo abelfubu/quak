@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
-import { Button, CommandPalette, ConfirmModal, Icon, IconButton, Input, Kbd, MarkdownRenderer, Modal, MultiSelectDialog, QuakLogo, ToastHost, type CommandPaletteItem } from "@quak/ui";
+import { Button, CommandPalette, ConfirmModal, ContextTabs, Icon, IconButton, Input, Kbd, MarkdownRenderer, Modal, MultiSelectDialog, QuakLogo, ToastHost, type CommandPaletteItem } from "@quak/ui";
 import type { PullRequest, ReviewConfig, ReviewSection, SearchResult } from "./types";
 import { ApprovalDialog, DEFAULT_APPROVAL_MESSAGE } from "./ApprovalDialog";
 import { ReviewDialog } from "./ReviewDialog";
@@ -137,6 +137,7 @@ export default function App() {
     .filter(([repo, , foldId]) => !foldedGroups()[groupKey(repo, foldId)])
     .flatMap(([, items]) => items));
   const selected = createMemo(() => selectedId() === "__none__" ? undefined : navigablePrs().find((pr) => pr.id === selectedId()) ?? navigablePrs()[0]);
+  const organization = createMemo(() => prs()[0]?.repo.split("/")[0] ?? "");
   const selectedIndex = createMemo(() => Math.max(0, navigablePrs().findIndex((pr) => pr.id === selected()?.id)));
   const totalOpen = createMemo(() => prs().filter((pr) => pr.state === "OPEN").length);
   const syncSummary = () => {
@@ -145,7 +146,6 @@ export default function App() {
     const changes = prs().filter((pr) => pr.reviewDecision === "CHANGES_REQUESTED").length;
     return `${syncError() ? "Sync issue" : `Synced ${relativeTime(new Date(lastRefresh()).toISOString())}`} · ${totalOpen()} open · ${drafts} draft · ${changes} changes`;
   };
-  const organization = createMemo(() => prs()[0]?.repo.split("/")[0] ?? "");
   const syncError = createMemo(() => staleError() || sectionResults().find((section) => section.failed)?.error || "");
   function foldKey(repo: string) { return `${currentSection().id}:${repo}`; }
   function groupKey(repo: string, foldId?: string) { return foldId ? `${currentSection().id}:${foldId}` : foldKey(repo); }
@@ -696,16 +696,19 @@ export default function App() {
       <div class={`gh-workspace ${preview() ? "" : "preview-hidden"}`}>
         <main class="gh-main">
           <div class="gh-tabs-actions">
-            <div class="gh-tabs" role="tablist" aria-label="Inbox queues">
-              <For each={sections()}>
-                {(section, index) => (
-                  <button type="button" role="tab" aria-selected={currentSection().id === section.id} class="gh-tab" onClick={() => selectSection(section.id)}>
-                    <span class="gh-tab-key">{index() + 1}</span><span>{section.label}</span>
-                    <span class="gh-count">{sectionResults().filter((result) => result.id === section.id).reduce((sum, result) => sum + result.count, 0)}</span>
-                  </button>
-                )}
-              </For>
-            </div>
+            <ContextTabs
+              class="gh-tabs"
+              label="Inbox queues"
+              tabs={sections().map((section, index) => ({
+                id: section.id,
+                label: section.label,
+                icon: "list",
+                shortcut: String(index + 1),
+                badge: sectionResults().filter((result) => result.id === section.id).reduce((sum, result) => sum + result.count, 0),
+              }))}
+              active={currentSection().id}
+              onChange={selectSection}
+            />
             <div class="gh-actions">
               <Button size="sm" icon="refresh" onClick={() => void load()} loading={loading()}>Sync <Kbd keys="r" /></Button>
               <Button size="sm" icon="bolt" onClick={() => setPaletteOpen(true)}>Actions <Kbd keys="K" /></Button>

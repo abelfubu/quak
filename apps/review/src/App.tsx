@@ -1,7 +1,7 @@
 import { createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import {
   Badge, Button, CommandPalette, EmptyState, FilterInput, Icon, QuakLogo,
-  Input, Modal, Spinner, applyAppearance, type CommandPaletteItem,
+  Input, Modal, Spinner, ContextTabs, applyAppearance, type CommandPaletteItem,
 } from "@quak/ui";
 import { ReviewFileTree } from "@quak/review-ui";
 import type { ReviewSession } from "@quak/review-core";
@@ -215,14 +215,20 @@ export default function App() {
     <main class="review-app">
       <header class="review-header" data-tauri-drag-region>
         <div class="review-brand"><QuakLogo class="review-wordmark" /><Icon name="pullRequest" size={18} /><span>review</span></div>
-        <div class="review-tabs" role="tablist" aria-label="Open reviews">
-          <For each={ws.state.tabs}>{(tab) => (
-            <button classList={{ active: tab.id === ws.state.activeId }} role="tab" aria-selected={tab.id === ws.state.activeId} onClick={() => { setVisualMode(false); ws.activate(tab.id); }}>
-              <span>{tab.session?.title ?? (tab.status === "loading" ? "Loading review…" : "Review error")}</span>
-              <span aria-label="Close review" onClick={(event: MouseEvent) => { event.stopPropagation(); setVisualMode(false); ws.close(tab.id); }}><Icon name="close" size={11} /></span>
-            </button>
-          )}</For>
-        </div>
+        <ContextTabs
+          class="review-tabs"
+          label="Open reviews"
+          tabs={ws.state.tabs.map((tab) => ({
+            id: tab.id,
+            label: tab.session ? sourceLabel(tab.session) : tab.status === "loading" ? "Loading review…" : "Review error",
+            icon: tab.session?.source.kind === "agent" ? "terminal" : "pullRequest",
+            badge: tab.status === "loading" ? "Loading" : tab.status === "error" ? "Error" : "Pending",
+            tone: tab.status === "error" ? "danger" : "pending",
+          }))}
+          active={ws.state.activeId}
+          onChange={(id) => { setVisualMode(false); ws.activate(id); }}
+          onClose={(id) => { setVisualMode(false); ws.close(id); }}
+        />
         <Button variant="ghost" size="sm" onClick={() => setOpenDialog(true)}><Icon name="plus" size={14} /> Open review <kbd>Cmd+O</kbd></Button>
       </header>
 

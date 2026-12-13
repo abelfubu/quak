@@ -1,0 +1,52 @@
+.context-tabs {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.context-tabs::-webkit-scrollbar { display: none; }
+.context-tab {
+  min-width: 0;
+  max-width: 280px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--on-surface-variant);
+  font: 12px/16px var(--font-mono);
+  white-space: nowrap;
+  transition: background var(--motion-state), color var(--motion-state);
+}
+.context-tab-select {
+  min-width: 0;
+  height: 100%;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+.context-tab:hover { color: var(--on-surface); background: var(--surface-container-low); }
+.context-tab-active { color: var(--on-surface); background: var(--surface-container-high); }
+.context-tab-active .context-tab-select > .icon { color: var(--primary); }
+.context-tab-label { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+.context-tab-dirty { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--primary); }
+.context-tab-shortcut { flex: none; color: var(--on-surface-variant); font-size: 10px; }
+.context-tab-close {
+  flex: none; width: 20px; height: 20px; display: grid; place-items: center; margin-left: 5px;
+  padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--on-surface-variant);
+}
+.context-tab-close:hover { background: var(--surface-container-highest); color: var(--on-surface); }
+.context-tab-badge { flex: none; padding: 2px 7px; border-radius: 6px; font: 11px/14px var(--font-mono); }
+.context-tab-badge-neutral { color: var(--on-surface-variant); background: var(--surface-container-highest); }
+.context-tab-badge-pending { color: var(--primary); background: color-mix(in srgb, var(--primary) 14%, transparent); }
+.context-tab-badge-success { color: var(--success); background: color-mix(in srgb, var(--success) 14%, transparent); }
+.context-tab-badge-danger { color: var(--danger); background: color-mix(in srgb, var(--danger) 14%, transparent); }

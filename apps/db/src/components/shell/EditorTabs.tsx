@@ -1,5 +1,4 @@
-import { For } from "solid-js";
-import { cx, Icon, Tooltip } from "@quak/ui";
+import { ContextTabs, Icon, Tooltip } from "@quak/ui";
 import { useWorkspace, type WorkspaceTab } from "../../stores/workspace";
 import "./EditorTabs.css";
 
@@ -13,37 +12,20 @@ export function EditorTabs() {
 
   return (
     <div class="editor-tabs">
-      <div class="editor-tabs-list" role="tablist" aria-label="Open editors">
-        <For each={ws.state.tabs}>
-          {(tab) => (
-            <div
-              role="tab"
-              aria-selected={tab.id === ws.state.activeTabId}
-              class={cx("editor-tab", tab.id === ws.state.activeTabId && "editor-tab-active")}
-              onClick={() => ws.setActiveTab(tab.id)}
-              onAuxClick={(e) => {
-                // Middle-click closes.
-                if (e.button === 1) ws.closeTab(tab.id);
-              }}
-            >
-              <Icon name={tabIcon(tab)} size={13} />
-              <span class="editor-tab-title">{tab.title}</span>
-              {tab.dirty && <span class="editor-tab-dirty" aria-label="Unsaved changes" />}
-              <button
-                type="button"
-                class="editor-tab-close"
-                aria-label={`Close ${tab.title}`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  ws.closeTab(tab.id);
-                }}
-              >
-                <Icon name="close" size={12} />
-              </button>
-            </div>
-          )}
-        </For>
-      </div>
+      <ContextTabs
+        class="editor-tabs-list"
+        label="Open editors"
+        tabs={ws.state.tabs.map((tab) => ({
+          id: tab.id,
+          label: tab.title,
+          icon: tabIcon(tab),
+          dirty: tab.dirty,
+        }))}
+        active={ws.state.activeTabId}
+        onChange={ws.setActiveTab}
+        onClose={ws.closeTab}
+        showClose
+      />
       <Tooltip content="New query tab" keys="Cmd+T">
         <button
           type="button"

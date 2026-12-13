@@ -30,6 +30,7 @@ export {
 export { Menu, type MenuProps, type MenuEntry } from "./Menu";
 export { Tooltip, type TooltipProps } from "./Tooltip";
 export { Tabs, type TabsProps, type TabItem } from "./Tabs";
+export { ContextTabs, type ContextTabsProps, type ContextTabItem } from "./ContextTabs";
 export { createToaster, ToastHost, type Toaster, type Toast, type ToastKind } from "./Toast";
 export { Spinner } from "./Spinner";
 export { EmptyState, type EmptyStateProps } from "./EmptyState";

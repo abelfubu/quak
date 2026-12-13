@@ -13,7 +13,7 @@ button { color: inherit; }
   gap: 12px; padding: 0 12px 0 var(--traffic-light-inset); border-bottom: 1px solid var(--outline-variant);
   background: var(--surface-container-lowest); user-select: none;
 }
-.gh-brand { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.gh-brand { flex: none; display: flex; align-items: center; gap: 6px; min-width: 0; }
 .gh-product, .gh-user, .gh-total, .gh-count, .gh-tab-key, .gh-query, .gh-pr-line,
 .gh-repo-heading, .gh-preview-repo, .gh-preview-stats, .gh-review-row {
   font-family: var(--font-mono); font-size: 11px;
@@ -26,18 +26,11 @@ button { color: inherit; }
 .gh-workspace.preview-hidden { grid-template-columns: minmax(0, 1fr); }
 .gh-main { min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--surface-container-lowest); }
 .gh-tabs-actions {
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px;
-  border-bottom: 1px solid var(--outline-variant); background: var(--surface);
+  min-height: 40px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 12px;
+  border-bottom: 1px solid var(--outline-variant); background: var(--surface-container-lowest);
 }
-.gh-tabs, .gh-actions { display: flex; align-items: center; gap: 4px; }
-.gh-tab {
-  height: 28px; display: inline-flex; align-items: center; gap: 6px; padding: 0 8px;
-  border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--on-surface-variant); cursor: pointer;
-  font-size: 12px;
-}
-.gh-tab[aria-selected="true"] { background: color-mix(in oklab, var(--secondary-container), transparent 50%); color: var(--on-surface); font-weight: 500; }
-.gh-tab[aria-selected="true"] .gh-tab-key { color: var(--primary); }
-.gh-count { padding: 2px 6px; border-radius: var(--radius-sm); background: var(--surface-container-high); font-variant-numeric: tabular-nums; }
+.gh-tabs { min-width: 0; flex: 1; }
+.gh-actions { display: flex; align-items: center; gap: 4px; flex: none; }
 .gh-actions .btn { height: 28px; }
 .gh-query { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--outline-variant); color: var(--primary); }
 .gh-query input {
