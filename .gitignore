@@ -1,6 +1,7 @@
 node_modules/
 dist/
 .turbo/
+**/target/
 
 # Playwright output in any workspace package
 **/test-results/

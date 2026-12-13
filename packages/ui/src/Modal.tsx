@@ -19,6 +19,8 @@ export interface ModalProps {
   /** Enter accepts confirmation dialogs, regardless of the focused button. */
   onConfirm?: () => void;
   class?: string;
+  /** Prevent Escape/backdrop dismissal while an action is pending. */
+  dismissible?: boolean;
   /** Optional explicit heading id. */
   labelledBy?: string;
   /** Disable automatic focus for components that own their initial focus. */
@@ -38,10 +40,18 @@ export function Modal(props: ModalProps) {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape" && !e.defaultPrevented) {
         e.stopPropagation();
-        props.onClose();
+        if (props.dismissible !== false) props.onClose();
+        return;
+      }
+      if (e.key.toLowerCase() === "x" && !e.metaKey && !e.ctrlKey && !e.altKey
+        && !(e.target instanceof HTMLInputElement) && !(e.target instanceof HTMLTextAreaElement)) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (props.dismissible !== false) props.onClose();
         return;
       }
       if (e.key === "Enter" && props.onConfirm) {
+        if (e.target instanceof HTMLTextAreaElement && !e.metaKey && !e.ctrlKey) return;
         e.preventDefault();
         e.stopPropagation();
         props.onConfirm();
@@ -88,7 +98,7 @@ export function Modal(props: ModalProps) {
         <div
           class="modal-backdrop"
           onMouseDown={(e) => {
-            if (e.target === e.currentTarget) props.onClose();
+            if (e.target === e.currentTarget && props.dismissible !== false) props.onClose();
           }}
           onKeyDown={(e) => {
             // Preserve Modal's document-level focus trap and Escape handling.
@@ -126,9 +136,17 @@ export function Modal(props: ModalProps) {
 export function ConfirmModal(props: {
   open: boolean;
   title: string;
-  message: string;
+  message?: string;
+  children?: JSX.Element;
   confirmLabel?: string;
   danger?: boolean;
+  busy?: boolean;
+  showClose?: boolean;
+  confirmKeys?: string;
+  confirmDisabled?: boolean;
+  footer?: JSX.Element;
+  width?: number;
+  dismissible?: boolean;
   onConfirm: () => void;
   onClose: () => void;
 }) {
@@ -136,22 +154,26 @@ export function ConfirmModal(props: {
     <Modal
       open={props.open}
       title={props.title}
+      class="modal-confirm"
       onClose={props.onClose}
-      width={400}
-      hideClose
-      onConfirm={props.onConfirm}
-      footer={
+      width={props.width ?? 400}
+      hideClose={!props.showClose}
+      dismissible={props.dismissible ?? !props.busy}
+      onConfirm={() => { if (!props.busy) props.onConfirm(); }}
+      footer={props.footer ?? (
         <>
-          <Button variant="ghost" onClick={props.onClose}>
+          <Button variant="ghost" onClick={props.onClose} disabled={props.busy}>
             Cancel <Kbd keys="Esc" size="sm" />
           </Button>
-          <Button variant={props.danger ? "danger" : "primary"} onClick={props.onConfirm}>
-            {props.confirmLabel ?? "Confirm"} <Kbd keys="Enter" size="sm" variant="inverted" />
+          <Button variant={props.danger ? "danger" : "primary"} onClick={props.onConfirm} loading={props.busy} disabled={props.confirmDisabled || props.busy}>
+            {props.confirmLabel ?? "Confirm"} <Kbd keys={props.confirmKeys ?? "Enter"} size="sm" variant="inverted" />
           </Button>
         </>
-      }
+      )}
     >
-      <p class="modal-message">{props.message}</p>
+      <Show when={props.children} fallback={<p class="modal-message">{props.message}</p>}>
+        {props.children}
+      </Show>
     </Modal>
   );
 }

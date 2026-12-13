@@ -32,7 +32,7 @@ test("suite YAML is the only persisted connection and preference source", async 
   await page.keyboard.press("Meta+,");
   const settings = page.getByRole("dialog", { name: "Settings" });
   await settings.getByRole("tab", { name: /Appearance & Themes/ }).click();
-  await settings.getByRole("button", { name: /^GitHub Dark/ }).click();
+  await settings.getByRole("button", { name: /^Dark/ }).click();
   await settings.getByRole("button", { name: /^Save/ }).click();
 
   await page.reload();

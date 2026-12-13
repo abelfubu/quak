@@ -53,9 +53,19 @@ The desktop app and CLI share the suite store:
 
 - macOS and Linux: `~/.config/quak/db.yml`
 - Shared preferences: `global.yml` beside `db.yml`
-- Review app later: `review.yml` beside `db.yml`
+- Review app: `review.yml` beside `db.yml`
 
 `QUAK_CONFIG_DIR` overrides the suite directory.
+
+Shared `global.yml` appearance:
+
+```yaml
+theme: system # system, light, or dark
+colorTheme: github
+primaryColor: null
+```
+
+quak db and quak gh reload these settings on focus and every two seconds. System appearance switches between GitHub Dark and GitHub Light with the OS.
 
 Example `db.yml`:
 

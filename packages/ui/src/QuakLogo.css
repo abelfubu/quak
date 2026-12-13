@@ -1,6 +1,10 @@
 .quak-logo {
   display: block;
+  flex: 0 0 auto;
+  width: auto;
+  height: 24px;
   color: var(--on-surface);
+  pointer-events: none;
 }
 
 .quak-logo-dot {

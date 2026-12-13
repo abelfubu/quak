@@ -46,6 +46,22 @@
   outline: none;
 }
 
+.field-box-textarea {
+  height: auto;
+  min-height: 80px;
+  align-items: stretch;
+  padding-top: var(--gutter-sm);
+  padding-bottom: var(--gutter-sm);
+}
+
+.field-textarea {
+  width: 100%;
+  min-height: 62px;
+  max-height: 180px;
+  line-height: 20px;
+  resize: vertical;
+}
+
 .field-input.mono {
   font: var(--text-mono-sm);
 }

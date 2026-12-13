@@ -7,6 +7,7 @@ Keyboard-first desktop applications with shared SolidJS primitives.
 ## Workspace
 
 - `apps/db` — quak db, the PostgreSQL client and Tauri shell.
+- `apps/gh` — quak gh, the GitHub pull-request inbox and Tauri shell.
 - `packages/ui` — shared accessible UI components.
 - `packages/keybinds` — pure key parsing and modal dispatch engine.
 
@@ -20,10 +21,33 @@ npx pnpm@12.29.0 typecheck
 npx pnpm@12.29.0 build
 ```
 
-Run the desktop app through Tauri:
+Run the desktop apps through Tauri:
 
 ```bash
 npx pnpm@12.29.0 tauri dev
+npx pnpm@12.29.0 gh dev
+```
+
+Build and launch the desktop apps:
+
+```bash
+npx pnpm@12.29.0 tauri build
+npx pnpm@12.29.0 gh build
+open -a "quak db"
+open -a "quak gh"
 ```
 
 See [apps/db/README.md](apps/db/README.md) for database configuration, CLI, and application shortcuts.
+See [apps/gh/README.md](apps/gh/README.md) for GitHub inbox configuration and shortcuts.
+
+## Shared appearance
+
+Both apps read and update `~/.config/quak/global.yml`. Appearance changes synchronize on focus and through a two-second reload.
+
+```yaml
+theme: system # system, light, or dark
+colorTheme: github
+primaryColor: null
+```
+
+`System` follows the OS and selects GitHub Dark or GitHub Light. The `colorTheme` boundary allows more theme families later.

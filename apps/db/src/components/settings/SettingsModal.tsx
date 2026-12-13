@@ -7,6 +7,7 @@
  */
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import {
+  AppearanceSettings,
   Button,
   Input,
   Kbd,
@@ -17,7 +18,7 @@ import {
 } from "@quak/ui";
 import { useCommands, type Command } from "../../lib/commands/registry";
 import { normalizeStroke } from "../../lib/keybinds/engine";
-import { ROW_LIMITS, usePreferences, type Theme } from "../../stores/preferences";
+import { ROW_LIMITS, usePreferences } from "../../stores/preferences";
 import { toast } from "../../lib/toast";
 import "./SettingsModal.css";
 
@@ -44,24 +45,6 @@ const META: Record<Category, { title: string; subtitle: string }> = {
     subtitle: "Configure default row limits, transaction wrapping, and export formatting.",
   },
 };
-
-const THEMES: { id: Theme; name: string; description: string }[] = [
-  {
-    id: "system",
-    name: "System (Default)",
-    description: "Follow macOS appearance and change immediately with system settings.",
-  },
-  {
-    id: "dark",
-    name: "GitHub Dark",
-    description: "Obsidian neutrals with vibrant orange focus accents.",
-  },
-  {
-    id: "light",
-    name: "GitHub Light",
-    description: "Crisp daylight surfaces for high-ambient rooms.",
-  },
-];
 
 export interface SettingsModalProps {
   open: boolean;
@@ -386,42 +369,11 @@ export function SettingsModal(props: SettingsModalProps) {
               </Show>
 
               <Show when={category() === "themes"}>
-                <div class="settings-themes">
-                  <For each={THEMES}>
-                    {(theme) => (
-                      <button
-                        type="button"
-                        class="settings-theme-card"
-                        aria-pressed={prefs.state.theme === theme.id}
-                        onClick={() => prefs.update({ theme: theme.id })}
-                      >
-                        <span class="settings-theme-name">{theme.name}</span>
-                        <span class="settings-theme-desc">{theme.description}</span>
-                      </button>
-                    )}
-                  </For>
-                </div>
-
-                <div class="settings-card">
-                  <div class="settings-row">
-                    <div class="settings-row-text">
-                      <span class="settings-row-label">Primary color</span>
-                      <span class="settings-row-hint">Accent for tabs, active cells, actions, and focus.</span>
-                    </div>
-                    <div class="settings-color-control">
-                      <input
-                        type="color"
-                        aria-label="Primary color"
-                        value={prefs.state.primaryColor ?? (document.documentElement.dataset.theme === "light" ? "#c2410c" : "#fb923c")}
-                        onInput={(event) => prefs.update({ primaryColor: event.currentTarget.value })}
-                      />
-                      <code>{prefs.state.primaryColor ?? "Theme default"}</code>
-                      <Show when={prefs.state.primaryColor}>
-                        <Button size="sm" variant="ghost" onClick={() => prefs.update({ primaryColor: null })}>Reset</Button>
-                      </Show>
-                    </div>
-                  </div>
-                </div>
+                <AppearanceSettings
+                  value={prefs.state}
+                  resolved={prefs.resolved()}
+                  onChange={(patch) => prefs.update(patch)}
+                />
               </Show>
 
               <Show when={category() === "grid"}>

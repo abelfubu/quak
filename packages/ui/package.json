@@ -8,15 +8,22 @@
     "./tokens.css": "./src/tokens.css",
     "./assets/*": "./assets/*"
   },
-  "sideEffects": ["**/*.css"],
+  "sideEffects": [
+    "**/*.css"
+  ],
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
   "dependencies": {
+    "@fontsource-variable/geist": "^5.3.1",
+    "@fontsource-variable/geist-mono": "^5.3.1",
     "@kobalte/core": "^0.13.15",
     "@quak/keybinds": "workspace:*",
     "@shikijs/themes": "^4.6.1",
+    "dompurify": "^3.5.1",
+    "marked": "^18.4.1",
+    "mermaid": "^12.4.1",
     "shiki": "^4.6.1"
   },
   "peerDependencies": {

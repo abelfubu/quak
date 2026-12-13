@@ -22,13 +22,13 @@ test("System is the default theme and follows live OS appearance changes", async
   await openSettings(page);
   const dialog = page.getByRole("dialog", { name: "Settings" });
   await dialog.getByRole("tab", { name: /Themes/ }).click();
-  const system = dialog.getByRole("button", { name: /System \(Default\)/ });
+  const system = dialog.getByRole("button", { name: /^System/ });
   await expect(system).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
 
   await page.emulateMedia({ colorScheme: "dark" });
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  await dialog.getByRole("button", { name: /GitHub Dark/ }).click();
+  await dialog.getByRole("button", { name: /^Dark/ }).click();
   await page.emulateMedia({ colorScheme: "light" });
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await system.click();
@@ -38,7 +38,7 @@ test("System is the default theme and follows live OS appearance changes", async
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await openSettings(page);
   await page.getByRole("dialog", { name: "Settings" }).getByRole("tab", { name: /Themes/ }).click();
-  await expect(page.getByRole("button", { name: /System \(Default\)/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: /^System/ })).toHaveAttribute("aria-pressed", "true");
 });
 
 test("1/2/3 switch settings categories from the filter and / restores filter focus", async ({ page }) => {
@@ -82,7 +82,7 @@ test("primary color applies immediately, persists, and resets to the theme defau
   await openSettings(page);
   const dialog = page.getByRole("dialog", { name: "Settings" });
   await dialog.getByRole("tab", { name: /Themes/ }).click();
-  const color = dialog.getByLabel("Primary color", { exact: true });
+  const color = dialog.getByLabel("Accent color", { exact: true });
   await color.evaluate((input: HTMLInputElement) => {
     input.value = "#3b82f6";
     input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -93,7 +93,7 @@ test("primary color applies immediately, persists, and resets to the theme defau
   await dialog.getByRole("button", { name: /^Save/ }).click();
   await expect(dialog).toHaveCount(0);
   await openSettings(page);
-  await expect(page.getByLabel("Primary color", { exact: true })).toHaveValue("#3b82f6");
+  await expect(page.getByLabel("Accent color", { exact: true })).toHaveValue("#3b82f6");
   await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: /Reset defaults/ }).click();
   await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue("--primary"))).toBe("");
   await expect.poll(async () => (await readBackendState(page)).settings.global.primaryColor).toBeNull();
@@ -107,9 +107,10 @@ test("settings persist appearance, grid options, and reset defaults", async ({ p
   await expect(dialog).toBeVisible();
 
   await dialog.getByRole("tab", { name: /Appearance & Themes/ }).click();
-  await dialog.getByRole("button", { name: /GitHub Light/ }).click();
+  await expect(dialog.getByRole("combobox", { name: "Theme" })).toContainText("GitHub");
+  await dialog.getByRole("button", { name: /^Light/ }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-  await dialog.getByLabel("Primary color", { exact: true }).evaluate((input: HTMLInputElement) => {
+  await dialog.getByLabel("Accent color", { exact: true }).evaluate((input: HTMLInputElement) => {
     input.value = "#3b82f6";
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });

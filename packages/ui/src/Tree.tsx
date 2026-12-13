@@ -17,6 +17,9 @@ export interface TreeNode {
   /** Leading key marker (e.g. primary key columns). */
   key?: boolean;
   loading?: boolean;
+  class?: string;
+  metaClass?: string;
+  title?: string;
 }
 
 export interface TreeProps {
@@ -45,7 +48,7 @@ export function Tree(props: TreeProps) {
 
   const select = (node: TreeNode) => {
     props.onSelect(node);
-    list.querySelector<HTMLElement>(`[data-node="${CSS.escape(node.id)}"]`)?.scrollIntoView({
+    list.querySelector<HTMLElement>(`[data-node="${CSS.escape(node.id)}"]`)?.scrollIntoView?.({
       block: "nearest",
     });
   };
@@ -170,7 +173,8 @@ export function Tree(props: TreeProps) {
             data-node={node.id}
             aria-selected={node.id === props.selectedId}
             aria-expanded={node.hasChildren ? node.expanded : undefined}
-            class={cx("tree-row", node.id === props.selectedId && "tree-row-selected")}
+            class={cx("tree-row", node.id === props.selectedId && "tree-row-selected", node.class)}
+            title={node.title}
             style={{ "padding-left": `${node.depth * 8 + 4}px` }}
             onClick={() => {
               list.focus();
@@ -198,7 +202,7 @@ export function Tree(props: TreeProps) {
             {node.icon && <Icon name={node.icon} size={14} class="tree-icon" />}
             {node.key && <Icon name="key" size={11} class="tree-key" />}
             <span class="tree-label">{node.label}</span>
-            {node.meta && <span class="tree-meta mono">{node.meta}</span>}
+            {node.meta && <span class={cx("tree-meta mono", node.metaClass)}>{node.meta}</span>}
           </div>
         )}
       </For>

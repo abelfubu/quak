@@ -1,0 +1,26 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { invoke } from "@tauri-apps/api/core";
+import { buildReviewFileTree, type ReviewSource } from "@quak/review-core";
+import { GithubReviewProvider } from "./GithubReviewProvider";
+
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+
+const source: ReviewSource = { kind: "github", repo: "cli/cli", pullRequest: 1 };
+
+describe("GithubReviewProvider", () => {
+  beforeEach(() => vi.mocked(invoke).mockReset());
+
+  it("normalizes nullable Rust optional fields for file-tree and diff consumers", async () => {
+    vi.mocked(invoke).mockResolvedValue({
+      repo: "cli/cli", number: 1, title: "Interactive PR list", body: "", author: "octocat",
+      headRef: "feature", baseRef: "main", url: "https://github.com/cli/cli/pull/1",
+      files: [{ path: "README.md", status: "modified", oldPath: null, additions: 1, deletions: 0, patch: null }],
+    });
+    const provider = new GithubReviewProvider();
+    const session = await provider.load(source);
+
+    expect(session.files[0]).toMatchObject({ oldPath: undefined, binary: true });
+    expect(() => buildReviewFileTree(session.files)).not.toThrow();
+    expect((await provider.loadFileDiff(session, session.files[0])).patch).toBeUndefined();
+  });
+});

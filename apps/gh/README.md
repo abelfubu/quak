@@ -1,0 +1,117 @@
+# quak gh
+
+Keyboard-first GitHub pull-request inbox for the quak suite. It uses `@quak/ui`, the shared command palette, GitHub CLI authentication, and `~/.config/quak/review.yml`.
+
+## Requirements
+
+- Node.js 22 or later.
+- Stable Rust and the Tauri macOS prerequisites.
+- Authenticated [GitHub CLI](https://cli.github.com/):
+
+```bash
+gh auth login
+```
+
+quak gh does not store a GitHub token.
+
+## Run
+
+From the repository root:
+
+```bash
+npx pnpm@12.29.0 gh dev
+```
+
+## Configuration
+
+The suite file is `~/.config/quak/review.yml` (`$XDG_CONFIG_HOME/quak/review.yml` is supported). It is created with `Mine` and `Review` sections on first launch. `config.json` is not imported.
+
+Appearance is shared through `~/.config/quak/global.yml`. Settings (`Cmd+,`) exposes **System / Light / Dark** and the **GitHub** theme family. Both suite apps reload global settings on focus and every two seconds.
+
+```yaml
+sections:
+  - id: mine
+    label: Mine
+    view: grouped
+    queries: [author:@me]
+  - id: review
+    label: Review
+    view: grouped
+    queries: [review-requested:@me -author:@me]
+  - id: stacked
+    label: Stacked PRs
+    view: stacked
+    queries: [repo:acme/api label:stacked]
+```
+
+Views are `grouped`, `flat`, or `stacked`. Stacked mode builds same-repository chains through PR head/base branches. Review queues separate direct requests from team requests.
+
+## Shortcuts
+
+| Key | Action |
+| --- | --- |
+| `j` / `k` | Next / previous PR, wrapping at the ends |
+| `g` / `G` | First / last PR |
+| `h` / `l`, `[` / `]` | Previous / next queue |
+| `1`–`9` | Select queue |
+| `/` | Focus filter |
+| `f` | Fold review group or expanded PR stack |
+| `r` / `Cmd+R` | Sync GitHub |
+| `K` / `o` / `Cmd+P` | Open the shared action/command palette |
+| `p` | Toggle preview |
+| `Enter` | Open selected PR on GitHub |
+| `y` | Copy PR URL |
+| `a` | Confirm approval |
+| `m` | Confirm repository-policy merge |
+| `Shift+L` | Add labels |
+| `Shift+R` | Mark draft ready for review |
+| `i` | Assign PR to yourself |
+| `?` | Keyboard help |
+| `Cmd+,` | Appearance settings |
+
+The filter matches multiple tokens across repository, title, author, number, labels, branches, comments, and reviewers. Queue and fold state persist. GitHub refreshes every 60 seconds; overlapping refreshes coalesce and failed queues preserve their previous rows. Below 160px, a compact queue rail replaces the full interface.
+
+## Deep links and remote handoff
+
+`quak://review/<owner>/<repo>/<number>` selects the matching PR when available. It does not mutate GitHub or bypass confirmation.
+
+```bash
+open 'quak://review/owner/repo/123'
+rex -C macbook open 'quak://review/owner/repo/123'
+```
+
+## Application icon and desktop build
+
+The canonical GH icon is `packages/ui/assets/quak-gh-icon.png`. It uses the suite `q.` mark with a GH badge.
+
+```bash
+npx pnpm@12.29.0 gh icon ../../packages/ui/assets/quak-gh-icon.png
+npx pnpm@12.29.0 gh build
+```
+
+macOS artifacts:
+
+```text
+apps/gh/src-tauri/target/release/bundle/macos/quak gh.app
+apps/gh/src-tauri/target/release/bundle/dmg/quak gh_0.1.0_aarch64.dmg
+```
+
+Install and launch:
+
+```bash
+ditto "apps/gh/src-tauri/target/release/bundle/macos/quak gh.app" "/Applications/quak gh.app"
+open -a "quak gh"
+```
+
+Signing and notarization are not configured for public distribution.
+
+## Verification
+
+```bash
+npx pnpm@12.29.0 --filter @quak/gh typecheck
+npx pnpm@12.29.0 --filter @quak/gh build
+npx pnpm@12.29.0 --filter @quak/gh test:e2e
+cd apps/gh/src-tauri && cargo test && cargo clippy -- -D warnings
+```
+
+Browser tests mock GitHub and never modify real PRs. Real mutations require confirmation where destructive and always use the authenticated GitHub CLI. Diffview is intentionally not included.

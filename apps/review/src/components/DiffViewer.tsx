@@ -1,0 +1,201 @@
+import { createResource, For, onMount, Show } from "solid-js";
+import { Button, EmptyState, highlightCode, Icon, Spinner, Textarea } from "@quak/ui";
+import { commentAnchorIncludes, normalizeCommentAnchor, type ReviewComment, type ReviewCommentAnchor, type ReviewSide } from "@quak/review-core";
+import { languageForPath, parseDiff, type DiffCell } from "../lib/diff";
+import { useReviewWorkspace } from "../stores/review";
+
+type DiffRow = ReturnType<typeof parseDiff>[number];
+
+function commentLineLabel(anchor: ReviewCommentAnchor): string {
+  const normalized = normalizeCommentAnchor(anchor);
+  const side = normalized.side === "LEFT" ? "Original" : "New";
+  const start = normalized.startLine ?? normalized.line;
+  return start === normalized.line ? `${side} line ${start}` : `${side} lines ${start}–${normalized.line}`;
+}
+
+function DiffCode(props: { cell?: DiffCell; language: string; theme: "dark" | "light" }) {
+  const [html] = createResource(
+    () => [props.cell?.text ?? "", props.language, props.theme] as const,
+    ([source, language, theme]) => highlightCode(source || " ", language, theme),
+  );
+  return (
+    <div class={`diff-code diff-${props.cell?.kind ?? "empty"} ${props.cell?.kind ?? "empty"}`}>
+      <Show when={props.cell && html()} fallback={props.cell?.text}>
+        <div class="diff-highlight" innerHTML={html()} />
+      </Show>
+    </div>
+  );
+}
+
+function LineNumber(props: { cell?: DiffCell; side: ReviewSide }) {
+  const ws = useReviewWorkspace();
+  const anchor = (): ReviewCommentAnchor | undefined => props.cell && ws.selectedFile()
+    ? { path: ws.selectedFile()!.path, side: props.side, line: props.cell.line }
+    : undefined;
+  const selected = () => {
+    const line = ws.active()?.selectedLine;
+    const target = anchor();
+    return !!line && !!target && commentAnchorIncludes(line, target.path, target.side, target.line);
+  };
+  const commentCount = () => {
+    const target = anchor();
+    return target ? ws.active()?.comments.filter((comment) => commentAnchorIncludes(comment, target.path, target.side, target.line)).length ?? 0 : 0;
+  };
+  return props.cell ? (
+    <button
+      type="button"
+      class={`diff-line-number ${props.cell.kind} ${selected() ? "selected" : ""} ${commentCount() ? "has-comments" : ""}`}
+      aria-label={`Select ${props.side === "LEFT" ? "original" : "new"} line ${props.cell.line}`}
+      title={commentCount() ? `${commentCount()} pending comment${commentCount() === 1 ? "" : "s"}` : "Select line. Shift-click for a range. Double-click to comment."}
+      aria-pressed={selected()}
+      data-side={props.side}
+      data-line={props.cell.line}
+      onClick={(event) => {
+        event.stopPropagation();
+        if (anchor()) ws.selectLine(anchor()!, event.shiftKey);
+      }}
+      onDblClick={(event) => {
+        event.stopPropagation();
+        if (anchor()) ws.startComment(anchor());
+      }}
+    >
+      {props.cell.line}{commentCount() > 0 && <span class="diff-comment-dot" />}
+    </button>
+  ) : <div class="diff-line-number empty" />;
+}
+
+function InlineCommentEditor(props: { onSave: () => void; onCancel: () => void }) {
+  const ws = useReviewWorkspace();
+  let input: HTMLTextAreaElement | undefined;
+  onMount(() => queueMicrotask(() => input?.focus({ preventScroll: true })));
+  return (
+    <form class="review-comment-editor" onSubmit={(event) => { event.preventDefault(); props.onSave(); }}>
+      <div class="review-comment-anchor"><Icon name="comment" size={12} /> {commentLineLabel(ws.active()!.commentTarget!)}</div>
+      <Textarea
+        label={ws.active()?.editingCommentId ? "Edit pending comment" : "Pending comment"}
+        placeholder="Write a comment…"
+        rows={4}
+        value={ws.active()?.commentBody ?? ""}
+        onInput={(event) => ws.setCommentBody(event.currentTarget.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") { event.preventDefault(); props.onCancel(); }
+          if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); props.onSave(); }
+        }}
+        ref={(element) => { input = element; }}
+      />
+      <div class="review-comment-actions">
+        <Button type="submit" variant="primary" size="sm" disabled={!ws.active()?.commentBody.trim()}>{ws.active()?.editingCommentId ? "Update" : "Add"} comment</Button>
+        <Button type="button" variant="ghost" size="sm" onClick={props.onCancel}>Cancel</Button>
+        <kbd>⌘↵</kbd>
+      </div>
+      <Show when={ws.active()?.commentError}><p class="review-comment-error" role="alert">{ws.active()?.commentError}</p></Show>
+    </form>
+  );
+}
+
+function InlineCommentThread(props: { comment: ReviewComment }) {
+  const ws = useReviewWorkspace();
+  return (
+    <article class="review-comment">
+      <header><span>{commentLineLabel(props.comment)}</span><span class="review-comment-pending">Pending</span></header>
+      <p>{props.comment.body}</p>
+      <footer>
+        <Button variant="ghost" size="sm" onClick={() => ws.editComment(props.comment.id)}>Edit</Button>
+        <Button variant="ghost" size="sm" onClick={() => ws.deleteComment(props.comment.id)}>Delete</Button>
+      </footer>
+    </article>
+  );
+}
+
+export function DiffViewer(props: { theme: "dark" | "light"; visualMode: boolean; onSaveComment: () => void; onCancelComment: () => void }) {
+  const ws = useReviewWorkspace();
+  const source = () => {
+    const tab = ws.active();
+    const file = ws.selectedFile();
+    return tab?.session && file ? `${tab.id}:${file.path}` : null;
+  };
+  const [diff] = createResource(source, () => ws.loadDiff());
+  const rows = () => parseDiff(diff()?.patch ?? "", ws.active()?.mode, ws.active()?.hideWhitespace);
+  const language = () => languageForPath(ws.selectedFile()?.path ?? "");
+  const selectRow = (row: DiffRow, extend = false) => {
+    const cell = row.right ?? row.left;
+    const file = ws.selectedFile();
+    if (cell && file) ws.selectLine({ path: file.path, side: row.right ? "RIGHT" : "LEFT", line: cell.line }, extend);
+  };
+  const selectedRow = (row: DiffRow) => {
+    const selected = ws.active()?.selectedLine;
+    return !!selected && [row.left && { cell: row.left, side: "LEFT" }, row.right && { cell: row.right, side: "RIGHT" }]
+      .some((item) => item && commentAnchorIncludes(selected, ws.selectedFile()?.path ?? "", item.side as ReviewSide, item.cell.line));
+  };
+  const matchesRow = (anchor: ReviewCommentAnchor, row: DiffRow) => {
+    if (anchor.path !== ws.selectedFile()?.path) return false;
+    const cell = anchor.side === "LEFT" ? row.left : row.right;
+    return cell?.line === anchor.line;
+  };
+  const commentsForRow = (row: DiffRow) => ws.active()?.comments.filter((comment) =>
+    comment.id !== ws.active()?.editingCommentId && matchesRow(comment, row)) ?? [];
+  const editorForRow = (row: DiffRow) => {
+    const target = ws.active()?.commentTarget;
+    return !!target && matchesRow(target, row);
+  };
+
+  return (
+    <section class="review-diff" aria-label="Diff viewer">
+      <header class="diff-file-header">
+        <div class="diff-file-name">
+          <Icon name="file" size={14} />
+          <code>{ws.selectedFile()?.path ?? "No file selected"}</code>
+          <Show when={props.visualMode}><span class="diff-mode" aria-live="polite">VISUAL</span></Show>
+          <Show when={ws.selectedFile()?.oldPath}>
+            <span class="diff-renamed">renamed from {ws.selectedFile()?.oldPath}</span>
+          </Show>
+        </div>
+        <div class="diff-file-actions">
+          <Button size="sm" variant={ws.active()?.mode === "split" ? "primary" : "secondary"} onClick={() => ws.setMode("split")}>Split</Button>
+          <Button size="sm" variant={ws.active()?.mode === "unified" ? "primary" : "secondary"} onClick={() => ws.setMode("unified")}>Unified</Button>
+          <Button size="sm" variant="secondary" onClick={ws.toggleWhitespace}>{ws.active()?.hideWhitespace ? "Show WS" : "Hide WS"}</Button>
+          <Button size="sm" variant="secondary" onClick={() => ws.toggleViewed()}>{ws.active()?.viewed.has(ws.selectedFile()?.path ?? "") ? "Unview" : "Viewed"} <kbd>x</kbd></Button>
+        </div>
+      </header>
+      <Show when={diff()?.file}>
+        <div class="diff-column-labels"><span>Original</span><span>{ws.selectedFile()?.path}</span></div>
+      </Show>
+      <div class={`diff-rows ${ws.active()?.mode === "unified" ? "unified" : "diff-split"}`}>
+        <Show when={!diff.loading} fallback={<div class="diff-loading"><Spinner size={20} label="Loading diff" /></div>}>
+          <Show when={diff()?.patch} fallback={<EmptyState title="No text diff" description="Binary, large, or unavailable patches are not rendered as text." />}>
+            <For each={rows()}>
+              {(row) => row.kind === "hunk" ? (
+                <div class="diff-hunk" id={row.id}><Icon name="chevron-down" size={12} /><code>{row.header}</code></div>
+              ) : (
+                <div class="diff-inline-item">
+                  <div class={`diff-row ${row.kind} ${selectedRow(row) ? "selected" : ""}`} id={row.id} onClick={(event) => selectRow(row, event.shiftKey)}>
+                    <Show when={ws.active()?.mode === "split"} fallback={
+                      <>
+                        <LineNumber cell={row.left} side="LEFT" />
+                        <LineNumber cell={row.right} side="RIGHT" />
+                        <DiffCode cell={row.right ?? row.left} language={language()} theme={props.theme} />
+                      </>
+                    }>
+                      <LineNumber cell={row.left} side="LEFT" />
+                      <DiffCode cell={row.left} language={language()} theme={props.theme} />
+                      <LineNumber cell={row.right} side="RIGHT" />
+                      <DiffCode cell={row.right} language={language()} theme={props.theme} />
+                    </Show>
+                  </div>
+                  <Show when={editorForRow(row) || commentsForRow(row).length > 0}>
+                    <div class="diff-inline-feedback">
+                      <Show when={editorForRow(row)}>
+                        <InlineCommentEditor onSave={props.onSaveComment} onCancel={props.onCancelComment} />
+                      </Show>
+                      <For each={commentsForRow(row)}>{(comment) => <InlineCommentThread comment={comment} />}</For>
+                    </div>
+                  </Show>
+                </div>
+              )}
+            </For>
+          </Show>
+        </Show>
+      </div>
+    </section>
+  );
+}

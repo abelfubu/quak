@@ -1,0 +1,88 @@
+import { expect, invokeCalls, test } from "./fixtures";
+
+test("loads YAML sections, grouped PRs, navigation, filtering, and preview", async ({ page }, testInfo) => {
+  await page.goto("/");
+  await expect(page.locator(".gh-user")).toHaveText("@octocat");
+  const logo = page.getByRole("img", { name: "quak", exact: true });
+  await expect(logo).toBeVisible();
+  await expect(logo).toHaveAttribute("viewBox", "0 0 280 110.5");
+  expect(await logo.evaluate((element) => element.getBoundingClientRect().height)).toBe(24);
+  await expect(page.locator(".gh-sync-summary")).toContainText("2 open");
+  await expect(page.locator(".gh-repo-heading")).toHaveCount(2);
+  await expect(page.locator(".gh-pr-row[aria-selected=true]")).toContainText("Add the shared command palette");
+  await expect(page.locator(".gh-pr-row[aria-selected=true] .gh-pr-title")).toHaveCSS("padding-left", "24px");
+  await expect(page.locator(".gh-topbar")).toHaveCSS("height", "40px");
+  const previewWidth = await page.locator(".gh-preview").evaluate((element) => element.getBoundingClientRect().width);
+  const appWidth = await page.locator(".gh-app").evaluate((element) => element.getBoundingClientRect().width);
+  expect(previewWidth).toBe(appWidth / 2);
+  await expect(page.locator(".gh-preview-stats")).toHaveCSS("grid-template-columns", /.+ .+ .+/);
+  await page.screenshot({ path: testInfo.outputPath("inbox.png") });
+  await expect(page.locator(".gh-preview-body h1")).toContainText("Add the shared command palette");
+  await expect(page.locator(".gh-description-box .markdown-body")).toContainText("Closes #42");
+  expect((await invokeCalls(page, "search_prs")).length).toBe(1);
+  expect((await invokeCalls(page, "search_prs"))[0].args).toMatchObject({ queries: expect.any(Array) });
+
+  await page.keyboard.press("j");
+  await expect(page.locator(".gh-pr-row[aria-selected=true]")).toContainText("Persist suite configuration");
+  await expect(page.locator(".gh-preview-body h1")).toContainText("Persist suite configuration");
+  await page.keyboard.press("k");
+  await expect(page.locator(".gh-pr-row[aria-selected=true]")).toContainText("Add the shared command palette");
+
+  await page.keyboard.press("/");
+  const filterDialog = page.getByRole("dialog", { name: "Filter pull requests" });
+  await filterDialog.getByRole("textbox", { name: "Filter" }).fill("missing");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Inbox zero")).toBeVisible();
+  await page.keyboard.press("/");
+  await filterDialog.getByRole("textbox", { name: "Filter" }).fill("");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".gh-pr-row")).toHaveCount(2);
+});
+
+test("flat view, section counts, open, and copy URL work", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto("/");
+  await expect(page.locator(".gh-pr-row")).toHaveCount(2);
+  await page.getByRole("tab", { name: /Stacked/ }).click();
+  await expect(page.locator(".gh-repo-heading")).toHaveText(/All repositories/);
+  await page.getByRole("button", { name: /Open on GitHub/ }).click();
+  expect((await invokeCalls(page, "open_pr")).at(-1)?.args).toEqual({ url: "https://github.com/quak/suite/pull/1" });
+  await page.getByRole("button", { name: /Copy URL/ }).click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("https://github.com/quak/suite/pull/1");
+});
+
+test("shared command palette filters sections and runs refresh", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".gh-pr-row")).toHaveCount(2);
+  const before = (await invokeCalls(page, "search_prs")).length;
+  await page.keyboard.press("Meta+P");
+  const dialog = page.getByRole("dialog", { name: "Command Palette" });
+  const search = dialog.getByRole("textbox", { name: "Search commands" });
+  await expect(search).toBeFocused();
+  await expect(search).toHaveCSS("outline-style", "none");
+  await expect(dialog).toHaveCSS("width", "672px");
+  await expect(dialog).toHaveCSS("border-top-left-radius", "14px");
+  await search.fill("sync");
+  await page.keyboard.press("Enter");
+  await expect(dialog).toHaveCount(0);
+  expect((await invokeCalls(page, "search_prs")).length).toBe(before + 1);
+
+  await page.keyboard.press("Meta+P");
+  await page.keyboard.press("Tab");
+  await dialog.getByRole("textbox", { name: "Search commands" }).fill("stacked");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("tab", { name: /Stacked/ })).toHaveAttribute("aria-selected", "true");
+  await expect(dialog).toHaveCount(0);
+
+  await page.keyboard.press("K");
+  await expect(dialog).toHaveCSS("width", "340px");
+  await expect(dialog.getByRole("textbox")).toHaveCount(0);
+  await expect(dialog.getByRole("option").first()).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("j");
+  await expect(dialog.getByRole("option").nth(1)).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("k");
+  await expect(dialog.getByRole("option").first()).toHaveAttribute("aria-selected", "true");
+  await expect(dialog.getByRole("option", { name: /Merge selected PR|Mark selected PR ready/ })).toBeVisible();
+  await expect(dialog.getByRole("option", { name: /#1 Add the shared/ })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+});

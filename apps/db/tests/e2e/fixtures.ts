@@ -154,10 +154,10 @@ const FIXTURE = {
  */
 export async function installBackendMock(
   page: Page,
-  options: { savedQueries?: SavedQuerySeed[]; fileConnections?: Array<Record<string, unknown>>; tables?: typeof FIXTURE.tables } = {},
+  options: { savedQueries?: SavedQuerySeed[]; fileConnections?: Array<Record<string, unknown>>; tables?: typeof FIXTURE.tables; mockOverrides?: (command: string, args: Record<string, unknown>, defaultResult: () => unknown) => { handled: boolean; value?: unknown } } = {},
 ): Promise<void> {
   await page.addInitScript(
-    ({ fixture, savedQueries, storageKey, fileConnections }) => {
+    ({ fixture, savedQueries, storageKey, fileConnections, mockOverrides }) => {
       if (localStorage.getItem(storageKey) === null) {
         localStorage.setItem(storageKey, JSON.stringify(savedQueries));
       }
@@ -165,7 +165,7 @@ export async function installBackendMock(
       const engines: Record<string, string> = {};
       const backendKey = "quak-db.e2e.backend.v1";
       const defaultSettings = {
-        global: { theme: "system" as "system" | "light" | "dark", primaryColor: null as string | null, relativeLineNumbers: false, escapeClearsVisual: true },
+        global: { theme: "system" as "system" | "light" | "dark", colorTheme: "github", primaryColor: null as string | null, relativeLineNumbers: false, escapeClearsVisual: true },
         db: { rowLimit: 250, vimNavigation: true },
       };
       let backend: { connections: Array<Record<string, unknown>>; settings: typeof defaultSettings };
@@ -254,6 +254,8 @@ case "explain":
         invoke: (cmd: string, args: Record<string, unknown>) => {
           calls.push({ cmd, args });
           try {
+            const override = mockOverrides?.(cmd, args ?? {}, () => handle(cmd, args ?? {}));
+            if (override?.handled) return Promise.resolve(override.value);
             return Promise.resolve(handle(cmd, args ?? {}));
           } catch (error) {
             return Promise.reject(error);
@@ -268,6 +270,7 @@ case "explain":
       fixture: { ...FIXTURE, tables: options.tables ?? FIXTURE.tables },
       savedQueries: options.savedQueries ?? [],
       fileConnections: options.fileConnections ?? [],
+      mockOverrides: options.mockOverrides,
       storageKey: SAVED_QUERIES_KEY,
     },
   );

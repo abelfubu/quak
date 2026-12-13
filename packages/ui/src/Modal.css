@@ -30,7 +30,12 @@
 }
 
 .modal-title {
+  margin: 0;
   font: var(--text-headline-md);
+}
+
+.modal-confirm .modal-header {
+  padding: var(--gutter-md) var(--gutter-lg);
 }
 
 .modal-body {

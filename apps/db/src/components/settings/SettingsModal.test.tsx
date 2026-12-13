@@ -70,7 +70,7 @@ describe("SettingsModal", () => {
 
     fireEvent.keyDown(sectionHeading(), { key: "2" });
     expect(sectionHeading().textContent).toBe("Appearance & Themes");
-    fireEvent.click(screen.getByRole("button", { name: /GitHub Light/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Light/ }));
     expect(document.documentElement.dataset.theme).toBe("light");
 
     fireEvent.keyDown(sectionHeading(), { key: "1" });

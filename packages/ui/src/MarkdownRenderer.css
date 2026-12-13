@@ -1,0 +1,29 @@
+.markdown-body { color: var(--on-surface); font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
+.markdown-body > :first-child { margin-top: 0; }
+.markdown-body > :last-child { margin-bottom: 0; }
+.markdown-body h1, .markdown-body h2, .markdown-body h3, .markdown-body h4 { margin: 24px 0 12px; line-height: 1.25; }
+.markdown-body h1 { font-size: 24px; padding-bottom: 8px; border-bottom: 1px solid var(--outline-variant); }
+.markdown-body h2 { font-size: 20px; padding-bottom: 6px; border-bottom: 1px solid var(--outline-variant); }
+.markdown-body h3 { font-size: 16px; }
+.markdown-body p, .markdown-body ul, .markdown-body ol, .markdown-body table, .markdown-body pre, .markdown-body blockquote { margin: 0 0 16px; }
+.markdown-body ul, .markdown-body ol { padding-left: 28px; }
+.markdown-body li + li { margin-top: 4px; }
+.markdown-body input[type="checkbox"] { margin-right: 7px; accent-color: var(--primary); }
+.markdown-body a { color: var(--primary); text-decoration: none; }
+.markdown-body a:hover { text-decoration: underline; }
+.markdown-body code { padding: 2px 5px; border-radius: var(--radius-sm); background: var(--surface-container-high); font: 0.9em var(--font-mono); }
+.markdown-body pre { max-width: 100%; padding: 14px; overflow: auto; border: 1px solid var(--outline-variant); border-radius: var(--radius-md); background: var(--surface-container-lowest) !important; }
+.markdown-body pre code { padding: 0; background: transparent; font-size: 12px; line-height: 1.55; }
+.markdown-body blockquote { padding: 0 14px; border-left: 3px solid var(--outline); color: var(--on-surface-variant); }
+.markdown-body table { width: 100%; border-spacing: 0; border-collapse: collapse; }
+.markdown-body th, .markdown-body td { padding: 7px 12px; border: 1px solid var(--outline-variant); text-align: left; }
+.markdown-body th { background: var(--surface-container-low); font-weight: 600; }
+.markdown-body img { max-width: 100%; height: auto; }
+.markdown-body hr { height: 1px; margin: 24px 0; border: 0; background: var(--outline-variant); }
+.markdown-body del { color: var(--on-surface-variant); }
+.markdown-mermaid { margin-bottom: 16px; overflow-x: auto; text-align: center; }
+.markdown-mermaid svg { display: block; max-width: 100%; height: auto; margin: auto; }
+.markdown-render-error { color: var(--on-surface-variant); white-space: pre-wrap; }
+.markdown-compact { font-size: 12px; }
+.markdown-compact h1 { font-size: 18px; }
+.markdown-compact h2 { font-size: 16px; }

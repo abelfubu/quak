@@ -1,0 +1,25 @@
+.review-file-tree {
+  min-height: 0;
+  height: 100%;
+  padding: 4px 0;
+  background: var(--surface-container-lowest);
+}
+
+.review-file-tree .tree-label {
+  min-width: 0;
+}
+
+.review-file-tree .tree-meta {
+  font-size: 10px;
+}
+
+.review-file-tree .review-tree-directory > .tree-icon {
+  color: var(--on-surface-variant);
+}
+
+.review-file-tree .tree-meta.review-tree-added { color: var(--success); }
+.review-file-tree .tree-meta.review-tree-deleted { color: var(--danger); }
+.review-file-tree .tree-meta.review-tree-modified { color: var(--warning); }
+.review-file-tree .tree-meta.review-tree-renamed,
+.review-file-tree .tree-meta.review-tree-copied,
+.review-file-tree .tree-meta.review-tree-type-changed { color: var(--primary); }

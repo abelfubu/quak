@@ -13,9 +13,9 @@ import {
 } from "solid-js";
 import { createStore } from "solid-js/store";
 import { invoke } from "@tauri-apps/api/core";
-import { applyTheme, type Theme } from "../lib/theme";
+import { applyAccentColor, applyAppearance, resolveAppearance, type Appearance, type ColorTheme } from "@quak/ui";
 
-export type { Theme };
+export type Theme = Appearance;
 
 export interface PreferencesState {
   /** Modal vim navigation in grids, lists, and editors. */
@@ -25,6 +25,7 @@ export interface PreferencesState {
   /** Distance-from-cursor row numbers for count motions (5j). */
   relativeRows: boolean;
   theme: Theme;
+  colorTheme: ColorTheme;
   /** Custom accent; null uses the selected theme's default. */
   primaryColor: string | null;
   /** Row cap applied when previewing tables. */
@@ -39,6 +40,7 @@ const DEFAULTS: PreferencesState = {
   escapeCancels: true,
   relativeRows: false,
   theme: "system",
+  colorTheme: "github",
   primaryColor: null,
   rowLimit: 250,
 };
@@ -62,33 +64,16 @@ function sanitize(raw: unknown): PreferencesState {
     escapeCancels: bool(source.escapeCancels, DEFAULTS.escapeCancels),
     relativeRows: bool(source.relativeRows, DEFAULTS.relativeRows),
     theme,
+    colorTheme: "github",
     primaryColor,
     rowLimit,
   };
 }
 
-function applyPrimaryColor(color: string | null): void {
-  const style = document.documentElement.style;
-  if (!color) {
-    for (const token of ["--primary", "--on-primary", "--primary-container", "--inverse-primary"]) {
-      style.removeProperty(token);
-    }
-    return;
-  }
-  const channels = [1, 3, 5].map((start) => Number.parseInt(color.slice(start, start + 2), 16));
-  const luminance = channels.map((channel) => channel / 255).map((channel) =>
-    channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4,
-  ).reduce((total, channel, index) => total + channel * [0.2126, 0.7152, 0.0722][index], 0);
-  const container = `#${channels.map((channel) => Math.round(channel * 0.72).toString(16).padStart(2, "0")).join("")}`;
-  style.setProperty("--primary", color);
-  style.setProperty("--on-primary", luminance > 0.35 ? "#1a0900" : "#ffffff");
-  style.setProperty("--primary-container", container);
-  style.setProperty("--inverse-primary", color);
-}
-
 interface SuiteSettings {
   global: {
     theme: Theme;
+    colorTheme: ColorTheme;
     primaryColor: string | null;
     relativeLineNumbers: boolean;
     escapeClearsVisual: boolean;
@@ -100,6 +85,7 @@ function toSuiteSettings(state: PreferencesState): SuiteSettings {
   return {
     global: {
       theme: state.theme,
+      colorTheme: state.colorTheme,
       primaryColor: state.primaryColor,
       relativeLineNumbers: state.relativeRows,
       escapeClearsVisual: state.escapeCancels,
@@ -111,6 +97,7 @@ function toSuiteSettings(state: PreferencesState): SuiteSettings {
 function fromSuiteSettings(settings: SuiteSettings): PreferencesState {
   return sanitize({
     theme: settings.global.theme,
+    colorTheme: settings.global.colorTheme,
     primaryColor: settings.global.primaryColor,
     relativeRows: settings.global.relativeLineNumbers,
     escapeCancels: settings.global.escapeClearsVisual,
@@ -121,23 +108,25 @@ function fromSuiteSettings(settings: SuiteSettings): PreferencesState {
 
 function createPreferencesStore() {
   const [state, setState] = createStore<PreferencesState>(sanitize(undefined));
+  const resolved = () => resolveAppearance(state.theme);
   // Apply system defaults until suite YAML loads.
-  applyTheme(state.theme);
-  applyPrimaryColor(state.primaryColor);
+  applyAppearance({ appearance: state.theme, theme: state.colorTheme });
+  applyAccentColor(state.primaryColor);
   let revision = 0;
+  let pendingWrites = 0;
   let writeQueue: Promise<void> = Promise.resolve();
 
   const applyRemote = (settings: SuiteSettings) => {
     setState(fromSuiteSettings(settings));
-    applyTheme(state.theme);
-    applyPrimaryColor(state.primaryColor);
+    applyAppearance({ appearance: state.theme, theme: state.colorTheme });
+    applyAccentColor(state.primaryColor);
   };
 
   const loadRemote = async () => {
     const requestedAt = revision;
     try {
       const settings = await invoke<SuiteSettings>("load_suite_settings");
-      if (revision === requestedAt) applyRemote(settings);
+      if (revision === requestedAt && pendingWrites === 0) applyRemote(settings);
     } catch {
       // Browser-only development and unavailable IPC retain session defaults.
     }
@@ -146,39 +135,49 @@ function createPreferencesStore() {
   const queueRemoteWrite = () => {
     const snapshot = toSuiteSettings(state);
     const requestedAt = revision;
+    pendingWrites++;
     writeQueue = writeQueue.then(async () => {
       try {
         const saved = await invoke<SuiteSettings>("save_suite_settings", { settings: snapshot });
         if (revision === requestedAt) applyRemote(saved);
       } catch {
         // Keep the session value when native config is unavailable.
+      } finally {
+        pendingWrites--;
       }
     });
   };
 
+  let refreshTimer: number | undefined;
   onMount(() => {
     void loadRemote();
     window.addEventListener("quak:suite-settings", loadRemote);
+    window.addEventListener("focus", loadRemote);
+    refreshTimer = window.setInterval(() => void loadRemote(), 2000);
   });
-  onCleanup(() => window.removeEventListener("quak:suite-settings", loadRemote));
+  onCleanup(() => {
+    window.removeEventListener("quak:suite-settings", loadRemote);
+    window.removeEventListener("focus", loadRemote);
+    if (refreshTimer !== undefined) window.clearInterval(refreshTimer);
+  });
 
   const update = (patch: Partial<PreferencesState>) => {
     revision++;
     setState(patch);
     queueRemoteWrite();
-    if (patch.theme) applyTheme(patch.theme);
-    if (patch.theme !== undefined || patch.primaryColor !== undefined) applyPrimaryColor(state.primaryColor);
+    if (patch.theme || patch.colorTheme) applyAppearance({ appearance: state.theme, theme: state.colorTheme });
+    if (patch.theme !== undefined || patch.primaryColor !== undefined) applyAccentColor(state.primaryColor);
   };
 
   const reset = () => {
     revision++;
     setState({ ...DEFAULTS });
     queueRemoteWrite();
-    applyTheme(DEFAULTS.theme);
-    applyPrimaryColor(DEFAULTS.primaryColor);
+    applyAppearance({ appearance: DEFAULTS.theme, theme: DEFAULTS.colorTheme });
+    applyAccentColor(DEFAULTS.primaryColor);
   };
 
-  return { state, update, reset };
+  return { state, resolved, update, reset };
 }
 
 export type Preferences = ReturnType<typeof createPreferencesStore>;

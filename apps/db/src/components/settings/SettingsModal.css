@@ -257,6 +257,14 @@
 
 /* --- Theme cards --- */
 
+.settings-section-label {
+  margin-bottom: var(--gutter-sm);
+  font: var(--text-label-sm);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--on-surface-variant);
+}
+
 .settings-themes {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

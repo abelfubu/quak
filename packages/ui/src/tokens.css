@@ -1,6 +1,22 @@
 /* Quak db design tokens — source: .ai/design/quak_db_design_system.md
    Dark is the default polarity. Switch with [data-theme="light"] on <html>. */
 
+@font-face {
+  font-family: "Geist";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("@fontsource-variable/geist/files/geist-latin-wght-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Geist Mono";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2") format("woff2");
+}
+
 :root {
   /* Status (theme-independent) */
   --success: #238636;
@@ -48,6 +64,7 @@
 
   /* Layout (per .ai/design mockups: header h-10, footer h-8) */
   --topbar-h: 40px;
+  --traffic-light-inset: 84px;
   --tabs-h: 38px;
   --toolbar-h: 36px;
   --statusbar-h: 32px;

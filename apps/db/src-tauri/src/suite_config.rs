@@ -21,6 +21,7 @@ static WRITE_LOCK: Mutex<()> = Mutex::new(());
 #[serde(default, rename_all = "camelCase")]
 pub struct GlobalSettings {
     pub theme: String,
+    pub color_theme: String,
     pub primary_color: Option<String>,
     pub relative_line_numbers: bool,
     pub escape_clears_visual: bool,
@@ -32,6 +33,7 @@ impl Default for GlobalSettings {
     fn default() -> Self {
         Self {
             theme: "system".into(),
+            color_theme: "github".into(),
             primary_color: None,
             relative_line_numbers: false,
             escape_clears_visual: true,
@@ -181,6 +183,9 @@ pub fn save_suite_settings(settings: SuiteSettings) -> Result<SuiteSettings, Str
     } else {
         "system".into()
     };
+    // GitHub is the first theme family. Keep validation at this boundary so
+    // additional families can be added without changing file ownership.
+    global.color_theme = "github".into();
     global.primary_color =
         valid_color(settings.global.primary_color.as_deref()).map(str::to_string);
     global.relative_line_numbers = settings.global.relative_line_numbers;
@@ -270,6 +275,7 @@ impl SuiteStore {
             &mut value.extra,
             &[
                 "theme",
+                "colorTheme",
                 "primaryColor",
                 "relativeLineNumbers",
                 "escapeClearsVisual",

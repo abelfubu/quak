@@ -5,7 +5,7 @@
   gap: var(--gutter-md);
   /* Left padding clears the macOS traffic lights (Overlay titlebar style):
      semaphore sits left of the suite wordmark. */
-  padding: 0 var(--gutter-md) 0 84px;
+  padding: 0 var(--gutter-md) 0 var(--traffic-light-inset);
   background: var(--surface-container-lowest);
   border-bottom: 1px solid var(--outline-variant);
   /* Whole bar drags the window (data-tauri-drag-region). */
@@ -17,14 +17,6 @@
   display: flex;
   align-items: center;
   gap: var(--gutter-sm);
-}
-
-.topbar-logo {
-  display: block;
-  width: auto;
-  height: 24px;
-  border-radius: 0;
-  pointer-events: none;
 }
 
 .topbar-sep {

@@ -5,6 +5,7 @@ export { Button, type ButtonProps } from "./Button";
 export { Badge, type BadgeProps } from "./Badge";
 export { Kbd, KbdHint, type KbdProps } from "./Kbd";
 export { Input, SearchInput, type InputProps } from "./Input";
+export { Textarea, type TextareaProps } from "./Textarea";
 export { FilterInput } from "./FilterInput";
 export { StatusDot } from "./StatusDot";
 export { IconButton, type IconButtonProps } from "./IconButton";
@@ -12,6 +13,20 @@ export { SectionHeader } from "./SectionHeader";
 export { Select, type SelectProps, type SelectOption } from "./Select";
 export { Switch, type SwitchProps } from "./Switch";
 export { Modal, ConfirmModal, type ModalProps } from "./Modal";
+export { MultiSelectDialog, filterOptions, shouldInsertOptionSpace, type MultiSelectDialogProps } from "./MultiSelectDialog";
+import "./MultiSelectDialog.css";
+export { MarkdownRenderer, type MarkdownRendererProps } from "./MarkdownRenderer";
+export { AppearanceSettings, type AppearanceSettingsValue } from "./AppearanceSettings";
+export { applyAppearance, applyAccentColor, resolveAppearance, systemAppearance, type Appearance, type ResolvedAppearance, type ColorTheme, type SuiteAppearance } from "./appearance";
+
+export { highlightCode } from "./shiki";
+export { renderMarkdown, type RenderedMarkdown, type MarkdownCodeBlock } from "./markdown";
+export {
+  CommandPalette,
+  type CommandPaletteProps,
+  type CommandPaletteItem,
+  type CommandPaletteScope,
+} from "./CommandPalette";
 export { Menu, type MenuProps, type MenuEntry } from "./Menu";
 export { Tooltip, type TooltipProps } from "./Tooltip";
 export { Tabs, type TabsProps, type TabItem } from "./Tabs";
