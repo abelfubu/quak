@@ -8,6 +8,7 @@ import {
   type ReviewComment,
   type ReviewCommentAnchor,
   type ReviewFileDiff,
+  type ReviewEvent,
   type ReviewProvider,
   type ReviewSession,
 } from "@quak/review-core";
@@ -31,6 +32,10 @@ export interface ReviewTab {
   commentBody: string;
   editingCommentId?: string;
   commentError?: string;
+  commentSaving: boolean;
+  submitting: boolean;
+  submissionError?: string;
+  lastSubmissionUrl?: string;
 }
 
 interface Workspace {
@@ -60,6 +65,11 @@ function readComments(reviewId: string): ReviewComment[] {
   }
 }
 
+export function canManageReviewComment(tab: ReviewTab | undefined, comment: ReviewComment): boolean {
+  return comment.state === "pending" || ((comment.state === "submitted" || comment.state === "outdated") &&
+    Boolean(comment.author) && comment.author === tab?.session?.viewer);
+}
+
 export function createReviewWorkspace(provider: ReviewProvider) {
   const [state, setState] = createStore<Workspace>({ tabs: [], activeId: null });
   const active = createMemo(() => state.tabs.find((tab) => tab.id === state.activeId));
@@ -78,8 +88,28 @@ export function createReviewWorkspace(provider: ReviewProvider) {
       const drafts = stored && typeof stored === "object" && !Array.isArray(stored) ? stored : {};
       localStorage.setItem(REVIEW_COMMENTS_STORAGE_KEY, JSON.stringify({ ...drafts, [id]: comments }));
       update(id, { commentError: undefined });
+      return true;
     } catch {
       update(id, { commentError: "Comments are in memory, but this device could not save them." });
+      return false;
+    }
+  }
+
+  async function updateSubmittedComment(tab: ReviewTab, id: string, body: string): Promise<boolean> {
+    const comment = tab.session?.comments.find((item) => item.id === id);
+    if (!comment || !canManageReviewComment(tab, comment) || !provider.updateComment) {
+      update(tab.id, { commentError: "You can edit only your own submitted comments." });
+      return false;
+    }
+    update(tab.id, { commentSaving: true, commentError: undefined });
+    try {
+      await provider.updateComment(tab.session!, id, body);
+      const session = { ...tab.session!, comments: tab.session!.comments.map((item) => item.id === id ? { ...item, body } : item) };
+      update(tab.id, { session, commentTarget: null, commentBody: "", editingCommentId: undefined, commentSaving: false });
+      return true;
+    } catch (error) {
+      update(tab.id, { commentSaving: false, commentError: error instanceof Error ? error.message : String(error) });
+      return false;
     }
   }
 
@@ -98,7 +128,7 @@ export function createReviewWorkspace(provider: ReviewProvider) {
     setState("tabs", state.tabs.length, {
       id, status: "loading", expanded: new Set<string>(), viewed: new Set<string>(), filter: "",
       mode: "split", hideWhitespace: false, inspector: false,
-      comments: readComments(id), commentTarget: null, commentBody: "",
+      comments: readComments(id), commentTarget: null, commentBody: "", commentSaving: false, submitting: false,
     });
     setState("activeId", id);
     try {
@@ -159,27 +189,54 @@ export function createReviewWorkspace(provider: ReviewProvider) {
       const tab = active();
       const target = tab?.commentTarget;
       const body = tab?.commentBody.trim();
-      if (!tab || !target || !body) return;
+      if (!tab || !target || !body) return false;
+      const editingSubmitted = tab.editingCommentId && tab.session?.comments.some((comment) => comment.id === tab.editingCommentId);
+      if (editingSubmitted) return updateSubmittedComment(tab, tab.editingCommentId!, body);
       const comments = tab.editingCommentId
         ? tab.comments.map((comment) => comment.id === tab.editingCommentId ? { ...comment, body } : comment)
         : [...tab.comments, {
             ...normalizeCommentAnchor(target), id: crypto.randomUUID(), body, state: "pending" as const, createdAt: new Date().toISOString(),
           }];
-      updateActive({ comments, commentTarget: null, commentBody: "", editingCommentId: undefined });
+      updateActive({ comments, commentTarget: null, commentBody: "", editingCommentId: undefined, commentError: undefined });
       persistComments(tab.id, comments);
+      return true;
     },
     editComment(id: string) {
-      const comment = active()?.comments.find((item) => item.id === id);
-      if (!comment) return;
+      const tab = active();
+      const comment = [...(tab?.session?.comments ?? []), ...(tab?.comments ?? [])].find((item) => item.id === id);
+      if (!tab || !comment || !canManageReviewComment(tab, comment)) return;
       const { path, side, line, startLine, startSide } = comment;
-      updateActive({ selectedLine: { path, side, line, startLine, startSide }, commentTarget: { path, side, line, startLine, startSide }, commentBody: comment.body, editingCommentId: id });
+      updateActive({ selectedLine: { path, side, line, startLine, startSide }, commentTarget: { path, side, line, startLine, startSide }, commentBody: comment.body, editingCommentId: id, commentError: undefined });
     },
     deleteComment(id: string) {
       const tab = active();
       if (!tab) return;
+      const target = tab.comments.find((comment) => comment.id === id);
+      if (!target || target.state !== "pending") return;
       const comments = tab.comments.filter((comment) => comment.id !== id);
       updateActive({ comments, ...(tab.editingCommentId === id ? { commentTarget: null, commentBody: "", editingCommentId: undefined } : {}) });
       persistComments(tab.id, comments);
+    },
+    async deleteSubmittedComment(id: string): Promise<boolean> {
+      const tab = active();
+      const comment = tab?.session?.comments.find((item) => item.id === id);
+      if (!tab?.session || !comment || !canManageReviewComment(tab, comment) || !provider.deleteComment) {
+        updateActive({ commentError: "You can delete only your own submitted comments." });
+        return false;
+      }
+      update(tab.id, { commentSaving: true, commentError: undefined });
+      try {
+        await provider.deleteComment(tab.session, id);
+        const session = { ...tab.session, comments: tab.session.comments.filter((item) => item.id !== id) };
+        update(tab.id, {
+          session, commentSaving: false,
+          ...(tab.editingCommentId === id ? { commentTarget: null, commentBody: "", editingCommentId: undefined } : {}),
+        });
+        return true;
+      } catch (error) {
+        update(tab.id, { commentSaving: false, commentError: error instanceof Error ? error.message : String(error) });
+        return false;
+      }
     },
     setFilter(filter: string) { updateActive({ filter }); },
     setExpanded(expanded: Set<string>) { updateActive({ expanded }); },
@@ -192,6 +249,45 @@ export function createReviewWorkspace(provider: ReviewProvider) {
       const viewed = new Set(tab.viewed);
       if (viewed.has(path)) viewed.delete(path); else viewed.add(path);
       updateActive({ viewed });
+    },
+    async submitReview(body: string, event: ReviewEvent): Promise<boolean> {
+      const tab = active();
+      if (!tab?.session || tab.submitting) return false;
+      const summary = body.trim();
+      if (event === "comment" && !summary && tab.comments.length === 0) {
+        update(tab.id, { submissionError: "Add a review summary or at least one pending comment." });
+        return false;
+      }
+      if (event === "request-changes" && !summary) {
+        update(tab.id, { submissionError: "Add a review summary when requesting changes." });
+        return false;
+      }
+      update(tab.id, { submitting: true, submissionError: undefined });
+      try {
+        const result = await provider.submit(tab.session, { body: summary, event, comments: tab.comments });
+        let session = tab.session;
+        let warning: string | undefined;
+        try {
+          session = await provider.refresh(tab.session);
+        } catch {
+          warning = "Review submitted, but the pull request could not be refreshed.";
+        }
+        const persisted = persistComments(tab.id, []);
+        update(tab.id, {
+          comments: persisted ? [] : tab.comments,
+          session,
+          submitting: false,
+          lastSubmissionUrl: result.url,
+          submissionError: persisted ? warning : "Review submitted, but local drafts could not be cleared. Do not submit them again.",
+        });
+        return true;
+      } catch (error) {
+        update(tab.id, {
+          submitting: false,
+          submissionError: error instanceof Error ? error.message : String(error),
+        });
+        return false;
+      }
     },
     loadDiff(): Promise<ReviewFileDiff | undefined> {
       const tab = active();

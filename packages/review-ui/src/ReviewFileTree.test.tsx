@@ -42,4 +42,32 @@ describe("ReviewFileTree", () => {
     expect(ids.has("directory:src")).toBe(false);
     expect(ids.has("directory:src/components")).toBe(true);
   });
+
+  it("compacts single-child directory chains and preserves real branches", () => {
+    const nested = ["some-folder/another-one/dev/1.md", "some-folder/another-one/dev/2.md", "some-folder/another-one/prod/3.md"]
+      .map((path) => ({ path, status: "added" as const, additions: 1, deletions: 0 }));
+    render(() => <ReviewFileTree reviewId="review-1" files={nested} />);
+
+    expect(screen.getByText("some-folder/another-one")).toBeTruthy();
+    expect(screen.queryByText("some-folder")).toBeNull();
+    expect(screen.queryByText("another-one")).toBeNull();
+    expect(screen.getByText("dev")).toBeTruthy();
+    expect(screen.getByText("prod")).toBeTruthy();
+    expect(screen.getByText("1.md")).toBeTruthy();
+    fireEvent.click(screen.getByText("some-folder/another-one"));
+    expect(screen.queryByText("1.md")).toBeNull();
+    expect(screen.queryByText("dev")).toBeNull();
+  });
+
+  it("shows readable filenames and directories in one aligned, sorted flat list", () => {
+    render(() => <ReviewFileTree reviewId="review-1" files={files} flat />);
+    const rows = screen.getAllByRole("treeitem");
+    expect(rows.map((row) => row.getAttribute("data-node"))).toEqual([
+      "file:README.md", "file:src/App.tsx", "file:src/components/Review.tsx",
+    ]);
+    expect(screen.queryByText("components")).toBeNull();
+    expect(screen.getByText("Review.tsx")).toBeTruthy();
+    expect(screen.getByText("src/components")).toBeTruthy();
+    rows.forEach((row) => expect(row.getAttribute("style")).toContain("padding-left: 4px"));
+  });
 });

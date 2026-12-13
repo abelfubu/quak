@@ -55,8 +55,22 @@
 }
 
 .tree-label {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.tree-label-text,
+.tree-label-detail {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tree-label-detail {
+  color: var(--on-surface-variant);
+  font: var(--text-mono-xs);
+  opacity: .65;
 }
 
 .tree-meta {

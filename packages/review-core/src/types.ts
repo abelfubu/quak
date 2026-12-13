@@ -59,6 +59,8 @@ export interface ReviewSession {
   head: ReviewRevision;
   files: ReviewFile[];
   comments: ReviewComment[];
+  /** Authenticated provider user, when available. Used to enable mutations on own comments. */
+  viewer?: string;
   capabilities: ReviewCapabilities;
 }
 
@@ -90,6 +92,8 @@ export interface ReviewProvider {
   refresh(session: ReviewSession): Promise<ReviewSession>;
   loadFileDiff(session: ReviewSession, file: ReviewFile): Promise<ReviewFileDiff>;
   submit(session: ReviewSession, submission: ReviewSubmission): Promise<ReviewSubmissionResult>;
+  updateComment?(session: ReviewSession, commentId: string, body: string): Promise<void>;
+  deleteComment?(session: ReviewSession, commentId: string): Promise<void>;
 }
 
 export function reviewSessionId(source: ReviewSource): string {

@@ -2,9 +2,13 @@ import { createResource, For, onMount, Show } from "solid-js";
 import { Button, EmptyState, highlightCode, Icon, Spinner, Textarea } from "@quak/ui";
 import { commentAnchorIncludes, normalizeCommentAnchor, type ReviewComment, type ReviewCommentAnchor, type ReviewSide } from "@quak/review-core";
 import { languageForPath, parseDiff, type DiffCell } from "../lib/diff";
-import { useReviewWorkspace } from "../stores/review";
+import { canManageReviewComment, useReviewWorkspace, type ReviewTab } from "../stores/review";
 
 type DiffRow = ReturnType<typeof parseDiff>[number];
+
+function tabComments(tab: ReviewTab | undefined): ReviewComment[] {
+  return tab ? [...(tab.session?.comments ?? []), ...tab.comments] : [];
+}
 
 function commentLineLabel(anchor: ReviewCommentAnchor): string {
   const normalized = normalizeCommentAnchor(anchor);
@@ -39,14 +43,14 @@ function LineNumber(props: { cell?: DiffCell; side: ReviewSide }) {
   };
   const commentCount = () => {
     const target = anchor();
-    return target ? ws.active()?.comments.filter((comment) => commentAnchorIncludes(comment, target.path, target.side, target.line)).length ?? 0 : 0;
+    return target ? tabComments(ws.active()).filter((comment) => commentAnchorIncludes(comment, target.path, target.side, target.line)).length : 0;
   };
   return props.cell ? (
     <button
       type="button"
       class={`diff-line-number ${props.cell.kind} ${selected() ? "selected" : ""} ${commentCount() ? "has-comments" : ""}`}
       aria-label={`Select ${props.side === "LEFT" ? "original" : "new"} line ${props.cell.line}`}
-      title={commentCount() ? `${commentCount()} pending comment${commentCount() === 1 ? "" : "s"}` : "Select line. Shift-click for a range. Double-click to comment."}
+      title={commentCount() ? `${commentCount()} comment${commentCount() === 1 ? "" : "s"}` : "Select line. Shift-click for a range. Double-click to comment."}
       aria-pressed={selected()}
       data-side={props.side}
       data-line={props.cell.line}
@@ -59,7 +63,7 @@ function LineNumber(props: { cell?: DiffCell; side: ReviewSide }) {
         if (anchor()) ws.startComment(anchor());
       }}
     >
-      {props.cell.line}{commentCount() > 0 && <span class="diff-comment-dot" />}
+      {props.cell.line}
     </button>
   ) : <div class="diff-line-number empty" />;
 }
@@ -68,11 +72,15 @@ function InlineCommentEditor(props: { onSave: () => void; onCancel: () => void }
   const ws = useReviewWorkspace();
   let input: HTMLTextAreaElement | undefined;
   onMount(() => queueMicrotask(() => input?.focus({ preventScroll: true })));
+  const editingSubmitted = () => {
+    const tab = ws.active();
+    return tab?.session?.comments.some((comment) => comment.id === tab.editingCommentId) ?? false;
+  };
   return (
     <form class="review-comment-editor" onSubmit={(event) => { event.preventDefault(); props.onSave(); }}>
       <div class="review-comment-anchor"><Icon name="comment" size={12} /> {commentLineLabel(ws.active()!.commentTarget!)}</div>
       <Textarea
-        label={ws.active()?.editingCommentId ? "Edit pending comment" : "Pending comment"}
+        label={editingSubmitted() ? "Edit submitted comment" : ws.active()?.editingCommentId ? "Edit pending comment" : "Pending comment"}
         placeholder="Write a comment…"
         rows={4}
         value={ws.active()?.commentBody ?? ""}
@@ -84,7 +92,7 @@ function InlineCommentEditor(props: { onSave: () => void; onCancel: () => void }
         ref={(element) => { input = element; }}
       />
       <div class="review-comment-actions">
-        <Button type="submit" variant="primary" size="sm" disabled={!ws.active()?.commentBody.trim()}>{ws.active()?.editingCommentId ? "Update" : "Add"} comment</Button>
+        <Button type="submit" variant="primary" size="sm" disabled={!ws.active()?.commentBody.trim() || ws.active()?.commentSaving}>{editingSubmitted() ? "Update on GitHub" : ws.active()?.editingCommentId ? "Update comment" : "Add comment"}</Button>
         <Button type="button" variant="ghost" size="sm" onClick={props.onCancel}>Cancel</Button>
         <kbd>⌘↵</kbd>
       </div>
@@ -93,21 +101,24 @@ function InlineCommentEditor(props: { onSave: () => void; onCancel: () => void }
   );
 }
 
-function InlineCommentThread(props: { comment: ReviewComment }) {
+function InlineCommentThread(props: { comment: ReviewComment; onEdit: (id: string) => void; onDelete: (id: string) => void }) {
   const ws = useReviewWorkspace();
+  const manageable = () => canManageReviewComment(ws.active(), props.comment);
   return (
-    <article class="review-comment">
-      <header><span>{commentLineLabel(props.comment)}</span><span class="review-comment-pending">Pending</span></header>
+    <article class="review-comment" data-comment-id={props.comment.id} tabIndex={0} aria-label={`${props.comment.state} comment at line ${props.comment.line}`}>
+      <header><span>{commentLineLabel(props.comment)}</span><span class={`review-comment-pending ${props.comment.state}`}>{props.comment.state === "pending" ? "Pending" : `${props.comment.author ? `@${props.comment.author} · ` : ""}${props.comment.state === "outdated" ? "Outdated" : "Submitted"}`}</span></header>
       <p>{props.comment.body}</p>
-      <footer>
-        <Button variant="ghost" size="sm" onClick={() => ws.editComment(props.comment.id)}>Edit</Button>
-        <Button variant="ghost" size="sm" onClick={() => ws.deleteComment(props.comment.id)}>Delete</Button>
-      </footer>
+      <Show when={manageable()}>
+        <footer>
+          <Button variant="ghost" size="sm" onClick={() => props.onEdit(props.comment.id)}>Edit <kbd>e</kbd></Button>
+          <Button variant="ghost" size="sm" onClick={() => props.onDelete(props.comment.id)}>Delete <kbd>⇧⌫</kbd></Button>
+        </footer>
+      </Show>
     </article>
   );
 }
 
-export function DiffViewer(props: { theme: "dark" | "light"; visualMode: boolean; onSaveComment: () => void; onCancelComment: () => void }) {
+export function DiffViewer(props: { theme: "dark" | "light"; visualMode: boolean; onSaveComment: () => void; onCancelComment: () => void; onEditComment: (id: string) => void; onDeleteComment: (id: string) => void }) {
   const ws = useReviewWorkspace();
   const source = () => {
     const tab = ws.active();
@@ -132,7 +143,7 @@ export function DiffViewer(props: { theme: "dark" | "light"; visualMode: boolean
     const cell = anchor.side === "LEFT" ? row.left : row.right;
     return cell?.line === anchor.line;
   };
-  const commentsForRow = (row: DiffRow) => ws.active()?.comments.filter((comment) =>
+  const commentsForRow = (row: DiffRow) => tabComments(ws.active()).filter((comment) =>
     comment.id !== ws.active()?.editingCommentId && matchesRow(comment, row)) ?? [];
   const editorForRow = (row: DiffRow) => {
     const target = ws.active()?.commentTarget;
@@ -187,7 +198,7 @@ export function DiffViewer(props: { theme: "dark" | "light"; visualMode: boolean
                       <Show when={editorForRow(row)}>
                         <InlineCommentEditor onSave={props.onSaveComment} onCancel={props.onCancelComment} />
                       </Show>
-                      <For each={commentsForRow(row)}>{(comment) => <InlineCommentThread comment={comment} />}</For>
+                      <For each={commentsForRow(row)}>{(comment) => <InlineCommentThread comment={comment} onEdit={props.onEditComment} onDelete={props.onDeleteComment} />}</For>
                     </div>
                   </Show>
                 </div>

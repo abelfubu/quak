@@ -7,10 +7,44 @@ async fn load_github_review(repo: String, number: u64) -> Result<github::GithubR
         .map_err(|error| format!("GitHub review task failed: {error}"))?
 }
 
+#[tauri::command]
+async fn submit_github_review(
+    repo: String,
+    number: u64,
+    submission: github::GithubReviewSubmission,
+) -> Result<github::GithubSubmissionResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        github::submit_github_review(&repo, number, submission)
+    })
+    .await
+    .map_err(|error| format!("GitHub review submission task failed: {error}"))?
+}
+
+#[tauri::command]
+async fn update_github_comment(repo: String, comment_id: u64, body: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        github::update_github_comment(&repo, comment_id, &body)
+    })
+    .await
+    .map_err(|error| format!("GitHub comment update task failed: {error}"))?
+}
+
+#[tauri::command]
+async fn delete_github_comment(repo: String, comment_id: u64) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || github::delete_github_comment(&repo, comment_id))
+        .await
+        .map_err(|error| format!("GitHub comment deletion task failed: {error}"))?
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_deep_link::init())
-        .invoke_handler(tauri::generate_handler![load_github_review])
+        .invoke_handler(tauri::generate_handler![
+            load_github_review,
+            submit_github_review,
+            update_github_comment,
+            delete_github_comment
+        ])
         .run(tauri::generate_context!())
         .expect("error while running quak review");
 }

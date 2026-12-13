@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it } from "vitest";
-import type { ReviewProvider, ReviewSession } from "@quak/review-core";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { ReviewComment, ReviewProvider, ReviewSession } from "@quak/review-core";
 import { createReviewWorkspace, REVIEW_COMMENTS_STORAGE_KEY } from "./review";
 
 const session: ReviewSession = {
@@ -82,5 +82,111 @@ describe("pending line comments", () => {
     store.saveComment();
     expect(store.active()!.comments).toEqual([]);
     expect(store.active()!.commentTarget).toMatchObject({ side: "LEFT", line: 3 });
+  });
+});
+
+describe("submitted comment mutations", () => {
+  beforeEach(() => localStorage.clear());
+
+  async function storeWithSubmitted(methods: Partial<ReviewProvider> = {}, author = "octocat") {
+    const comment: ReviewComment = {
+      id: "101", path: "src/App.tsx", side: "RIGHT", line: 12,
+      body: "Original GitHub body", state: "submitted", author,
+    };
+    const submittedSession = { ...session, viewer: "octocat", comments: [comment] };
+    const store = createReviewWorkspace({
+      ...provider, ...methods,
+      load: async () => submittedSession,
+      refresh: async () => submittedSession,
+    });
+    await store.openGithub("cli/cli", 1);
+    return { store, comment };
+  }
+
+  it("updates an own submitted comment and closes the editor only on success", async () => {
+    const updateComment = vi.fn<NonNullable<ReviewProvider["updateComment"]>>().mockResolvedValue(undefined);
+    const { store, comment } = await storeWithSubmitted({ updateComment });
+    store.editComment(comment.id);
+    store.setCommentBody("Updated on GitHub");
+    await expect(store.saveComment()).resolves.toBe(true);
+    expect(updateComment).toHaveBeenCalledWith(expect.objectContaining({ id: session.id }), comment.id, "Updated on GitHub");
+    expect(store.active()!.session!.comments[0].body).toBe("Updated on GitHub");
+    expect(store.active()!.commentTarget).toBeNull();
+    expect(store.active()!.commentSaving).toBe(false);
+  });
+
+  it("keeps the original body and editor after an update failure", async () => {
+    const { store, comment } = await storeWithSubmitted({ updateComment: async () => { throw new Error("GitHub update failed"); } });
+    store.editComment(comment.id);
+    store.setCommentBody("Unsaved update");
+    await expect(store.saveComment()).resolves.toBe(false);
+    expect(store.active()!.session!.comments[0].body).toBe("Original GitHub body");
+    expect(store.active()!.commentBody).toBe("Unsaved update");
+    expect(store.active()!.commentTarget).not.toBeNull();
+    expect(store.active()!.commentError).toBe("GitHub update failed");
+  });
+
+  it("deletes only own comments and preserves the comment after a failure", async () => {
+    const deleteComment = vi.fn<NonNullable<ReviewProvider["deleteComment"]>>().mockResolvedValue(undefined);
+    const { store, comment } = await storeWithSubmitted({ deleteComment });
+    await expect(store.deleteSubmittedComment(comment.id)).resolves.toBe(true);
+    expect(deleteComment).toHaveBeenCalledWith(expect.objectContaining({ id: session.id }), comment.id);
+    expect(store.active()!.session!.comments).toEqual([]);
+
+    const failed = await storeWithSubmitted({ deleteComment: async () => { throw new Error("GitHub delete failed"); } });
+    await expect(failed.store.deleteSubmittedComment(failed.comment.id)).resolves.toBe(false);
+    expect(failed.store.active()!.session!.comments).toHaveLength(1);
+    expect(failed.store.active()!.commentError).toBe("GitHub delete failed");
+
+    const other = await storeWithSubmitted({ deleteComment }, "another-user");
+    other.store.editComment(other.comment.id);
+    expect(other.store.active()!.commentTarget).toBeNull();
+    await expect(other.store.deleteSubmittedComment(other.comment.id)).resolves.toBe(false);
+    expect(deleteComment).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("review submission", () => {
+  beforeEach(() => localStorage.clear());
+
+  async function storeWithComment(submit: ReviewProvider["submit"]) {
+    const store = createReviewWorkspace({ ...provider, submit });
+    await store.openGithub("cli/cli", 1);
+    store.startComment({ path: "src/App.tsx", side: "RIGHT", line: 12, startLine: 8, startSide: "RIGHT" });
+    store.setCommentBody("Pending note");
+    store.saveComment();
+    return store;
+  }
+
+  it("submits pending comments and clears drafts only after confirmation", async () => {
+    const submit = vi.fn<ReviewProvider["submit"]>().mockResolvedValue({ id: "review-1", url: "https://github.com/cli/cli/pull/1#pullrequestreview-1" });
+    const store = await storeWithComment(submit);
+
+    await expect(store.submitReview("Overall summary", "request-changes")).resolves.toBe(true);
+    expect(submit).toHaveBeenCalledWith(session, expect.objectContaining({
+      body: "Overall summary", event: "request-changes",
+      comments: [expect.objectContaining({ body: "Pending note", line: 12, startLine: 8 })],
+    }));
+    expect(store.active()!.comments).toEqual([]);
+    expect(store.active()!.submitting).toBe(false);
+    expect(store.active()!.lastSubmissionUrl).toContain("pullrequestreview-1");
+    expect(JSON.parse(localStorage.getItem(REVIEW_COMMENTS_STORAGE_KEY)!)[session.id]).toEqual([]);
+  });
+
+  it("keeps pending drafts and shows provider errors after a failed submission", async () => {
+    const store = await storeWithComment(async () => { throw new Error("GitHub validation failed"); });
+
+    await expect(store.submitReview("", "comment")).resolves.toBe(false);
+    expect(store.active()!.comments).toHaveLength(1);
+    expect(store.active()!.submissionError).toBe("GitHub validation failed");
+    expect(store.active()!.submitting).toBe(false);
+  });
+
+  it("requires a summary when requesting changes", async () => {
+    const submit = vi.fn<ReviewProvider["submit"]>();
+    const store = await storeWithComment(submit);
+    await expect(store.submitReview("  ", "request-changes")).resolves.toBe(false);
+    expect(submit).not.toHaveBeenCalled();
+    expect(store.active()!.comments).toHaveLength(1);
   });
 });

@@ -12,6 +12,8 @@ export interface TreeNode {
   depth: number;
   hasChildren: boolean;
   expanded: boolean;
+  /** Optional secondary text below the label. */
+  detail?: string;
   /** Dimmed trailing text (e.g. column type). */
   meta?: string;
   /** Leading key marker (e.g. primary key columns). */
@@ -201,7 +203,10 @@ export function Tree(props: TreeProps) {
             </span>
             {node.icon && <Icon name={node.icon} size={14} class="tree-icon" />}
             {node.key && <Icon name="key" size={11} class="tree-key" />}
-            <span class="tree-label">{node.label}</span>
+            <span class="tree-label">
+              <span class="tree-label-text">{node.label}</span>
+              {node.detail && <span class="tree-label-detail">{node.detail}</span>}
+            </span>
             {node.meta && <span class={cx("tree-meta mono", node.metaClass)}>{node.meta}</span>}
           </div>
         )}

@@ -1,12 +1,13 @@
 import { createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import {
   Badge, Button, CommandPalette, EmptyState, FilterInput, Icon, QuakLogo,
-  Input, Modal, Spinner, ContextTabs, applyAppearance, type CommandPaletteItem,
+  Input, Modal, Select, Spinner, Textarea, ContextTabs, applyAppearance, type CommandPaletteItem,
 } from "@quak/ui";
 import { ReviewFileTree } from "@quak/review-ui";
-import type { ReviewSession } from "@quak/review-core";
+import { commentAnchorIncludes, type ReviewComment, type ReviewEvent, type ReviewSession } from "@quak/review-core";
 import { DiffViewer } from "./components/DiffViewer";
-import { useReviewWorkspace } from "./stores/review";
+import { ReviewStatusBar } from "./components/ReviewStatusBar";
+import { canManageReviewComment, useReviewWorkspace } from "./stores/review";
 
 const SCOPES = [
   { id: "all", label: "All" }, { id: "review", label: "Review" },
@@ -16,8 +17,9 @@ const HELP = [
   ["j / k / ↑ / ↓", "Move through diff lines"], ["Shift+j / Shift+k", "Extend line selection"],
   ["gg / G", "Go to first / last diff line"], ["v", "Start / stop visual selection"],
   ["h / l", "Collapse / expand files"], ["x", "Toggle viewed"], ["s", "Split / unified"],
-  ["f", "Toggle file tree"], ["i", "Toggle inspector"],
-  ["c", "Comment on selected line or range"], ["Escape", "Cancel comment / clear selection"],
+  ["f", "Toggle file tree"], ["t", "Flat / folder file list"], ["i", "Toggle inspector"],
+  ["c", "Comment on selected line or range"], ["e", "Edit pending comment"],
+  ["Shift+Backspace", "Delete pending comment"], ["Escape", "Cancel comment / clear selection"],
   ["Ctrl+J / Ctrl+K", "Scroll diff"], ["Cmd+P", "Command palette"],
 ];
 
@@ -34,10 +36,16 @@ export default function App() {
   const [openDialog, setOpenDialog] = createSignal(true);
   const [sourceInput, setSourceInput] = createSignal("");
   const [sourceError, setSourceError] = createSignal("");
+  const [flatFiles, setFlatFiles] = createSignal(false);
   const [palette, setPalette] = createSignal(false);
   const [help, setHelp] = createSignal(false);
+  const [submitOpen, setSubmitOpen] = createSignal(false);
+  const [commentToDelete, setCommentToDelete] = createSignal<string | null>(null);
+  const [reviewBody, setReviewBody] = createSignal("");
+  const [reviewEvent, setReviewEvent] = createSignal<ReviewEvent>("comment");
   const [filePane, setFilePane] = createSignal(true);
   const [visualMode, setVisualMode] = createSignal(false);
+  const [pendingChord, setPendingChord] = createSignal(false);
   let gPending = false;
   let gTimer: ReturnType<typeof setTimeout> | undefined;
   let tree: HTMLDivElement | undefined;
@@ -47,22 +55,33 @@ export default function App() {
 
   const active = () => ws.active();
   const pendingCount = () => active()?.comments.length ?? 0;
-  const fileComments = createMemo(() => active()?.comments.filter((comment) => comment.path === active()?.selectedPath) ?? []);
+  const allComments = createMemo(() => [...(active()?.session?.comments ?? []), ...(active()?.comments ?? [])]);
+  const fileComments = createMemo(() => allComments().filter((comment) => comment.path === active()?.selectedPath));
 
   const viewedCount = createMemo(() => {
     const tab = active();
     return tab ? [...tab.viewed].filter((id) => tab.session?.files.some((file) => file.path === id)).length : 0;
   });
+  const vimMode = () => active()?.commentTarget ? "insert" : visualMode() ? "visual" : "normal";
+  const reviewPosition = () => {
+    const selected = active()?.selectedLine;
+    if (!selected) return active()?.selectedPath ?? "No review open";
+    const side = selected.side === "RIGHT" ? "+" : "-";
+    return `${side}${selected.startLine ? `${selected.startLine}–` : ""}${selected.line}`;
+  };
 
   const commands = createMemo<CommandPaletteItem[]>(() => [
     { id: "open", scope: "review", icon: "pullRequest", title: "Open GitHub pull request", meta: "GitHub", keys: "Cmd+O", run: () => { setOpenDialog(true); } },
     { id: "files", scope: "layout", icon: "list", title: "Toggle file tree", meta: "Layout", keys: "f", run: () => { setFilePane((value) => !value); } },
+    { id: "flat-files", scope: "layout", icon: "file", title: "Toggle flat file list", meta: "Layout", keys: "t", run: () => { setFlatFiles((value) => !value); } },
     { id: "inspector", scope: "layout", icon: "view", title: "Toggle inspector", meta: "Layout", keys: "i", run: () => { ws.toggleInspector(); } },
     { id: "split", scope: "diff", icon: "columns", title: "Switch split / unified diff", meta: "Diff", keys: "s", run: () => ws.setMode(ws.active()?.mode === "split" ? "unified" : "split") },
     { id: "whitespace", scope: "diff", icon: "code", title: "Toggle whitespace changes", meta: "Diff", run: ws.toggleWhitespace },
     { id: "viewed", scope: "review", icon: "checkCircle", title: "Toggle viewed file", meta: "Review", keys: "x", run: () => ws.toggleViewed() },
     { id: "comment", scope: "review", icon: "comment", title: "Comment on selected line or range", meta: "Review", keys: "c", disabled: !active()?.selectedLine, run: () => { setVisualMode(false); ws.startComment(); } },
-    { id: "submit", scope: "review", icon: "check", title: `Submit review (${pendingCount()} pending)`, meta: "Review", disabled: true, run: () => {} },
+    { id: "edit-comment", scope: "review", icon: "edit", title: "Edit comment", meta: "Review", keys: "e", disabled: !commentForAction(), run: () => editCommentAction() },
+    { id: "delete-comment", scope: "review", icon: "trash", title: "Delete comment", meta: "Review", keys: "Shift+Backspace", disabled: !commentForAction(), run: () => deleteCommentAction() },
+    { id: "submit", scope: "review", icon: "check", title: `Submit review (${pendingCount()} pending)`, meta: "Review", keys: "Shift+Return", disabled: active()?.status !== "ready" || active()?.submitting, run: () => { setSubmitOpen(true); } },
   ]);
 
   async function openReview() {
@@ -73,6 +92,13 @@ export default function App() {
     catch (error) { setSourceError(error instanceof Error ? error.message : String(error)); }
   }
   function scrollDiff(delta: number) { diff?.scrollBy({ top: delta, behavior: "instant" }); }
+  async function submitReview() {
+    if (await ws.submitReview(reviewBody(), reviewEvent())) {
+      setSubmitOpen(false);
+      setReviewBody("");
+      setReviewEvent("comment");
+    }
+  }
   function navigateDiffTo(index: number, extend: boolean) {
     const path = active()?.selectedPath;
     if (!diff || !path) return;
@@ -100,6 +126,7 @@ export default function App() {
   }
   function clearGPending() {
     gPending = false;
+    setPendingChord(false);
     if (gTimer) clearTimeout(gTimer);
     gTimer = undefined;
   }
@@ -110,7 +137,38 @@ export default function App() {
       (button ?? diff)?.focus({ preventScroll: true });
     });
   }
-  function saveComment() { setVisualMode(false); ws.saveComment(); focusDiffSelection(); }
+  async function saveComment() {
+    setVisualMode(false);
+    const saved = await ws.saveComment();
+    if (saved !== false) focusDiffSelection();
+  }
+  function commentForAction(): ReviewComment | undefined {
+    const tab = active();
+    const comments = [...(tab?.session?.comments ?? []), ...(tab?.comments ?? [])].filter((comment) => canManageReviewComment(tab, comment));
+    const focusedId = document.activeElement instanceof HTMLElement
+      ? document.activeElement.closest(".review-comment")?.getAttribute("data-comment-id")
+      : null;
+    const focused = comments.find((comment) => comment.id === focusedId);
+    if (focused) return focused;
+    const selected = active()?.selectedLine;
+    if (!selected) return undefined;
+    return comments.filter((comment) => commentAnchorIncludes(comment, selected.path, selected.side, selected.line)).at(-1);
+  }
+  function editCommentAction() {
+    const comment = commentForAction();
+    if (comment) { setVisualMode(false); ws.editComment(comment.id); }
+  }
+  function deleteCommentAction() {
+    const comment = commentForAction();
+    if (!comment) return;
+    if (comment.state === "pending") { ws.deleteComment(comment.id); focusDiffSelection(); }
+    else setCommentToDelete(comment.id);
+  }
+  async function confirmDeleteSubmittedComment() {
+    const id = commentToDelete();
+    if (!id) return;
+    if (await ws.deleteSubmittedComment(id)) setCommentToDelete(null);
+  }
   function cancelComment() { setVisualMode(false); ws.cancelComment(); focusDiffSelection(); }
   function selectReviewFile(path: string) { setVisualMode(false); ws.selectFile(path); }
   function onKeyDown(event: KeyboardEvent) {
@@ -120,6 +178,7 @@ export default function App() {
     const typing = event.target instanceof HTMLElement && !!event.target.closest("input,textarea,[contenteditable=true]");
     if (mod && key === "p") { event.preventDefault(); setPalette(true); return; }
     if (mod && key === "o") { event.preventDefault(); setOpenDialog(true); return; }
+    if (!typing && event.shiftKey && key === "enter" && active()?.status === "ready") { event.preventDefault(); setSubmitOpen(true); return; }
     if (event.ctrlKey && key === "h") { event.preventDefault(); tree?.focus(); return; }
     if (event.ctrlKey && key === "l") { event.preventDefault(); diff?.focus(); return; }
     if (event.ctrlKey && key === "j") { event.preventDefault(); scrollDiff(48); return; }
@@ -137,6 +196,7 @@ export default function App() {
         navigateDiffTo(0, visualMode());
       } else {
         gPending = true;
+        setPendingChord(true);
         gTimer = setTimeout(clearGPending, 700);
       }
       return;
@@ -153,9 +213,12 @@ export default function App() {
     }
     if (key === "/") { event.preventDefault(); filter?.focus(); }
     else if (key === "f") { event.preventDefault(); setFilePane((value) => !value); }
+    else if (key === "t") { event.preventDefault(); setFlatFiles((value) => !value); }
     else if (key === "i") { event.preventDefault(); ws.toggleInspector(); }
     else if (key === "s") { event.preventDefault(); ws.setMode(ws.active()?.mode === "split" ? "unified" : "split"); }
     else if (key === "c") { event.preventDefault(); setVisualMode(false); ws.startComment(); }
+    else if (key === "e") { event.preventDefault(); editCommentAction(); }
+    else if (key === "backspace" && event.shiftKey) { event.preventDefault(); deleteCommentAction(); }
     else if (key === "v" && diffFocused) {
       event.preventDefault();
       if (visualMode()) setVisualMode(false);
@@ -240,8 +303,9 @@ export default function App() {
               <span class="review-source-label">{sourceLabel(tab().session)}</span>
               <span class="review-branch">{tab().session?.title}</span>
               <span class="review-changes">{tab().session ? `+${tab().session!.files.reduce((n, file) => n + file.additions, 0)} -${tab().session!.files.reduce((n, file) => n + file.deletions, 0)}` : ""}</span>
+              <Show when={tab().lastSubmissionUrl}><span class="review-submitted" title={tab().lastSubmissionUrl}><Icon name="check" size={12} /> Submitted</span></Show>
               <Button variant="ghost" size="sm" onClick={ws.toggleInspector}><Icon name="comment" size={13} /> Review summary ({pendingCount()}) <kbd>i</kbd></Button>
-              <Button variant="secondary" size="sm" onClick={() => setHelp(false)} disabled>Submit review ({pendingCount()}) <kbd>Shift+Return</kbd></Button>
+              <Button variant="secondary" size="sm" onClick={() => setSubmitOpen(true)} disabled={tab().status !== "ready" || tab().submitting}>{tab().submitting ? "Submitting…" : `Submit review (${pendingCount()})`} <kbd>Shift+Return</kbd></Button>
             </div>
             <Show when={tab().status === "loading"}><div class="review-loading"><Spinner label="Loading review…" /></div></Show>
             <Show when={tab().status === "error"}><div class="review-empty"><EmptyState title="Review failed to load" description={tab().error ?? "Unknown error"} icon="warning" /></div></Show>
@@ -249,20 +313,23 @@ export default function App() {
               <div class={`review-workspace ${!filePane() ? "no-files" : ""} ${!tab().inspector ? "no-inspector" : ""}`}>
                 <Show when={filePane()}>
                   <aside class="review-files">
-                    <FilterInput value={tab().filter} onInput={ws.setFilter} onSubmit={() => tree?.focus()} onEscape={() => { ws.setFilter(""); tree?.focus(); }} placeholder="Filter files…" ref={(element) => { filter = element; }} />
+                    <div class="review-file-tools">
+                      <FilterInput value={tab().filter} onInput={ws.setFilter} onSubmit={() => tree?.focus()} onEscape={() => { ws.setFilter(""); tree?.focus(); }} placeholder="Filter files…" ref={(element) => { filter = element; }} />
+                      <Button variant="ghost" size="sm" icon={flatFiles() ? "folder" : "list"} title={flatFiles() ? "Show folder tree" : "Show flat file list"} aria-label={flatFiles() ? "Show folder tree" : "Show flat file list"} aria-pressed={flatFiles()} onClick={() => setFlatFiles((value) => !value)} />
+                    </div>
                     <div class="review-files-meta"><span>Reviewed {viewedCount()}/{tab().session?.files.length}</span><span>{viewedCount()}/{tab().session?.files.length} ✓</span></div>
-                    <div class="review-file-scroll"><ReviewFileTree reviewId={tab().id} files={tab().session?.files ?? []} filter={tab().filter} selectedPath={tab().selectedPath} expandedIds={tab().expanded} onExpandedChange={(ids) => ws.setExpanded(new Set(ids))} onSelectFile={(file) => selectReviewFile(file.path)} onActivateFile={(file) => selectReviewFile(file.path)} ref={(element) => { tree = element; }} /></div>
+                    <div class="review-file-scroll"><ReviewFileTree flat={flatFiles()} reviewId={tab().id} files={tab().session?.files ?? []} filter={tab().filter} selectedPath={tab().selectedPath} expandedIds={tab().expanded} onExpandedChange={(ids) => ws.setExpanded(new Set(ids))} onSelectFile={(file) => selectReviewFile(file.path)} onActivateFile={(file) => selectReviewFile(file.path)} ref={(element) => { tree = element; }} /></div>
                   </aside>
                 </Show>
                 <div class="review-diff-focus" ref={diff} tabIndex={-1} aria-label="Diff viewer">
-                  <DiffViewer theme="dark" visualMode={visualMode()} onSaveComment={saveComment} onCancelComment={cancelComment} />
+                  <DiffViewer theme="dark" visualMode={visualMode()} onSaveComment={saveComment} onCancelComment={cancelComment} onEditComment={editCommentAction} onDeleteComment={deleteCommentAction} />
                 </div>
                 <Show when={tab().inspector}>
                   <aside class="review-inspector" aria-label="Review inspector">
                     <header>Review <button aria-label="Close inspector" onClick={ws.toggleInspector}><Icon name="close" size={14} /></button></header>
                     <div class="review-file-info"><Icon name="file" size={14} /><code>{tab().selectedPath?.split("/").pop()}</code><Badge variant="primary">{tab().session!.files.find((file) => file.path === tab().selectedPath)?.status === "renamed" ? "R" : "M"}</Badge></div>
                     <div class="review-file-stats"><span><i class="add" /> +{tab().session!.files.find((file) => file.path === tab().selectedPath)?.additions}</span><span><i class="delete" /> -{tab().session!.files.find((file) => file.path === tab().selectedPath)?.deletions}</span><span><Icon name="comment" size={12} /> {fileComments().length}</span><span><Icon name="view" size={12} /> 1</span></div>
-                    <section class="review-pending"><span>Pending review</span><span>{pendingCount()} comments</span><p>Drafts are saved on this device. GitHub submission is not connected yet.</p><Button variant="secondary" size="sm" disabled>Submit review</Button></section>
+                    <section class="review-pending"><span>Pending review</span><span>{pendingCount()} comments</span><p>Drafts are saved on this device. Submit to publish them to GitHub.</p><Show when={tab().submissionError}><p class="review-submit-error" role="alert">{tab().submissionError}</p></Show><Button variant="secondary" size="sm" onClick={() => setSubmitOpen(true)} disabled={pendingCount() === 0 || tab().submitting}>Submit review</Button></section>
                   </aside>
                 </Show>
               </div>
@@ -271,6 +338,8 @@ export default function App() {
         )}
       </Show>
 
+      <ReviewStatusBar mode={vimMode()} pendingChord={pendingChord()} position={reviewPosition()} viewed={viewedCount()} files={active()?.session?.files.length ?? 0} pendingComments={pendingCount()} commenting={Boolean(active()?.commentTarget)} />
+
       <Modal open={openDialog()} title="Open GitHub pull request" width={420} onClose={() => { if (ws.state.tabs.length) setOpenDialog(false); }}>
         <form class="review-open-form" onSubmit={(event) => { event.preventDefault(); void openReview(); }}>
           <p>Load a real pull request through the authenticated gh CLI.</p>
@@ -278,6 +347,26 @@ export default function App() {
           <Show when={sourceError()}><p role="alert">{sourceError()}</p></Show>
           <Button type="submit" variant="primary" disabled={ws.state.tabs.some((tab) => tab.status === "loading")}>Open review</Button>
         </form>
+      </Modal>
+      <Modal open={submitOpen()} title="Submit GitHub review" width={560} onClose={() => { if (!active()?.submitting) setSubmitOpen(false); }}>
+        <form class="review-submit-form" onSubmit={(event) => { event.preventDefault(); void submitReview(); }}>
+          <p>Publish this review and its pending comments to <strong>{sourceLabel(active()?.session)}</strong>.</p>
+          <Textarea label="Review summary" value={reviewBody()} onInput={(event) => setReviewBody(event.currentTarget.value)} rows={4} required={reviewEvent() === "request-changes"} placeholder={reviewEvent() === "request-changes" ? "Explain the required changes…" : "Add an overall review summary (optional with comments)…"} onKeyDown={(event) => { if ((event.metaKey || event.ctrlKey) && event.key === "Enter") { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} />
+          <Select label="Review decision" value={reviewEvent()} onChange={(value) => setReviewEvent(value as ReviewEvent)} options={[{ value: "comment", label: "Comment" }, { value: "approve", label: "Approve" }, { value: "request-changes", label: "Request changes" }]} disabled={active()?.submitting} />
+          <Show when={active()?.comments.length}><div class="review-submit-comments"><h3>Pending comments <Badge variant="outline">{pendingCount()}</Badge></h3><For each={active()?.comments}>{(comment) => <div><code>{comment.path}:{comment.line}</code><p>{comment.body}</p></div>}</For></div></Show>
+          <Show when={active()?.submissionError}><p class="review-submit-error" role="alert">{active()?.submissionError}</p></Show>
+          <div class="review-submit-actions"><Button type="button" variant="ghost" onClick={() => setSubmitOpen(false)} disabled={active()?.submitting}>Cancel</Button><Button type="submit" variant="primary" disabled={active()?.submitting}>{active()?.submitting ? "Publishing to GitHub…" : "Publish review"}</Button></div>
+        </form>
+      </Modal>
+      <Modal open={!!commentToDelete()} title="Delete GitHub comment?" width={420} onClose={() => { if (!active()?.commentSaving) setCommentToDelete(null); }}>
+        <div class="review-delete-comment">
+          <p>This permanently deletes the submitted comment on GitHub. This action cannot be undone.</p>
+          <blockquote>{allComments().find((comment) => comment.id === commentToDelete())?.body}</blockquote>
+          <div class="review-submit-actions">
+            <Button variant="ghost" onClick={() => setCommentToDelete(null)} disabled={active()?.commentSaving}>Cancel</Button>
+            <Button variant="danger" onClick={() => void confirmDeleteSubmittedComment()} disabled={active()?.commentSaving}>{active()?.commentSaving ? "Deleting…" : "Delete comment"}</Button>
+          </div>
+        </div>
       </Modal>
       <CommandPalette open={palette()} items={commands()} scopes={SCOPES} onClose={() => setPalette(false)} title="Command Palette" placeholder="Search commands…" variant="gh" />
       <Modal open={help()} title="Review keyboard shortcuts" width={520} onClose={() => setHelp(false)}>

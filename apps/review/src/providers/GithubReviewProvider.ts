@@ -1,6 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import {
+  normalizeCommentAnchor,
   reviewSessionId,
+  type ReviewComment,
   type ReviewFile,
   type ReviewFileDiff,
   type ReviewProvider,
@@ -25,10 +27,26 @@ interface GithubReview {
   title: string;
   body: string;
   author: string;
+  viewer: string;
   headRef: string;
+  headSha?: string;
   baseRef: string;
   url: string;
   files: GithubFile[];
+  comments?: GithubExistingComment[];
+}
+
+interface GithubExistingComment {
+  id: string;
+  path: string;
+  body: string;
+  side: "LEFT" | "RIGHT";
+  line: number;
+  startLine?: number | null;
+  startSide?: "LEFT" | "RIGHT" | null;
+  state: ReviewComment["state"];
+  author?: string | null;
+  createdAt?: string | null;
 }
 
 export class GithubReviewProvider implements ReviewProvider {
@@ -49,9 +67,16 @@ export class GithubReviewProvider implements ReviewProvider {
       title: review.title,
       source,
       base: { sha: review.baseRef, label: review.baseRef },
-      head: { sha: review.headRef, label: review.headRef },
-      comments: [],
-      capabilities: { approve: false, requestChanges: false, submitComments: false },
+      head: { sha: review.headSha ?? review.headRef, label: review.headRef },
+      comments: (review.comments ?? []).map((comment) => ({
+        ...comment,
+        startLine: comment.startLine ?? undefined,
+        startSide: comment.startSide ?? undefined,
+        author: comment.author ?? undefined,
+        createdAt: comment.createdAt ?? undefined,
+      })),
+      viewer: review.viewer,
+      capabilities: { approve: true, requestChanges: true, submitComments: true },
       files: review.files.map((file) => ({
         path: file.path,
         oldPath: file.oldPath ?? undefined,
@@ -72,7 +97,35 @@ export class GithubReviewProvider implements ReviewProvider {
     return { file, oldText: null, newText: null, patch: this.patches.get(`${session.id}:${file.path}`) ?? undefined };
   }
 
-  async submit(_session: ReviewSession, _submission: ReviewSubmission): Promise<ReviewSubmissionResult> {
-    throw new Error("Review submission is not connected yet");
+  async submit(session: ReviewSession, submission: ReviewSubmission): Promise<ReviewSubmissionResult> {
+    if (session.source.kind !== "github") throw new Error("This provider only submits GitHub reviews");
+    const comments = submission.comments.filter((comment) => comment.state === "pending").map((comment) => ({
+      ...normalizeCommentAnchor(comment),
+      body: comment.body,
+    }));
+    return invoke<ReviewSubmissionResult>("submit_github_review", {
+      repo: session.source.repo,
+      number: session.source.pullRequest,
+      submission: {
+        body: submission.body,
+        event: submission.event,
+        commitId: session.head.sha,
+        comments,
+      },
+    });
+  }
+
+  async updateComment(session: ReviewSession, commentId: string, body: string): Promise<void> {
+    if (session.source.kind !== "github") throw new Error("This provider only updates GitHub comments");
+    const id = Number(commentId);
+    if (!Number.isSafeInteger(id) || id <= 0) throw new Error("Invalid GitHub comment ID");
+    await invoke("update_github_comment", { repo: session.source.repo, commentId: id, body });
+  }
+
+  async deleteComment(session: ReviewSession, commentId: string): Promise<void> {
+    if (session.source.kind !== "github") throw new Error("This provider only deletes GitHub comments");
+    const id = Number(commentId);
+    if (!Number.isSafeInteger(id) || id <= 0) throw new Error("Invalid GitHub comment ID");
+    await invoke("delete_github_comment", { repo: session.source.repo, commentId: id });
   }
 }

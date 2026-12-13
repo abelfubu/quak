@@ -4,7 +4,9 @@ import {
   filterReviewFileTree,
   flattenReviewFileTree,
   reviewDirectoryIds,
+  type ReviewDirectoryNode,
   type ReviewFile,
+  type ReviewFileNode,
   type ReviewTreeNode,
 } from "@quak/review-core";
 import { Tree, type TreeNode } from "@quak/ui";
@@ -23,6 +25,8 @@ export interface ReviewFileTreeProps {
   reviewId: string;
   files: ReviewFile[];
   filter?: string;
+  /** Show every file at depth zero with its full path. */
+  flat?: boolean;
   selectedPath?: string | null;
   expandedIds?: ReadonlySet<string>;
   onExpandedChange?: (ids: ReadonlySet<string>) => void;
@@ -32,12 +36,28 @@ export interface ReviewFileTreeProps {
   ref?: (element: HTMLDivElement) => void;
 }
 
+/** Merge directory-only chains without hiding real branches. */
+function compactDirectory(node: ReviewDirectoryNode): ReviewDirectoryNode {
+  let current = node;
+  let name = node.name;
+  while (current.children.length === 1 && current.children[0].kind === "directory") {
+    current = current.children[0];
+    name += `/${current.name}`;
+  }
+  return {
+    ...current,
+    name,
+    children: current.children.map((child) => child.kind === "directory" ? compactDirectory(child) : child),
+  };
+}
+
 /** Real nested file tree. The parent may persist expandedIds per review tab. */
 export function ReviewFileTree(props: ReviewFileTreeProps) {
   const [internalExpanded, setInternalExpanded] = createSignal<ReadonlySet<string> | null>(null);
   const [selected, setSelected] = createSignal<string | null>(null);
   const tree = createMemo(() => buildReviewFileTree(props.files));
-  const filtered = createMemo(() => filterReviewFileTree(tree(), props.filter ?? ""));
+  const compactTree = createMemo(() => tree().map((node) => node.kind === "directory" ? compactDirectory(node) : node));
+  const filtered = createMemo(() => filterReviewFileTree(compactTree(), props.filter ?? ""));
   const expanded = () => props.expandedIds ?? internalExpanded() ?? new Set(reviewDirectoryIds(tree()));
 
   createEffect(on(
@@ -53,10 +73,11 @@ export function ReviewFileTree(props: ReviewFileTreeProps) {
     }
   });
 
-  const nodes = createMemo<TreeNode[]>(() =>
-    flattenReviewFileTree(filtered(), expanded()).map(({ node, depth }) => ({
+  const nodes = createMemo<TreeNode[]>(() => {
+    const mapNode = (node: ReviewTreeNode, depth: number, flat = false): TreeNode => ({
       id: node.id,
       label: node.name,
+      detail: flat && node.path.includes("/") ? node.path.slice(0, node.path.lastIndexOf("/")) : undefined,
       depth,
       expanded: node.kind === "directory" && expanded().has(node.id),
       hasChildren: node.kind === "directory",
@@ -64,13 +85,23 @@ export function ReviewFileTree(props: ReviewFileTreeProps) {
       meta: node.kind === "directory"
         ? `${node.stats.fileCount} ${node.stats.fileCount === 1 ? "file" : "files"}`
         : `${STATUS_LABEL[node.file.status]}  +${node.file.additions} −${node.file.deletions}`,
-      class: node.kind === "file" ? `review-tree-file review-tree-${node.file.status}` : "review-tree-directory",
+      class: node.kind === "file" ? `review-tree-file review-tree-${node.file.status} ${flat ? "review-tree-file-flat" : ""}` : "review-tree-directory",
       metaClass: node.kind === "file" ? `review-tree-${node.file.status}` : undefined,
       title: node.kind === "file" && node.file.oldPath
         ? `${node.file.oldPath} → ${node.path}`
         : node.path,
-    })),
-  );
+    });
+    if (props.flat) {
+      const files: ReviewFileNode[] = [];
+      const collect = (entries: ReviewTreeNode[]) => entries.forEach((node) => {
+        if (node.kind === "file") files.push(node);
+        else collect(node.children);
+      });
+      collect(filtered());
+      return files.sort((a, b) => a.path.localeCompare(b.path)).map((node) => mapNode(node, 0, true));
+    }
+    return flattenReviewFileTree(filtered(), expanded()).map(({ node, depth }) => mapNode(node, depth));
+  });
 
   function toggle(node: TreeNode) {
     const next = new Set(expanded());

@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::io::Write;
 use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
 
@@ -11,10 +12,14 @@ pub struct GithubReview {
     pub body: String,
     pub author: String,
     pub head_ref: String,
+    pub head_sha: String,
     pub base_ref: String,
     pub url: String,
     #[serde(default)]
     pub files: Vec<GithubFile>,
+    #[serde(default)]
+    pub comments: Vec<GithubExistingComment>,
+    pub viewer: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -31,6 +36,75 @@ pub struct GithubFile {
 }
 
 #[derive(Debug, Deserialize)]
+struct GithubViewer {
+    login: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GithubExistingComment {
+    pub id: String,
+    pub path: String,
+    pub body: String,
+    pub side: String,
+    pub line: u64,
+    pub start_line: Option<u64>,
+    pub start_side: Option<String>,
+    pub state: String,
+    pub author: Option<String>,
+    pub created_at: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GithubReviewSubmission {
+    pub body: String,
+    pub event: String,
+    pub commit_id: String,
+    #[serde(default)]
+    pub comments: Vec<GithubReviewComment>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GithubReviewComment {
+    pub path: String,
+    pub body: String,
+    pub side: String,
+    pub line: u64,
+    pub start_line: Option<u64>,
+    pub start_side: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GithubSubmissionResult {
+    pub id: String,
+    pub url: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct CreatedReview {
+    id: u64,
+    html_url: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct PrReviewComment {
+    id: u64,
+    path: String,
+    body: String,
+    user: Option<Author>,
+    side: Option<String>,
+    line: Option<u64>,
+    original_line: Option<u64>,
+    start_line: Option<u64>,
+    original_start_line: Option<u64>,
+    start_side: Option<String>,
+    created_at: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct PrView {
     number: u64,
@@ -40,6 +114,7 @@ struct PrView {
     #[serde(default)]
     author: Option<Author>,
     head_ref_name: String,
+    head_ref_oid: String,
     base_ref_name: String,
     url: String,
 }
@@ -75,6 +150,11 @@ pub fn load_github_review(repo: &str, number: u64) -> Result<GithubReview, Strin
 
     let files_raw = run_gh(&pr_files_args(repo, number))?;
     let files = parse_pr_files(&files_raw)?;
+    let comments_raw = run_gh(&pr_review_comments_args(repo, number))?;
+    let comments = parse_pr_review_comments(&comments_raw)?;
+    let viewer_raw = run_gh(&["api".into(), "user".into()])?;
+    let viewer: GithubViewer = serde_json::from_str(&viewer_raw)
+        .map_err(|error| format!("invalid gh user response: {error}"))?;
 
     Ok(GithubReview {
         repo: repo.to_string(),
@@ -83,9 +163,12 @@ pub fn load_github_review(repo: &str, number: u64) -> Result<GithubReview, Strin
         body: pr.body,
         author: pr.author.map(|author| author.login).unwrap_or_default(),
         head_ref: pr.head_ref_name,
+        head_sha: pr.head_ref_oid,
         base_ref: pr.base_ref_name,
         url: pr.url,
         files,
+        comments,
+        viewer: viewer.login,
     })
 }
 
@@ -118,7 +201,7 @@ fn pr_view_args(repo: &str, number: u64) -> Vec<String> {
         "--repo",
         repo,
         "--json",
-        "number,title,body,author,headRefName,baseRefName,url",
+        "number,title,body,author,headRefName,headRefOid,baseRefName,url",
     ]
     .into_iter()
     .map(str::to_owned)
@@ -132,6 +215,97 @@ fn pr_files_args(repo: &str, number: u64) -> Vec<String> {
         "--paginate".into(),
         "--slurp".into(),
     ]
+}
+
+fn pr_review_comments_args(repo: &str, number: u64) -> Vec<String> {
+    vec![
+        "api".into(),
+        format!("repos/{repo}/pulls/{number}/comments"),
+        "--paginate".into(),
+        "--slurp".into(),
+    ]
+}
+
+/// Create a GitHub pull-request review with optional inline comments.
+pub fn submit_github_review(
+    repo: &str,
+    number: u64,
+    submission: GithubReviewSubmission,
+) -> Result<GithubSubmissionResult, String> {
+    let payload = submission_payload(repo, number, &submission)?;
+    let args = vec![
+        "api".into(),
+        "--method".into(),
+        "POST".into(),
+        format!("repos/{repo}/pulls/{number}/reviews"),
+        "--input".into(),
+        "-".into(),
+    ];
+    let raw = run_gh_request(&args, Some(&payload.to_string()))?;
+    let created: CreatedReview = serde_json::from_str(&raw)
+        .map_err(|error| format!("invalid gh review submission response: {error}"))?;
+    Ok(GithubSubmissionResult {
+        id: created.id.to_string(),
+        url: created.html_url,
+    })
+}
+
+fn submission_payload(
+    repo: &str,
+    number: u64,
+    submission: &GithubReviewSubmission,
+) -> Result<serde_json::Value, String> {
+    validate_target(repo, number)?;
+    let event = match submission.event.as_str() {
+        "comment" => "COMMENT",
+        "approve" => "APPROVE",
+        "request-changes" => "REQUEST_CHANGES",
+        _ => return Err(format!("Unsupported review event '{}'.", submission.event)),
+    };
+    if submission.commit_id.trim().is_empty() {
+        return Err("The reviewed head SHA is missing. Reload the pull request.".into());
+    }
+    if event == "COMMENT" && submission.body.trim().is_empty() && submission.comments.is_empty() {
+        return Err("Add a review summary or at least one comment.".into());
+    }
+    if event == "REQUEST_CHANGES" && submission.body.trim().is_empty() {
+        return Err("Add a review summary when requesting changes.".into());
+    }
+    let mut comments = Vec::with_capacity(submission.comments.len());
+    for comment in &submission.comments {
+        if comment.path.is_empty() || comment.body.trim().is_empty() || comment.line == 0 {
+            return Err("Each review comment needs a path, body, and valid line.".into());
+        }
+        if comment.side != "LEFT" && comment.side != "RIGHT" {
+            return Err(format!("Unsupported review side '{}'.", comment.side));
+        }
+        if let Some(start_side) = &comment.start_side {
+            if start_side != &comment.side {
+                return Err("Multi-line comments must stay on one diff side.".into());
+            }
+        }
+        let mut value = serde_json::json!({
+            "path": comment.path,
+            "body": comment.body,
+            "side": comment.side,
+            "line": comment.line,
+        });
+        if let Some(start_line) = comment.start_line {
+            if start_line == 0 || start_line >= comment.line {
+                return Err("A comment range must start before its ending line.".into());
+            }
+            value["start_line"] = serde_json::json!(start_line);
+            value["start_side"] =
+                serde_json::json!(comment.start_side.as_deref().unwrap_or(&comment.side));
+        }
+        comments.push(value);
+    }
+    Ok(serde_json::json!({
+        "commit_id": submission.commit_id,
+        "body": submission.body,
+        "event": event,
+        "comments": comments,
+    }))
 }
 
 fn find_gh() -> Result<PathBuf, String> {
@@ -156,15 +330,36 @@ fn find_gh() -> Result<PathBuf, String> {
 }
 
 fn run_gh(args: &[String]) -> Result<String, String> {
+    run_gh_request(args, None)
+}
+
+fn run_gh_request(args: &[String], input: Option<&str>) -> Result<String, String> {
     let gh = find_gh()?;
     let path = std::env::var("PATH").unwrap_or_default();
     let path = format!("/opt/homebrew/bin:/usr/local/bin:{path}");
-    let output = Command::new(gh)
+    let mut child = Command::new(gh)
         .args(args)
         .env("PATH", path)
-        .stdin(Stdio::null())
-        .output()
+        .stdin(if input.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
         .map_err(|error| format!("failed to run gh: {error}"))?;
+    if let Some(input) = input {
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(input.as_bytes())
+            .map_err(|error| format!("failed to write gh request: {error}"))?;
+    }
+    let output = child
+        .wait_with_output()
+        .map_err(|error| format!("failed to wait for gh: {error}"))?;
     finish_gh_output(output)
 }
 
@@ -201,6 +396,39 @@ fn parse_pr_files(raw: &str) -> Result<Vec<GithubFile>, String> {
         .collect())
 }
 
+fn parse_pr_review_comments(raw: &str) -> Result<Vec<GithubExistingComment>, String> {
+    let pages: Vec<Vec<PrReviewComment>> = serde_json::from_str(raw)
+        .map_err(|error| format!("invalid gh review comments response: {error}"))?;
+    Ok(pages
+        .into_iter()
+        .flatten()
+        .filter_map(|comment| {
+            let line = comment.line.or(comment.original_line)?;
+            let side = comment.side?;
+            if side != "LEFT" && side != "RIGHT" {
+                return None;
+            }
+            Some(GithubExistingComment {
+                id: comment.id.to_string(),
+                path: comment.path,
+                body: comment.body,
+                side,
+                line,
+                start_line: comment.start_line.or(comment.original_start_line),
+                start_side: comment.start_side,
+                state: if comment.line.is_some() {
+                    "submitted"
+                } else {
+                    "outdated"
+                }
+                .into(),
+                author: comment.user.map(|user| user.login),
+                created_at: comment.created_at,
+            })
+        })
+        .collect())
+}
+
 fn map_file_status(status: &str) -> &'static str {
     match status {
         "added" => "added",
@@ -210,6 +438,42 @@ fn map_file_status(status: &str) -> &'static str {
         "changed" | "type-changed" => "type-changed",
         _ => "modified",
     }
+}
+
+pub fn update_github_comment(repo: &str, comment_id: u64, body: &str) -> Result<(), String> {
+    validate_target(repo, 1)?;
+    if comment_id == 0 {
+        return Err("GitHub comment ID must be greater than zero.".into());
+    }
+    if body.trim().is_empty() {
+        return Err("Comment body cannot be empty.".into());
+    }
+    let payload = serde_json::to_string(&serde_json::json!({ "body": body }))
+        .map_err(|error| format!("Could not encode GitHub comment: {error}"))?;
+    let args = vec![
+        "api".into(),
+        "--method".into(),
+        "PATCH".into(),
+        format!("repos/{repo}/pulls/comments/{comment_id}"),
+        "--input".into(),
+        "-".into(),
+    ];
+    run_gh_request(&args, Some(&payload))?;
+    Ok(())
+}
+
+pub fn delete_github_comment(repo: &str, comment_id: u64) -> Result<(), String> {
+    validate_target(repo, 1)?;
+    if comment_id == 0 {
+        return Err("GitHub comment ID must be greater than zero.".into());
+    }
+    run_gh(&[
+        "api".into(),
+        "--method".into(),
+        "DELETE".into(),
+        format!("repos/{repo}/pulls/comments/{comment_id}"),
+    ])?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -253,7 +517,7 @@ mod tests {
                 "--repo",
                 "quak/db",
                 "--json",
-                "number,title,body,author,headRefName,baseRefName,url",
+                "number,title,body,author,headRefName,headRefOid,baseRefName,url",
             ]
         );
         assert_eq!(
@@ -263,6 +527,15 @@ mod tests {
                 "repos/quak/db/pulls/42/files",
                 "--paginate",
                 "--slurp",
+            ]
+        );
+        assert_eq!(
+            pr_review_comments_args("quak/db", 42),
+            vec![
+                "api",
+                "repos/quak/db/pulls/42/comments",
+                "--paginate",
+                "--slurp"
             ]
         );
     }
@@ -275,6 +548,7 @@ mod tests {
             "body": "## Summary\n\n- Uses `gh` CLI\n\n```rust\nlet x = 1;\n```",
             "author": { "login": "octocat" },
             "headRefName": "feat/review-loader",
+            "headRefOid": "0123456789abcdef0123456789abcdef01234567",
             "baseRefName": "main",
             "url": "https://github.com/quak/db/pull/128"
         }"###;
@@ -291,7 +565,7 @@ mod tests {
         assert_eq!(pr.url, "https://github.com/quak/db/pull/128");
 
         let ghost = parse_pr_view(
-            r#"{"number":1,"title":"t","body":"","author":null,"headRefName":"h","baseRefName":"main","url":"u"}"#,
+            r#"{"number":1,"title":"t","body":"","author":null,"headRefName":"h","headRefOid":"abc123","baseRefName":"main","url":"u"}"#,
         )
         .unwrap();
         assert!(ghost.author.is_none());
@@ -419,6 +693,7 @@ mod tests {
             body: String::new(),
             author: "octocat".into(),
             head_ref: "feat".into(),
+            head_sha: "0123456789abcdef".into(),
             base_ref: "main".into(),
             url: "https://github.com/quak/db/pull/7".into(),
             files: vec![GithubFile {
@@ -429,9 +704,13 @@ mod tests {
                 deletions: 0,
                 patch: None,
             }],
+            comments: vec![],
+            viewer: "octocat".into(),
         };
         let value = serde_json::to_value(&review).unwrap();
         assert_eq!(value["headRef"], "feat");
+        assert_eq!(value["viewer"], "octocat");
+        assert_eq!(value["headSha"], "0123456789abcdef");
         assert_eq!(value["baseRef"], "main");
         assert_eq!(value["files"][0]["oldPath"], "old.rs");
         assert_eq!(value["files"][0]["patch"], serde_json::Value::Null);
@@ -443,6 +722,77 @@ mod tests {
                 .unwrap();
         assert_eq!(minimal.old_path, None);
         assert_eq!(minimal.patch, None);
+    }
+
+    #[test]
+    fn parses_submitted_and_outdated_review_comments() {
+        let comments = parse_pr_review_comments(r#"[[
+            {"id":1,"path":"a.ts","body":"Current","user":{"login":"octocat"},"side":"RIGHT","line":8,"original_line":8,"start_line":4,"start_side":"RIGHT","created_at":"2026-01-01T00:00:00Z"},
+            {"id":2,"path":"a.ts","body":"Outdated","user":null,"side":"LEFT","line":null,"original_line":3,"original_start_line":2}
+        ]]"#).unwrap();
+        assert_eq!(comments.len(), 2);
+        assert_eq!(comments[0].state, "submitted");
+        assert_eq!(comments[0].line, 8);
+        assert_eq!(comments[0].start_line, Some(4));
+        assert_eq!(comments[0].author.as_deref(), Some("octocat"));
+        assert_eq!(comments[1].state, "outdated");
+        assert_eq!(comments[1].line, 3);
+        assert_eq!(comments[1].start_line, Some(2));
+    }
+
+    #[test]
+    fn builds_review_submission_payload_with_inline_ranges() {
+        let submission = GithubReviewSubmission {
+            body: "Please update this.".into(),
+            event: "request-changes".into(),
+            commit_id: "abc123".into(),
+            comments: vec![GithubReviewComment {
+                path: "src/App.tsx".into(),
+                body: "Keep this bounded.".into(),
+                side: "RIGHT".into(),
+                line: 12,
+                start_line: Some(8),
+                start_side: Some("RIGHT".into()),
+            }],
+        };
+        let payload = submission_payload("quak/db", 7, &submission).unwrap();
+        assert_eq!(payload["commit_id"], "abc123");
+        assert_eq!(payload["event"], "REQUEST_CHANGES");
+        assert_eq!(payload["comments"][0]["path"], "src/App.tsx");
+        assert_eq!(payload["comments"][0]["line"], 12);
+        assert_eq!(payload["comments"][0]["start_line"], 8);
+        assert_eq!(payload["comments"][0]["start_side"], "RIGHT");
+        assert!(payload["comments"][0].get("startSide").is_none());
+    }
+
+    #[test]
+    fn rejects_empty_or_invalid_review_submissions() {
+        let empty = GithubReviewSubmission {
+            body: String::new(),
+            event: "comment".into(),
+            commit_id: "abc123".into(),
+            comments: vec![],
+        };
+        assert!(submission_payload("quak/db", 7, &empty).is_err());
+        let missing_summary = GithubReviewSubmission {
+            event: "request-changes".into(),
+            ..empty
+        };
+        assert!(submission_payload("quak/db", 7, &missing_summary).is_err());
+        let cross_side = GithubReviewSubmission {
+            body: String::new(),
+            event: "comment".into(),
+            commit_id: "abc123".into(),
+            comments: vec![GithubReviewComment {
+                path: "a.ts".into(),
+                body: "note".into(),
+                side: "RIGHT".into(),
+                line: 4,
+                start_line: Some(2),
+                start_side: Some("LEFT".into()),
+            }],
+        };
+        assert!(submission_payload("quak/db", 7, &cross_side).is_err());
     }
 
     #[cfg(unix)]
