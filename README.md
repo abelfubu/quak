@@ -8,6 +8,7 @@ Keyboard-first desktop applications with shared SolidJS primitives.
 
 - `apps/db` — quak db, the PostgreSQL client and Tauri shell.
 - `apps/gh` — quak gh, the GitHub pull-request inbox and Tauri shell.
+- `apps/review` — quak review, the GitHub and agent review application.
 - `packages/ui` — shared accessible UI components.
 - `packages/keybinds` — pure key parsing and modal dispatch engine.
 
@@ -39,6 +40,11 @@ open -a "quak gh"
 
 See [apps/db/README.md](apps/db/README.md) for database configuration, CLI, and application shortcuts.
 See [apps/gh/README.md](apps/gh/README.md) for GitHub inbox configuration and shortcuts.
+See [apps/review/README.md](apps/review/README.md) for review providers, comments, threads, and shortcuts.
+
+## Distribution
+
+See [docs/distribution.md](docs/distribution.md) for the unsigned macOS beta, Homebrew tap setup, and release checklist.
 
 ## Shared appearance
 

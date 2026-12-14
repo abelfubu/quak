@@ -13,7 +13,9 @@
     "test:e2e:install": "pnpm --filter @quak/db exec playwright install chromium",
     "tauri": "pnpm --filter @quak/db run tauri",
     "gh": "pnpm --filter @quak/gh run tauri",
-    "review": "pnpm --filter @quak/review run tauri"
+    "review": "pnpm --filter @quak/review run tauri",
+    "homebrew:check": "node scripts/sync-homebrew-tap.ts --check",
+    "homebrew:sync": "node scripts/sync-homebrew-tap.ts"
   },
   "devDependencies": {
     "turbo": "2.11.14"
