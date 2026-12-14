@@ -4,3 +4,6 @@ packages:
 
 overrides:
   dompurify: ^3.5.0
+
+allowBuilds:
+  esbuild: false

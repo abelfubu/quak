@@ -4,25 +4,34 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { APPS, CASKS, TAP_REPOSITORY, parseArgs, renderCask, syncExistingCasks } from "./sync-homebrew-tap.ts";
+import { APPS, CASKS, FORMULAS, TAP_REPOSITORY, parseArgs, renderCask, renderFormula, syncExistingCasks } from "./sync-homebrew-tap.ts";
 
-test("casks have pinned versions, arm64, and explicit auto-update policy", () => {
+test("casks have pinned versions, arm64, and Homebrew-managed upgrades", () => {
   for (const app of APPS) {
     const cask = readFileSync(join(CASKS, `${app.cask}.rb`), "utf8");
     assert.match(cask, /version "0\.1\.0-beta\.1"/);
     assert.match(cask, /sha256 "[a-f0-9]{64}"/);
-    assert.match(cask, /auto_updates true/);
+    assert.doesNotMatch(cask, /auto_updates/);
     assert.match(cask, /depends_on arch: :arm64/);
     assert.match(cask, /depends_on macos: :monterey/);
+    assert.match(cask, /license "MIT"/);
     assert.match(cask, /abelfubu\/quak\/releases\/download/);
   }
+});
+test("CLI formula pins the release asset and declares Node", () => {
+  const formula = renderFormula("0.1.0-beta.1", "b".repeat(64));
+  assert.match(formula, /url .*\/quak"/);
+  assert.match(formula, /depends_on "node"/);
+  assert.match(formula, /bin.install "quak"/);
+  assert.match(formula, /assert_match version.to_s/);
+  assert.match(readFileSync(join(FORMULAS, "quak.rb"), "utf8"), /class Quak < Formula/);
 });
 test("sync rejects invalid versions and hashes", () => {
   const directory = mkdtempSync(join(tmpdir(), "quak-release-"));
   writeFileSync(join(directory, "quak-review_0.1.0-beta.1_aarch64.dmg"), "not-a-dmg");
   assert.throws(() => syncExistingCasks(directory), /Release assets|SHA-256|ENOENT/);
 });
-test("render uses the canonical release repository and quoted cask fields", () => {
+test("render uses the canonical release repository and quoted fields", () => {
   const cask = renderCask(APPS[2], "0.1.0-beta.1", "a".repeat(64));
   assert.match(cask, /quak-review_#\{version\}_aarch64\.dmg/);
   assert.match(cask, /quak review\.app/);
@@ -33,9 +42,9 @@ test("release arguments require a beta version and explicit publish", () => {
   assert.deepEqual(parseArgs(["--version", "0.1.0-beta.1", "--publish"]), { version: "0.1.0-beta.1", publish: true });
   assert.throws(() => parseArgs(["--unknown"]), /Unknown argument/);
 });
-test("actual Homebrew cask syntax passes Ruby parsing", () => {
-  for (const app of APPS) {
-    const output = execFileSync("ruby", ["-e", `require 'ripper'; abort unless Ripper.sexp(File.read(ARGV[0]))`, join(CASKS, `${app.cask}.rb`)], { encoding: "utf8" });
+test("actual Homebrew package syntax passes Ruby parsing", () => {
+  for (const file of [...APPS.map((app) => join(CASKS, `${app.cask}.rb`)), join(FORMULAS, "quak.rb")]) {
+    const output = execFileSync("ruby", ["-e", `require 'ripper'; abort unless Ripper.sexp(File.read(ARGV[0]))`, file], { encoding: "utf8" });
     assert.equal(output, "");
   }
 });

@@ -7,7 +7,8 @@ cask "quak-gh" do
   desc "Keyboard-first GitHub inbox"
   homepage "https://github.com/abelfubu/quak"
 
-  auto_updates true
+  license "MIT"
+
   depends_on arch: :arm64
   depends_on macos: :monterey
 

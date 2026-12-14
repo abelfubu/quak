@@ -1,0 +1,69 @@
+name: Release unsigned beta
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Beta version, for example 0.1.0-beta.1
+        required: true
+        default: 0.1.0-beta.1
+        type: string
+  push:
+    tags:
+      - "v*-beta.*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.29.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Validate ARM64 runner and release version
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "arm64"
+          VERSION="${{ inputs.version || github.ref_name }}"
+          VERSION="${VERSION#v}"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          node --experimental-strip-types scripts/set-version.ts --check "$VERSION"
+      - run: pnpm install --frozen-lockfile
+      - name: Verify source
+        run: |
+          pnpm typecheck
+          pnpm test
+      - name: Build CLI
+        run: pnpm --filter @quak/cli build
+      - name: Build quak db
+        run: pnpm --filter @quak/db exec tauri build --bundles dmg
+      - name: Build quak gh
+        run: pnpm --filter @quak/gh exec tauri build --bundles dmg
+      - name: Build quak review
+        run: pnpm --filter @quak/review exec tauri build --bundles dmg
+      - name: Collect normalized release assets
+        run: node --experimental-strip-types scripts/collect-release.ts "$VERSION"
+      - name: Create GitHub prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "v$VERSION" ".dist/release-$VERSION"/* --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "Quak v$VERSION" --notes "Unsigned macOS Apple Silicon beta. Requires macOS Monterey or later. quak gh and quak review require gh and gh auth login." --prerelease
+      - name: Verify public assets and publish Homebrew tap
+        env:
+          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          test -n "$GH_TOKEN" || { echo "Set HOMEBREW_TAP_TOKEN with contents:write access to abelfubu/homebrew-tap"; exit 1; }
+          node --experimental-strip-types scripts/sync-homebrew-tap.ts --version "$VERSION" --publish
+      - name: Upload final checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "v$VERSION" packaging/homebrew/SHA256SUMS --repo "${{ github.repository }}" --clobber

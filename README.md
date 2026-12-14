@@ -9,6 +9,7 @@ Keyboard-first desktop applications with shared SolidJS primitives.
 - `apps/db` — quak db, the PostgreSQL client and Tauri shell.
 - `apps/gh` — quak gh, the GitHub pull-request inbox and Tauri shell.
 - `apps/review` — quak review, the GitHub and agent review application.
+- `apps/cli` — the `quak` terminal launcher for all desktop apps.
 - `packages/ui` — shared accessible UI components.
 - `packages/keybinds` — pure key parsing and modal dispatch engine.
 
@@ -42,6 +43,8 @@ See [apps/db/README.md](apps/db/README.md) for database configuration, CLI, and 
 See [apps/gh/README.md](apps/gh/README.md) for GitHub inbox configuration and shortcuts.
 See [apps/review/README.md](apps/review/README.md) for review providers, comments, threads, and shortcuts.
 
+See [apps/cli/README.md](apps/cli/README.md) for the terminal launcher.
+
 ## Agent skills
 
 - [skills/quakdb](skills/quakdb/SKILL.md) — configured PostgreSQL inspection, queries, and GUI handoff.
@@ -54,6 +57,16 @@ See [apps/review/README.md](apps/review/README.md) for review providers, comment
 ln -s "$PWD/skills/quakgh" "$HOME/.pi/agent/skills/quakgh"
 ln -s "$PWD/skills/quakreview" "$HOME/.pi/agent/skills/quakreview"
 ```
+
+## Install the beta
+
+```bash
+brew tap abelfubu/tap
+brew install --cask quak-db quak-gh quak-review
+brew install abelfubu/tap/quak
+```
+
+The Apple Silicon beta is unsigned. See the distribution guide before opening the apps.
 
 ## Distribution
 

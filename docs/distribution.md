@@ -2,9 +2,15 @@
 
 ## Beta policy
 
-The first release is an **unsigned macOS beta for Apple Silicon**. It is not notarized. macOS can show a Gatekeeper warning. Do not tell users to disable Gatekeeper or remove quarantine attributes globally.
+The first release is an **unsigned macOS beta for Apple Silicon**. It is not notarized. macOS can show a Gatekeeper warning. Do not disable Gatekeeper or remove quarantine attributes globally.
 
-Separate casks install `quak db`, `quak gh`, and `quak review`. One GitHub release uses the tag `v0.1.0-beta.1` and shared release notes. Update notifications require user confirmation. No telemetry is sent.
+Homebrew installs three separate casks and an optional CLI formula:
+
+```bash
+brew tap abelfubu/tap
+brew install --cask quak-db quak-gh quak-review
+brew install abelfubu/tap/quak
+```
 
 `quak gh` and `quak review` require the GitHub CLI:
 
@@ -13,78 +19,85 @@ brew install gh
 gh auth login
 ```
 
-## Release assets
+Homebrew manages beta updates. The casks do not claim in-app auto-update support. No telemetry is sent.
 
-Build each app on Apple Silicon with its production frontend:
+## Automated release
+
+`.github/workflows/release.yml` runs on a `v*-beta.*` tag or through **Run workflow**. It:
+
+1. Checks that the runner is ARM64 and all release versions match.
+2. Installs dependencies and runs typechecks and unit tests.
+3. Builds the self-contained CLI and three production DMGs.
+4. Normalizes asset filenames and calculates SHA-256 checksums.
+5. Creates a public GitHub prerelease.
+6. Verifies every public download URL with unauthenticated `curl`.
+7. Publishes the casks and formula to `abelfubu/homebrew-tap`.
+
+The workflow needs `HOMEBREW_TAP_TOKEN` in **Settings → Secrets and variables → Actions**. Use a fine-grained PAT with **Contents: Read and write** for `abelfubu/homebrew-tap`. The default `GITHUB_TOKEN` cannot push another repository.
+
+Before tagging, prepare and commit the version:
 
 ```bash
-pnpm --filter @quak/db exec tauri build --bundles dmg
-pnpm --filter @quak/gh exec tauri build --bundles dmg
-pnpm --filter @quak/review exec tauri build --bundles dmg
+node --experimental-strip-types scripts/set-version.ts 0.1.0-beta.1
+node --experimental-strip-types scripts/set-version.ts --check 0.1.0-beta.1
+git add apps/cli packaging/homebrew
+git commit -m "chore: release 0.1.0-beta.1"
+git tag v0.1.0-beta.1
+git push origin main --tags
 ```
 
-Upload these assets to `https://github.com/abelfubu/quak/releases/tag/v0.1.0-beta.1`:
+Do not move a tag or change an asset after publishing its checksum.
+
+## Release assets
+
+Each prerelease contains:
 
 ```text
 quak-db_0.1.0-beta.1_aarch64.dmg
 quak-gh_0.1.0-beta.1_aarch64.dmg
 quak-review_0.1.0-beta.1_aarch64.dmg
+quak
 SHA256SUMS
 ```
 
-Generate checksums from the three final DMG files:
+The CLI is bundled JavaScript with a Node shebang. Its formula declares a Node dependency. The GUI apps do not require Node at runtime.
+
+## Manual fallback
+
+Build on Apple Silicon:
 
 ```bash
-shasum -a 256 quak-db_0.1.0-beta.1_aarch64.dmg quak-gh_0.1.0-beta.1_aarch64.dmg quak-review_0.1.0-beta.1_aarch64.dmg > SHA256SUMS
+pnpm install --frozen-lockfile
+pnpm typecheck && pnpm test
+pnpm --filter @quak/cli build
+pnpm --filter @quak/db exec tauri build --bundles dmg
+pnpm --filter @quak/gh exec tauri build --bundles dmg
+pnpm --filter @quak/review exec tauri build --bundles dmg
+node --experimental-strip-types scripts/collect-release.ts 0.1.0-beta.1
 ```
 
-Do not change a DMG after publishing its checksum or cask.
-
-## Homebrew tap
-
-The canonical casks live in `packaging/homebrew/Casks` in the main repository. `scripts/sync-homebrew-tap.ts` updates them from release metadata and publishes the casks to your existing **abelfubu/homebrew-tap**.
-
-Authenticate with contents permission for the existing tap, then sync and publish:
+Create the prerelease and upload `.dist/release-0.1.0-beta.1/*`. Then authenticate with permission for the existing tap and run:
 
 ```bash
 pnpm homebrew:sync --version 0.1.0-beta.1 --publish
 ```
 
-The script requires `abelfubu/quak` as the release repository so untrusted forks cannot redirect downloads. Each DMG URL must return HTTP 200 before the tap is published.
+The script requires the public `abelfubu/quak` repository. It preserves the existing tap README and unrelated packages. Canonical metadata lives in `packaging/homebrew/Casks`, `packaging/homebrew/Formula`, and `packaging/homebrew/SHA256SUMS`.
 
-The publisher adds or updates only:
-
-```text
-Casks/quak-db.rb
-Casks/quak-gh.rb
-Casks/quak-review.rb
-```
-
-It preserves the existing tap README and other applications. Release checksums remain in `packaging/homebrew/SHA256SUMS`.
-
-The casks use `auto_updates true` because the applications will provide confirmed update notifications. Quak preferences and drafts are not removed by `zap` by default.
-
-The current development machine also has a local tap at `.dist/homebrew-quak-local`, registered as `abelfubu/quak`. This permits full `brew audit` checks before the public repository and release assets exist.
-
-Users install with:
+## CLI
 
 ```bash
-brew tap abelfubu/tap
-brew trust abelfubu/tap # Trust only after inspecting your own tap.
-brew install --cask quak-review
-# Optional:
-brew install --cask quak-db quak-gh
+quak gh
+quak gh nomoapp/nomo-server-app#11481
+quak review nomoapp/nomo-server-app#11481
+quak review agent task-id
+quak db local
+quak version
 ```
 
-Updates use:
-
-```bash
-brew update && brew upgrade --cask quak-review
-```
+The apps must be installed separately. Invalid PR references fail before launching an app.
 
 ## Unsigned installation
-
-After Homebrew installation:
 
 1. Open the app normally.
 2. If macOS blocks it, right-click the app in Applications and select **Open**.
@@ -92,15 +105,15 @@ After Homebrew installation:
 
 A paid Apple Developer Program membership is required for Developer ID signing and notarization. Homebrew does not remove that requirement.
 
-## Release checklist
+## Final release checklist
 
-- Run workspace typechecks and tests.
-- Run the Tauri production builds on Apple Silicon.
-- Test installation on a clean machine without development tools.
-- Test `gh` missing and unauthenticated states.
-- Test deep links and app-to-app handoffs.
-- Test update prompts with unsaved work.
-- Verify DMG checksums.
-- Run `pnpm homebrew:check`. After tapping, it also runs `brew audit --cask` for all three casks.
-- Test each `brew install --cask` on a clean machine.
-- Mark the release as a prerelease while it remains a beta.
+- Push the source and release tag to the public repository.
+- Set `HOMEBREW_TAP_TOKEN`.
+- Run the workflow and check all three DMG builds.
+- Verify public asset URLs and `SHA256SUMS`.
+- Run `pnpm homebrew:check`; with the tap installed, this also runs Homebrew audits.
+- Test `brew install abelfubu/tap/quak` and `quak version`.
+- Test each cask installation on a clean Apple Silicon machine.
+- Test Gatekeeper instructions, `gh` missing/unauthenticated states, deep links, and app handoffs.
+- Confirm local settings and drafts survive `brew upgrade`.
+- Keep the release marked as a prerelease during the beta.
