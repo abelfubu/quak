@@ -27,6 +27,7 @@ export interface ReviewFileTreeProps {
   filter?: string;
   /** Show every file at depth zero with its full path. */
   flat?: boolean;
+  viewedPaths?: ReadonlySet<string>;
   selectedPath?: string | null;
   expandedIds?: ReadonlySet<string>;
   onExpandedChange?: (ids: ReadonlySet<string>) => void;
@@ -81,15 +82,15 @@ export function ReviewFileTree(props: ReviewFileTreeProps) {
       depth,
       expanded: node.kind === "directory" && expanded().has(node.id),
       hasChildren: node.kind === "directory",
-      icon: node.kind === "directory" ? "folder" : "file",
+      icon: node.kind === "directory" ? "folder" : props.viewedPaths?.has(node.path) ? "checkCircle" : "file",
       meta: node.kind === "directory"
         ? `${node.stats.fileCount} ${node.stats.fileCount === 1 ? "file" : "files"}`
         : `${STATUS_LABEL[node.file.status]}  +${node.file.additions} −${node.file.deletions}`,
-      class: node.kind === "file" ? `review-tree-file review-tree-${node.file.status} ${flat ? "review-tree-file-flat" : ""}` : "review-tree-directory",
+      class: node.kind === "file" ? `review-tree-file review-tree-${node.file.status} ${props.viewedPaths?.has(node.path) ? "review-tree-viewed" : ""} ${flat ? "review-tree-file-flat" : ""}` : "review-tree-directory",
       metaClass: node.kind === "file" ? `review-tree-${node.file.status}` : undefined,
       title: node.kind === "file" && node.file.oldPath
-        ? `${node.file.oldPath} → ${node.path}`
-        : node.path,
+        ? `${node.file.oldPath} → ${node.path}${props.viewedPaths?.has(node.path) ? " · Viewed" : ""}`
+        : `${node.path}${node.kind === "file" && props.viewedPaths?.has(node.path) ? " · Viewed" : ""}`,
     });
     if (props.flat) {
       const files: ReviewFileNode[] = [];

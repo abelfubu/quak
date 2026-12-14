@@ -33,6 +33,7 @@ export class AgentReviewProvider implements ReviewProvider {
     const { patches: _patches, ...session } = artifact;
     return {
       ...session,
+      title: source.title?.trim() || session.title,
       comments: session.comments ?? [],
       capabilities: { approve: false, requestChanges: false, submitComments: true },
     };

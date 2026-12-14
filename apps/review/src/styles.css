@@ -17,9 +17,9 @@ button:disabled { cursor: default; }
 .review-branch { color: var(--on-surface-variant); font: 10px/16px var(--font-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .review-refresh-error { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--danger); font: 10px/16px var(--font-ui); }
 .review-changes { margin-left: auto; font: 10px/16px var(--font-mono); color: var(--success); }
-.review-workspace { min-height: 0; flex: 1; display: grid; grid-template-columns: 300px minmax(0, 1fr) 360px; grid-template-rows: minmax(0, 1fr); overflow: hidden; }
+.review-workspace { min-height: 0; flex: 1; display: grid; grid-template-columns: 340px minmax(0, 1fr) 360px; grid-template-rows: minmax(0, 1fr); overflow: hidden; }
 .review-workspace.no-files { grid-template-columns: minmax(0, 1fr) 360px; }
-.review-workspace.no-inspector { grid-template-columns: 300px minmax(0, 1fr); }
+.review-workspace.no-inspector { grid-template-columns: 340px minmax(0, 1fr); }
 .review-workspace.no-files.no-inspector { grid-template-columns: minmax(0, 1fr); }
 .review-files { min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; background: var(--surface-container-lowest); border-right: 1px solid var(--outline-variant); }
 .review-files > .filter-input { margin: 8px; flex: 0 0 auto; }
@@ -41,7 +41,7 @@ button:disabled { cursor: default; }
 .diff-file-name code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--on-surface); font: 10px/16px var(--font-mono); }
 .diff-mode { flex: none; color: var(--on-surface-variant); font: 500 9px/12px var(--font-ui); letter-spacing: .08em; }
 .diff-renamed { display: none; }
-.diff-file-actions { display: flex; gap: 4px; flex: 0 0 auto; }
+.diff-file-actions { display: flex; flex-wrap: nowrap; align-items: center; gap: 4px; flex: 0 0 auto; white-space: nowrap; }
 .diff-file-actions .btn { min-width: 0; padding-inline: 8px; border-color: transparent; background: transparent; box-shadow: none; color: var(--on-surface-variant); }
 .diff-file-actions .btn:hover { background: var(--surface-container-low); color: var(--on-surface); }
 .diff-file-actions .btn.btn-primary { background: var(--surface-container-low); color: var(--on-surface); }

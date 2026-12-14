@@ -20,7 +20,8 @@ describe("AgentReviewProvider", () => {
   it("loads a matching handoff and its patches with comment-only capabilities", async () => {
     vi.mocked(invoke).mockResolvedValue(artifact);
     const provider = new AgentReviewProvider();
-    const session = await provider.load(source);
+    const session = await provider.load({ ...source, title: "Fix review flow" });
+    expect(session.title).toBe("Fix review flow");
     expect(invoke).toHaveBeenCalledWith("load_agent_review", { reviewId: "demo" });
     expect(session.capabilities).toEqual({ approve: false, requestChanges: false, submitComments: true });
     expect((await provider.loadFileDiff(session, session.files[0])).patch).toContain("+new");

@@ -1,6 +1,6 @@
 export type ReviewSource =
   | { kind: "github"; repo: string; pullRequest: number }
-  | { kind: "agent"; reviewId: string; origin?: string };
+  | { kind: "agent"; reviewId: string; origin?: string; title?: string };
 
 export type ReviewFileStatus =
   | "added"

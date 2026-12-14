@@ -33,12 +33,21 @@ test("a long file tree scrolls inside the workspace without moving the footer", 
   await expect(page.locator(".review-statusbar")).toBeVisible();
   await expect(page.locator(".diff-row")).not.toHaveCount(0);
   expect(await page.locator(".diff-row").count()).toBeLessThan(60);
+ await expect(page.locator(".diff-file-actions")).toHaveCSS("flex-wrap", "nowrap");
+ const splitBox = await page.getByRole("button", { name: "Split", exact: true }).boundingBox();
+ const unifiedBox = await page.getByRole("button", { name: "Unified", exact: true }).boundingBox();
+ expect(splitBox && unifiedBox && Math.abs(splitBox.y - unifiedBox.y) < 1).toBe(true);
   await page.locator(".diff-code.added").click();
   await page.keyboard.press("c");
   const inputStarted = Date.now();
   await page.getByRole("textbox", { name: "Pending comment", exact: true }).pressSequentially("Responsive keyboard input");
   expect(Date.now() - inputStarted).toBeLessThan(4000);
   await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: /^Viewed/ }).click();
+  await expect(page.locator(".review-tree-viewed")).toHaveCount(1);
+  await expect(page.locator(".review-tree-viewed")).toHaveAttribute("title", /Viewed/);
+  await page.getByRole("button", { name: /^Unview/ }).click();
+  await expect(page.locator(".review-tree-viewed")).toHaveCount(0);
   await page.getByRole("button", { name: "Show flat file list", exact: true }).click();
   await expect(page.locator(".review-tree-file-flat")).toHaveCount(120);
 
@@ -49,7 +58,7 @@ test("a long file tree scrolls inside the workspace without moving the footer", 
     const scroller = document.querySelector(".review-file-tree")!;
     return {
       viewport: window.innerHeight, footerBottom: footer.bottom, footerTop: footer.top,
-      workspaceBottom: workspace.bottom, filesBottom: files.bottom,
+      workspaceBottom: workspace.bottom, filesBottom: files.bottom, sidebarWidth: files.width,
       clientHeight: scroller.clientHeight, scrollHeight: scroller.scrollHeight,
       documentHeight: document.documentElement.scrollHeight,
     };
@@ -57,6 +66,7 @@ test("a long file tree scrolls inside the workspace without moving the footer", 
   expect(initial.footerBottom).toBeCloseTo(initial.viewport, 0);
   expect(initial.footerTop).toBeCloseTo(initial.workspaceBottom, 0);
   expect(initial.filesBottom).toBeCloseTo(initial.workspaceBottom, 0);
+  expect(initial.sidebarWidth).toBe(340);
   expect(initial.scrollHeight).toBeGreaterThan(initial.clientHeight * 2);
   expect(initial.documentHeight).toBe(initial.viewport);
 

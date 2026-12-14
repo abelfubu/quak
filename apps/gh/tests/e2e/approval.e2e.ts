@@ -33,6 +33,11 @@ test("approves the selected PR only after confirmation and refreshes", async ({ 
   expect((approvals[0].args as any).pr.repo).toBe("quak/suite");
   expect((approvals[0].args as any).message).toBe("Looks good :tada:");
   await expect.poll(async () => (await invokeCalls(page, "search_prs")).length).toBeGreaterThan(refreshes);
+  const searchCalls = await invokeCalls(page, "search_prs");
+  expect((searchCalls.at(-1)?.args as any).forceRefresh).toBe(true);
+  await expect(page.locator(".gh-pr-row[aria-selected=true] .gh-pr-review")).toHaveAttribute("title", /Approved by /);
+  await page.keyboard.press("l");
+  await expect(page.locator(".gh-pr-row[aria-selected=true] .gh-pr-review")).toHaveAttribute("title", /Approved by /);
   await expect(page.locator(".gh-statusbar")).toContainText("Approved quak/suite#1");
 });
 

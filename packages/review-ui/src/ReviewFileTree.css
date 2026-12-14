@@ -13,9 +13,9 @@
   font-size: 10px;
 }
 
-.review-file-tree .review-tree-directory > .tree-icon {
-  color: var(--on-surface-variant);
-}
+.review-file-tree .review-tree-directory > .tree-icon { color: var(--on-surface-variant); }
+.review-file-tree .review-tree-viewed > .tree-icon { color: var(--success); }
+.review-file-tree .review-tree-viewed > .tree-label { color: var(--on-surface-variant); }
 
 .review-file-tree .tree-meta.review-tree-added { color: var(--success); }
 .review-file-tree .tree-meta.review-tree-deleted { color: var(--danger); }

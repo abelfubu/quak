@@ -114,6 +114,12 @@ struct GraphqlThreadNode {
     id: String,
     is_resolved: bool,
     is_outdated: bool,
+    path: String,
+    diff_side: String,
+    line: Option<u64>,
+    original_line: Option<u64>,
+    start_line: Option<u64>,
+    start_diff_side: Option<String>,
     comments: GraphqlThreadCommentConnection,
 }
 
@@ -127,23 +133,28 @@ struct GraphqlThreadCommentConnection {
 #[serde(rename_all = "camelCase")]
 struct GraphqlThreadComment {
     database_id: u64,
-    in_reply_to_id: Option<u64>,
-    path: String,
-    side: String,
-    line: Option<u64>,
-    original_line: Option<u64>,
-    start_line: Option<u64>,
-    start_side: Option<String>,
+    reply_to: Option<GraphqlReplyTo>,
     body: String,
     author: Option<GithubViewer>,
     created_at: Option<String>,
     updated_at: Option<String>,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GraphqlReplyTo {
+    database_id: u64,
+}
+
 impl From<GraphqlThreadNode> for GithubThread {
     fn from(thread: GraphqlThreadNode) -> Self {
         let root_id = thread.comments.nodes.first().map(|comment| comment.database_id.to_string());
         let state = if thread.is_outdated { "outdated" } else { "submitted" };
+        let path = thread.path;
+        let side = thread.diff_side;
+        let start_side = thread.start_diff_side;
+        let line = thread.line.or(thread.original_line).unwrap_or(0);
+        let start_line = thread.start_line;
         Self {
             id: thread.id,
             parent_id: root_id,
@@ -151,13 +162,13 @@ impl From<GraphqlThreadNode> for GithubThread {
             outdated: thread.is_outdated,
             comments: thread.comments.nodes.into_iter().map(|comment| GithubExistingComment {
                 id: comment.database_id.to_string(),
-                parent_id: Some(comment.in_reply_to_id.map(|id| id.to_string()).unwrap_or_else(|| comment.database_id.to_string())),
-                path: comment.path,
+                parent_id: Some(comment.reply_to.map(|reply| reply.database_id.to_string()).unwrap_or_else(|| comment.database_id.to_string())),
+                path: path.clone(),
                 body: comment.body,
-                side: comment.side,
-                line: comment.line.or(comment.original_line).unwrap_or(0),
-                start_line: comment.start_line,
-                start_side: comment.start_side,
+                side: side.clone(),
+                line,
+                start_line,
+                start_side: start_side.clone(),
                 state: state.to_string(),
                 author: comment.author.map(|author| author.login),
                 created_at: comment.created_at,
@@ -353,7 +364,7 @@ fn parse_github_thread_page(raw: &str) -> Result<GithubThreadPage, String> {
 
 fn thread_page_args(repo: &str, number: u64, cursor: Option<&str>) -> Vec<String> {
     let (owner, name) = repo.split_once('/').expect("validated repository");
-    let query = "query($owner:String!,$name:String!,$number:Int!,$endCursor:String) { repository(owner:$owner,name:$name) { pullRequest(number:$number) { reviewThreads(first:100,after:$endCursor) { pageInfo { hasNextPage endCursor } nodes { id isResolved isOutdated comments(first:100) { nodes { databaseId inReplyToId path side line originalLine startLine startSide body author { login } createdAt updatedAt } } } } } } }";
+    let query = "query($owner:String!,$name:String!,$number:Int!,$endCursor:String) { repository(owner:$owner,name:$name) { pullRequest(number:$number) { reviewThreads(first:100,after:$endCursor) { pageInfo { hasNextPage endCursor } nodes { id isResolved isOutdated path diffSide line originalLine startLine startDiffSide comments(first:100) { nodes { databaseId replyTo { databaseId } body author { login } createdAt updatedAt } } } } } } }";
     let mut args = vec![
         "api".into(), "graphql".into(), "-f".into(), format!("query={query}"),
         "-F".into(), format!("owner={owner}"), "-F".into(), format!("name={name}"),
@@ -764,6 +775,24 @@ fn map_file_status(status: &str) -> &'static str {
     }
 }
 
+fn reply_review_comment(repo: &str, number: u64, comment_id: u64, body: &str) -> Result<(), String> {
+    validate_target(repo, number)?;
+    if comment_id == 0 {
+        return Err("GitHub comment ID must be greater than zero.".into());
+    }
+    let payload = serde_json::to_string(&serde_json::json!({ "body": body }))
+        .map_err(|error| format!("Could not encode GitHub reply: {error}"))?;
+    run_gh_request(&[
+        "api".into(),
+        "--method".into(),
+        "POST".into(),
+        format!("repos/{repo}/pulls/{number}/comments/{comment_id}/replies"),
+        "--input".into(),
+        "-".into(),
+    ], Some(&payload))?;
+    Ok(())
+}
+
 pub fn reply_github_thread(repo: &str, number: u64, thread_id: &str, body: &str) -> Result<GithubThread, String> {
     validate_target(repo, number)?;
     if body.trim().is_empty() {
@@ -1066,12 +1095,18 @@ mod tests {
 
     #[test]
     fn parses_nested_review_threads_and_reply_metadata() {
+        let args = thread_page_args("cli/cli", 1, None);
+        let query = args.iter().find(|arg| arg.starts_with("query=")).unwrap();
+        assert!(query.contains("replyTo { databaseId }"));
+        assert!(query.contains("diffSide"));
+        assert!(!query.contains("inReplyToId"));
+        assert!(!query.contains("startSide"));
         let page = parse_github_thread_page(r#"{
             "data": { "repository": { "pullRequest": { "reviewThreads": {
                 "pageInfo": { "hasNextPage": false, "endCursor": null },
-                "nodes": [{ "id": "thread-1", "isResolved": false, "isOutdated": true, "comments": { "nodes": [
-                    { "databaseId": 10, "inReplyToId": null, "path": "src/a.ts", "side": "RIGHT", "line": 2, "originalLine": 2, "startLine": null, "startSide": null, "body": "Root", "author": { "login": "ada" }, "createdAt": "2026-01-01", "updatedAt": "2026-01-01" },
-                    { "databaseId": 11, "inReplyToId": 10, "path": "src/a.ts", "side": "RIGHT", "line": 2, "originalLine": 2, "startLine": null, "startSide": null, "body": "Reply", "author": { "login": "bob" }, "createdAt": "2026-01-02", "updatedAt": "2026-01-02" }
+                "nodes": [{ "id": "thread-1", "isResolved": false, "isOutdated": true, "path": "src/a.ts", "diffSide": "RIGHT", "line": 2, "originalLine": 2, "startLine": null, "startDiffSide": null, "comments": { "nodes": [
+                    { "databaseId": 10, "replyTo": null, "body": "Root", "author": { "login": "ada" }, "createdAt": "2026-01-01", "updatedAt": "2026-01-01" },
+                    { "databaseId": 11, "replyTo": { "databaseId": 10 }, "body": "Reply", "author": { "login": "bob" }, "createdAt": "2026-01-02", "updatedAt": "2026-01-02" }
                 ] } }]
             } } } }
         }"#).unwrap();
@@ -1080,6 +1115,9 @@ mod tests {
         assert_eq!(page.threads[0].parent_id.as_deref(), Some("10"));
         assert_eq!(page.threads[0].comments[1].parent_id.as_deref(), Some("10"));
         assert_eq!(page.threads[0].comments[1].state, "outdated");
+        assert_eq!(page.threads[0].comments[1].path, "src/a.ts");
+        assert_eq!(page.threads[0].comments[1].side, "RIGHT");
+        assert_eq!(page.threads[0].comments[1].line, 2);
     }
 
     #[test]

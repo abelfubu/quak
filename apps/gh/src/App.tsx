@@ -40,7 +40,13 @@ function relativeTime(value: string) {
   return `${Math.floor(seconds / 604800)}w`;
 }
 
+function checksRunning(pr: PullRequest) {
+  if (pr.checkCounts.failed > 0 || pr.checks === "FAILURE" || pr.checks === "ERROR") return false;
+  return pr.checkCounts.running > 0 || ["PENDING", "IN_PROGRESS", "QUEUED", "WAITING", "REQUESTED"].includes(pr.checks);
+}
+
 function checkIcon(pr: PullRequest) {
+  if (checksRunning(pr)) return "refresh" as const;
   if (pr.checks === "FAILURE" || pr.checks === "ERROR") return "warning" as const;
   if (pr.checks === "SUCCESS") return "check" as const;
   return "clock" as const;
@@ -110,6 +116,7 @@ export default function App() {
   let unlistenDeepLink: (() => void) | undefined;
  const deepLinkEvent = (event: Event) => handleDeepLink((event as CustomEvent<string>).detail);
   let refreshPending = false;
+  let refreshPendingForce = false;
   let stopped = false;
   let refreshTimer: number | undefined;
   let clockTimer: number | undefined;
@@ -118,7 +125,10 @@ export default function App() {
 
   const sections = createMemo(() => config()?.sections.length ? config()!.sections : [DEFAULT_SECTION]);
   const currentSection = createMemo(() => sections().find((section) => section.id === sectionId()) ?? sections()[0]);
-  const statusFor = (pr: PullRequest) => resolvePrStatus(pr, currentSection().queries.some((query) => query.includes("review-requested:")));
+  const statusFor = (pr: PullRequest) => {
+ const status = resolvePrStatus(pr, currentSection().queries.some((query) => query.includes("review-requested:")));
+ return checksRunning(pr) ? { ...status, icon: "refresh" as const } : status;
+ };
   const visiblePrs = createMemo(() => filterPullRequests(prs(), currentSection().id, filter()));
   const stackedGroups = createMemo(() => buildPrStacks(visiblePrs()));
   const groups = createMemo((): Array<[string, PullRequest[], string?]> => {
@@ -185,7 +195,11 @@ export default function App() {
 
   async function load(showSuccess = true, background = false) {
     if (stopped) return;
-    if (refreshInFlight) { refreshPending = true; return; }
+    if (refreshInFlight) {
+      refreshPending = true;
+      refreshPendingForce ||= !background;
+      return;
+    }
     refreshInFlight = true;
     if (!background) {
       setLoading(true);
@@ -194,7 +208,7 @@ export default function App() {
     try {
       const review = await invoke<ReviewConfig>("load_review_config");
       const queries = review.sections.flatMap((section) => section.queries.map((query) => [section.id, section.label, query] as [string, string, string]));
-      const result = await invoke<SearchResult>("search_prs", { queries });
+      const result = await invoke<SearchResult>("search_prs", { queries, forceRefresh: !background });
       setConfig(review);
       const nextSection = review.sections.find((section) => section.id === sectionId()) ?? review.sections[0] ?? DEFAULT_SECTION;
       setSectionId(nextSection.id);
@@ -240,8 +254,10 @@ export default function App() {
       if (!background) setLoading(false);
       refreshInFlight = false;
       if (refreshPending && !stopped) {
+        const forceFollowUp = refreshPendingForce;
         refreshPending = false;
-        queueMicrotask(() => { void load(false, true); });
+        refreshPendingForce = false;
+        queueMicrotask(() => { void load(false, !forceFollowUp); });
       }
     }
   }
@@ -691,6 +707,7 @@ export default function App() {
   onCleanup(() => {
     stopped = true;
     refreshPending = false;
+    refreshPendingForce = false;
     if (refreshTimer !== undefined) window.clearTimeout(refreshTimer);
     if (clockTimer !== undefined) window.clearInterval(clockTimer);
     document.removeEventListener("keydown", onKeyDown);
@@ -768,17 +785,24 @@ export default function App() {
                         <For each={items}>
                           {(pr) => (
                             <button type="button" role="option" aria-selected={selected()?.id === pr.id} data-pr-id={pr.id} tabIndex={-1} class="gh-pr-row" onClick={() => { setSelectedId(pr.id); setPreview(true); }} onDblClick={openSelected}>
-                              <span class="gh-pr-line">
-                                <span class={`gh-pr-icon ${pr.isDraft ? "draft" : ""}`}><Icon name="pullRequest" size={16} /></span>
-                                <span class="gh-pr-number">#{pr.number}</span>
-                                <span class="gh-pr-author">{pr.author}</span>
-                                <span class={`gh-pr-review ${statusFor(pr).tone}`}><Icon name={statusFor(pr).icon} size={13} />{statusFor(pr).text}</span>
-                                <Show when={statusFor(pr).showCi}><span class="gh-pr-ci">{pr.checkCounts.passed}/{pr.checkCounts.total} CI</span></Show>
-                                <Show when={currentSection().id === "mine" && pr.reviewRequestedAt && pr.requestedReviewers.length}><span class="gh-pr-requested">review {relativeTime(pr.reviewRequestedAt!)}</span></Show>
-                                <Show when={currentSection().id === "mine" && pr.unresolvedThreads > 0}><span class="gh-pr-threads" title={(pr.unresolvedThreadAuthors ?? []).join(", ") || "Unresolved review threads"}>◌ {pr.unresolvedThreads}</span></Show>
-                                <Show when={currentSection().id === "mine" && pr.approvedBy.length > 0 && !pr.requestedReviewers.length}><span class="gh-pr-approved-by" title={pr.approvedBy.join(", ")}>✓ approved</span></Show>
+                              <span class="gh-pr-main">
+                                <span class="gh-pr-heading">
+                                  <span class={`gh-pr-icon ${pr.isDraft ? "draft" : ""}`}><Icon name="pullRequest" size={16} /></span>
+                                  <span class="gh-pr-title" title={pr.title}>{pr.title}<Show when={pr.isDraft}><em>draft</em></Show></span>
+                                </span>
+                                <span class="gh-pr-meta">
+                                  <span class="gh-pr-number">#{pr.number}</span>
+                                  <span class="gh-pr-author">{pr.author}</span>
+                                  <span class="gh-pr-age">{relativeTime(pr.updatedAt)}</span>
+                                  <Show when={currentSection().id === "mine" && pr.reviewRequestedAt && pr.requestedReviewers.length}><span class="gh-pr-requested">review {relativeTime(pr.reviewRequestedAt!)}</span></Show>
+                                  <Show when={currentSection().id === "mine" && pr.unresolvedThreads > 0}><span class="gh-pr-threads" title={(pr.unresolvedThreadAuthors ?? []).join(", ") || "Unresolved review threads"}>◌ {pr.unresolvedThreads}</span></Show>
+                                  <Show when={(pr.approvedBy.length > 0 || pr.reviewDecision === "APPROVED") && !["Approved", "Ready to merge"].includes(statusFor(pr).text)}><span class="gh-pr-approved-by" title={pr.approvedBy.join(", ") || "Review approved"}>✓ approved</span></Show>
+                                </span>
                               </span>
-                              <span class="gh-pr-title">{pr.title}<Show when={pr.isDraft}><em>draft</em></Show><span class="gh-pr-age"> · {relativeTime(pr.updatedAt)}</span></span>
+                              <span class="gh-pr-status">
+                                <span class={`gh-pr-review ${statusFor(pr).tone} ${checksRunning(pr) ? "running" : ""}`} title={pr.approvedBy.length ? `Approved by ${pr.approvedBy.join(", ")}` : undefined}><Show when={!checksRunning(pr)}><Icon name={statusFor(pr).icon} size={13} /></Show>{statusFor(pr).text}</span>
+                                <Show when={statusFor(pr).showCi || checksRunning(pr)}><span class="gh-pr-ci"><Show when={checksRunning(pr)}><Icon name="refresh" size={11} class="gh-ci-spinner" /></Show>{pr.checkCounts.passed}/{pr.checkCounts.total} CI</span></Show>
+                              </span>
                             </button>
                           )}
                         </For>
@@ -797,7 +821,7 @@ export default function App() {
           else if (event.key === "f") { event.preventDefault(); event.stopPropagation(); list?.focus(); }
           else if (event.key === "Enter") { event.preventDefault(); event.stopPropagation(); void openSelected(); }
         }}>
-            <div class="gh-preview-header"><div><span class="gh-eyebrow">PR PREVIEW</span><strong>{selected() ? `#${selected()!.number}` : "—"}</strong></div><Button icon="close" aria-label="Hide PR preview" onClick={() => setPreview(false)} /></div>
+            <div class="gh-preview-header"><div><span class="gh-eyebrow">PR PREVIEW</span><strong>{selected() ? `#${selected()!.number}` : "—"}</strong></div><span class="gh-preview-actions"><Show when={selected()}>{(pr) => <IconButton icon="pullRequest" label="Open in quak review" onClick={() => void openInReviewApp(pr())} disabled={reviewAppOpening()} />}</Show><Button icon="close" aria-label="Hide PR preview" onClick={() => setPreview(false)} /></span></div>
             <Show when={selected()} fallback={<div class="gh-empty"><p>Select a pull request.</p></div>}>
               {(pr) => <div ref={previewBody} class="gh-preview-body">
                 <div class="gh-preview-title"><h1>{pr().title}</h1><span class="gh-preview-repo">{pr().headRef || "branch"} → {pr().baseRef || "main"}</span></div>
@@ -813,7 +837,7 @@ export default function App() {
                 </section>
                 <section class="gh-preview-section">
                   <span class="gh-eyebrow">CHECKS & REVIEW</span>
-                  <div class="gh-review-row"><span>CI / Build & Test</span><span class={`gh-check-status ${pr().checks === "SUCCESS" ? "passing" : ""}`}>{pr().checkCounts.total ? `${pr().checkCounts.passed}/${pr().checkCounts.total} · ` : ""}{pr().checks === "SUCCESS" ? "Passing" : pr().checks}</span></div>
+                  <div class="gh-review-row"><span>CI / Build & Test</span><span class={`gh-check-status ${pr().checks === "SUCCESS" ? "passing" : ""}`}><Show when={checksRunning(pr())}><Icon name="refresh" size={12} class="gh-ci-spinner" /></Show>{pr().checkCounts.total ? `${pr().checkCounts.passed}/${pr().checkCounts.total} · ` : ""}{pr().checkCounts.failed > 0 ? "CI failing" : pr().checks === "SUCCESS" ? "Passing" : pr().checks}</span></div>
                   <div class="gh-review-row"><span>Author</span><strong>{pr().author}</strong></div>
                   <div class="gh-review-row"><span>Updated</span><strong>{formatDate(pr().updatedAt)}</strong></div>
                   <Show when={pr().approvedBy.length}><div class="gh-review-row"><span>Approved by</span><strong>{pr().approvedBy.join(", ")}</strong></div></Show>
@@ -821,19 +845,6 @@ export default function App() {
                   <Show when={pr().requestedReviewers.length}><div class="gh-review-row"><span>Reviewers</span><strong>{pr().requestedReviewers.join(", ")}</strong></div></Show>
                 </section>
                 <Show when={pr().comments.length}><section class="gh-preview-section gh-comments"><span class="gh-eyebrow">COMMENTS</span><For each={pr().comments}>{(comment) => <article><MarkdownRenderer source={comment} theme={appearance.resolved()} compact onLinkClick={openExternalLink} /></article>}</For></section></Show>
-                <section class="gh-preview-section gh-quick-actions">
-                  <span class="gh-eyebrow">QUICK ACTIONS</span>
-                  <Show when={pr().author !== user()}><Button icon="check" onClick={() => requestApproval(pr())}>Approve <Kbd keys="a" /></Button></Show>
-                  <Button icon="pullRequest" onClick={() => void openInReviewApp(pr())} disabled={reviewAppOpening()}>{reviewAppOpening() ? "Opening…" : "Open in quak review"} <Kbd keys="Shift+V" /></Button>
-                  <Button icon="comment" onClick={() => { setReviewError(""); setReviewTarget(pr()); }}>Review <Kbd keys="v" /></Button>
-                  <Show when={pr().isDraft}><Button icon="checkCircle" onClick={() => requestReady(pr())}>Mark ready <Kbd keys="Shift+R" /></Button></Show>
-                  <Show when={!pr().isDraft}><Button variant="danger" icon="checkCircle" onClick={() => requestMerge(pr())}>Merge <Kbd keys="m" /></Button></Show>
-                  <Button icon="tag" onClick={() => openLabels(pr())}>Add labels <Kbd keys="Shift+L" /></Button>
-<Button icon="users" onClick={() => openReviewers(pr())}>Request reviewers</Button>
-<Button icon="user" onClick={assignSelected}>Assign me <Kbd keys="i" /></Button>
-                  <Button icon="external" onClick={openSelected}>Open on GitHub <Kbd keys="Enter" /></Button>
-                  <Button variant="secondary" icon="copy" onClick={copySelected}>Copy URL <Kbd keys="y" /></Button>
-                </section>
               </div>}
             </Show>
           </aside>

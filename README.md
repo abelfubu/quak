@@ -42,6 +42,19 @@ See [apps/db/README.md](apps/db/README.md) for database configuration, CLI, and 
 See [apps/gh/README.md](apps/gh/README.md) for GitHub inbox configuration and shortcuts.
 See [apps/review/README.md](apps/review/README.md) for review providers, comments, threads, and shortcuts.
 
+## Agent skills
+
+- [skills/quakdb](skills/quakdb/SKILL.md) — configured PostgreSQL inspection, queries, and GUI handoff.
+- [skills/quakgh](skills/quakgh/SKILL.md) — GitHub PR inspection, native inbox selection, review handoff, and mutation safety.
+- [skills/quakreview](skills/quakreview/SKILL.md) — GitHub reviews, local agent artifacts, and returned feedback.
+
+`quakdb integration` installs the database skill. To expose the other repository skills to Pi, link them without replacing existing installations:
+
+```bash
+ln -s "$PWD/skills/quakgh" "$HOME/.pi/agent/skills/quakgh"
+ln -s "$PWD/skills/quakreview" "$HOME/.pi/agent/skills/quakreview"
+```
+
 ## Distribution
 
 See [docs/distribution.md](docs/distribution.md) for the unsigned macOS beta, Homebrew tap setup, and release checklist.

@@ -10,12 +10,20 @@ test("loads YAML sections, grouped PRs, navigation, filtering, and preview", asy
   await expect(page.locator(".gh-sync-summary")).toContainText("2 open");
   await expect(page.locator(".gh-repo-heading")).toHaveCount(2);
   await expect(page.locator(".gh-pr-row[aria-selected=true]")).toContainText("Add the shared command palette");
-  await expect(page.locator(".gh-pr-row[aria-selected=true] .gh-pr-title")).toHaveCSS("padding-left", "24px");
+  await expect(page.locator(".gh-pr-row[aria-selected=true] .gh-pr-title")).toHaveCSS("padding-left", "0px");
+  await expect(page.locator(".gh-pr-row[aria-selected=true]")).toHaveCSS("display", "grid");
   await expect(page.locator(".gh-topbar")).toHaveCSS("height", "40px");
   const previewWidth = await page.locator(".gh-preview").evaluate((element) => element.getBoundingClientRect().width);
   const appWidth = await page.locator(".gh-app").evaluate((element) => element.getBoundingClientRect().width);
   expect(previewWidth).toBe(appWidth / 2);
   await expect(page.locator(".gh-preview-stats")).toHaveCSS("grid-template-columns", /.+ .+ .+/);
+  await expect(page.locator(".gh-quick-actions")).toHaveCount(0);
+  const openReview = page.getByRole("button", { name: "Open in quak review", exact: true });
+  const hidePreview = page.getByRole("button", { name: "Hide PR preview", exact: true });
+  const openBox = await openReview.boundingBox();
+  const hideBox = await hidePreview.boundingBox();
+  expect(openBox?.y).toBe(hideBox?.y);
+  expect(openBox!.x).toBeLessThan(hideBox!.x);
   await page.screenshot({ path: testInfo.outputPath("inbox.png") });
   await expect(page.locator(".gh-preview-body h1")).toContainText("Add the shared command palette");
   await expect(page.locator(".gh-description-box .markdown-body")).toContainText("Closes #42");
@@ -45,9 +53,9 @@ test("flat view, section counts, open, and copy URL work", async ({ page, contex
   await expect(page.locator(".gh-pr-row")).toHaveCount(2);
   await page.getByRole("tab", { name: /Stacked/ }).click();
   await expect(page.locator(".gh-repo-heading")).toHaveText(/All repositories/);
-  await page.getByRole("button", { name: /Open on GitHub/ }).click();
+  await page.keyboard.press("Enter");
   expect((await invokeCalls(page, "open_pr")).at(-1)?.args).toEqual({ url: "https://github.com/quak/suite/pull/1" });
-  await page.getByRole("button", { name: /Copy URL/ }).click();
+  await page.keyboard.press("y");
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("https://github.com/quak/suite/pull/1");
 });
 
@@ -61,7 +69,7 @@ test("opens the selected PR in quak review and offers safe fallbacks when unavai
   await expect(page.locator(".gh-pr-row[aria-selected=true]")).toContainText("Add the shared command palette");
 
   await page.evaluate(() => { (window as any).__GH_FAIL_REVIEW_APP__ = true; });
-  await page.getByRole("button", { name: /Open in quak review/ }).click();
+  await page.getByRole("button", { name: "Open in quak review", exact: true }).click();
   const fallback = page.getByRole("dialog", { name: "quak review is unavailable" });
   await expect(fallback).toBeVisible();
   await expect(fallback).toContainText("Your inbox selection has not changed");
@@ -77,6 +85,28 @@ test("opens the selected PR in quak review and offers safe fallbacks when unavai
   await expect(fallback).toHaveCount(0);
   expect((await invokeCalls(page, "open_pr")).at(-1)?.args).toEqual({ url: "https://github.com/quak/suite/pull/1" });
   await expect(page.locator(".gh-pr-row[aria-selected=true]")).toContainText("Add the shared command palette");
+});
+
+test("manual refresh during background work forces fresh PR details", async ({ page }) => {
+  await page.addInitScript(() => { (window as any).__GH_SEARCH_DELAY__ = 500; });
+  await page.goto("/");
+  await expect.poll(async () => (await invokeCalls(page, "search_prs")).length).toBe(1);
+  await page.keyboard.press("r");
+  await expect.poll(async () => (await invokeCalls(page, "search_prs")).length).toBeGreaterThan(1);
+  const calls = await invokeCalls(page, "search_prs");
+  expect((calls[0].args as any).forceRefresh).toBe(true);
+  expect((calls[1].args as any).forceRefresh).toBe(true);
+  await expect(page.locator(".gh-pr-row")).toHaveCount(2);
+});
+
+test("PR rows stack review status in a narrow list", async ({ page }) => {
+  await page.goto("/");
+  await page.locator(".gh-main").evaluate((element) => { (element as HTMLElement).style.width = "500px"; });
+  const row = page.locator(".gh-pr-row[aria-selected=true]");
+  await expect(row).toBeVisible();
+  await expect(row).toHaveCSS("grid-template-columns", /^[\d.]+px$/);
+  await expect(row.locator(".gh-pr-status")).toHaveCSS("flex-direction", "row");
+  await expect(row.locator(".gh-pr-title")).toContainText("Add the shared command palette");
 });
 
 test("shared command palette filters sections and runs refresh", async ({ page }) => {

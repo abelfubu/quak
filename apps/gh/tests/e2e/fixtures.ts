@@ -67,12 +67,20 @@ export async function installGhMock(page: Page) {
           const activeQueries = queries.filter(([id]) => !failedIds.has(id));
           return {
             prs: [first, second].map((pr) => ({ ...pr,
-              body: (window as any).__GH_MARKDOWN__ && pr.id === first.id ? [
-                "# Release notes", "", "**Safe** [Documentation](https://example.com)", "",
-                "```ts", "const answer: number = 42;", "```", "",
-                "```mermaid", "graph TD; A[Start] --> B[Done];", "```", "",
+              body: (window as any).__GH_MERMAID_XSS__ && pr.id === first.id ? ["```mermaid", 'graph TD; X["<img src=x onerror=window.__markdownXss=true>"];', "```"].join("\n") : (window as any).__GH_MARKDOWN__ && pr.id === first.id ? [
+                "# Release notes", "", "**Safe** [Documentation](https://example.com)", "", "- First item", "- [x] Completed", "- [ ] Remaining", "", "| Status | Category | Total |", "| --- | --- | --- |", "| 🔴 | Lines | `21824 / 47083` |", "| 🟢 | Statements | **47.0%** |", "",
+                "```diff", " <ClientDataEdit> / <SupplierDataEdit>", "-    <vat id>", "+    <MerchantTaxIdentifiers> # picked by business country", "", "```", "",
+"```ts", "const answer: number = 42;", "```", "",
+                "```mermaid", "flowchart TD", "  A[Existing Advisor / Public API / batch callers] --> B[Existing accountant authentication]", "  C[Existing backoffice importer] --> D[Existing backoffice authorization]", "  B --> E[CHANGED in this PR: shared Zod batch request validation]", "  D --> E", "  E --> F{Direct billing selected?}", "  F -->|Yes| G[NEW in this PR: reject unsupported choice before writes]", "  F -->|No| H[Existing creation use case and database transaction]", "  H --> I[CHANGED in this PR: validate existing batch success response]", "  I --> J[Existing success status and business IDs]", "```", "",
                 '<script>window.__markdownXss = true</script><img src="x" onerror="window.__markdownXss = true">',
               ].join("\n") : pr.body,
+              checks: (window as any).__GH_CI_FAILED__ && pr.id === first.id ? "FAILURE" : (window as any).__GH_CI_RUNNING__ && pr.id === first.id ? "PENDING" : pr.checks,
+              checkCounts: (window as any).__GH_CI_FAILED__ && pr.id === first.id ? { passed: 37, failed: 1, running: 0, cancelled: 0, total: 38 } : (window as any).__GH_CI_RUNNING__ && pr.id === first.id ? { passed: 1, failed: 0, running: 2, cancelled: 0, total: 3 } : pr.checkCounts,
+              ...((window as any).__GH_CI_FAILED__ && pr.id === first.id ? { checksRollup: [
+                { name: "Core Unit Tests", status: "completed", conclusion: "success" },
+                { name: "Failed check", status: "completed", conclusion: "failure" },
+                { name: "Stale running check", status: "in_progress", conclusion: null },
+              ] } : {}),
               unresolvedThreads: (window as any).__GH_ALLOW_MERGE__ && pr.id === first.id ? 0 : pr.unresolvedThreads,
               repo: (window as any).__GH_STACKED_VIEW__ && pr.id === second.id ? first.repo : pr.repo, id: (window as any).__GH_STACKED_VIEW__ && pr.id === second.id ? `${first.repo}#${pr.number}` : pr.id, baseRef: (window as any).__GH_STACKED_VIEW__ && pr.id === second.id ? first.headRef : pr.baseRef, isDraft: (window as any).__GH_FORCE_DRAFT__ || (readyIds.has(pr.id) ? false : pr.isDraft), sectionIds: activeQueries.map(([id]) => id) })),
             sections: queries.map(([id, label]) => ({ id, label, count: failedIds.has(id) ? 0 : 2, failed: failedIds.has(id), error: failedIds.has(id) ? "Review queue unavailable" : null })),

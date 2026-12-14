@@ -297,6 +297,10 @@ export function createReviewWorkspace(provider: ReviewProvider) {
     const id = reviewSessionId(source);
     const existing = state.tabs.find((tab) => tab.id === id);
     if (existing && existing.status !== "error") {
+      if (source.kind === "agent" && source.title?.trim() && existing.status === "ready") {
+        const title = source.title.trim();
+        update(id, { source, session: existing.session ? { ...existing.session, source, title } : undefined });
+      }
       setState("activeId", id);
       return;
     }
@@ -325,8 +329,8 @@ export function createReviewWorkspace(provider: ReviewProvider) {
     return openSource({ kind: "github", repo, pullRequest });
   }
 
-  async function openAgent(reviewId: string, origin?: string) {
-    return openSource({ kind: "agent", reviewId, ...(origin ? { origin } : {}) });
+  async function openAgent(reviewId: string, origin?: string, title?: string) {
+    return openSource({ kind: "agent", reviewId, ...(origin ? { origin } : {}), ...(title?.trim() ? { title: title.trim() } : {}) });
   }
 
   function sessionRevision(session: ReviewSession): number {
@@ -453,8 +457,9 @@ export function createReviewWorkspace(provider: ReviewProvider) {
       if (source === "agent") {
       const reviewId = url.searchParams.get("review")?.trim() ?? "";
       const origin = url.searchParams.get("origin")?.trim() || undefined;
+      const title = url.searchParams.get("title")?.trim() || undefined;
       if (!reviewId) throw new Error("Invalid agent review link");
-      return openAgent(reviewId, origin);
+      return openAgent(reviewId, origin, title);
     }
     throw new Error("Unsupported review source");
     },

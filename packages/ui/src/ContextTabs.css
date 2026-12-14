@@ -45,6 +45,7 @@
   padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--on-surface-variant);
 }
 .context-tab-close:hover { background: var(--surface-container-highest); color: var(--on-surface); }
+.context-tab-select:focus-visible, .context-tab-close:focus-visible { outline: none; }
 .context-tab-badge { flex: none; padding: 2px 7px; border-radius: 6px; font: 11px/14px var(--font-mono); }
 .context-tab-badge-neutral { color: var(--on-surface-variant); background: var(--surface-container-highest); }
 .context-tab-badge-pending { color: var(--primary); background: color-mix(in srgb, var(--primary) 14%, transparent); }

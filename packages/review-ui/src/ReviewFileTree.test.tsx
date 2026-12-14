@@ -59,6 +59,19 @@ describe("ReviewFileTree", () => {
     expect(screen.queryByText("dev")).toBeNull();
   });
 
+  it("marks viewed files in tree and flat modes", () => {
+    const viewed = new Set(["src/App.tsx"]);
+    render(() => <ReviewFileTree reviewId="review-1" files={files} viewedPaths={viewed} />);
+    let row = screen.getByText("App.tsx").closest("[role=treeitem]");
+    expect(row?.classList.contains("review-tree-viewed")).toBe(true);
+    expect(row?.getAttribute("title")).toContain("Viewed");
+    cleanup();
+    render(() => <ReviewFileTree reviewId="review-1" files={files} viewedPaths={viewed} flat />);
+    row = screen.getByText("App.tsx").closest("[role=treeitem]");
+    expect(row?.classList.contains("review-tree-viewed")).toBe(true);
+    expect(row?.classList.contains("review-tree-file-flat")).toBe(true);
+  });
+
   it("shows readable filenames and directories in one aligned, sorted flat list", () => {
     render(() => <ReviewFileTree reviewId="review-1" files={files} flat />);
     const rows = screen.getAllByRole("treeitem");

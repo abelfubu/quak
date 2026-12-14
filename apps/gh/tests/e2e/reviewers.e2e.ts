@@ -1,9 +1,14 @@
 import { test, expect, invokeCalls } from "./fixtures";
 
+async function openReviewerPicker(page: any) {
+  await page.keyboard.press("K");
+  await page.getByRole("option", { name: /Request reviewers/ }).click();
+}
+
 test("reviewer picker filters, multi-selects, submits, refreshes, and toasts", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("option", { name: /Add the shared command palette/ }).click();
-  await page.getByRole("button", { name: "Request reviewers", exact: true }).click();
+  await openReviewerPicker(page);
   const dialog = page.getByRole("dialog", { name: "Request reviewers" });
   await expect(dialog).toBeVisible();
   const search = dialog.getByRole("textbox", { name: "Reviewers" });
@@ -27,13 +32,13 @@ test("reviewer picker filters, multi-selects, submits, refreshes, and toasts", a
 test("reviewer failures preserve the dialog and retry state", async ({ page }) => {
   await page.goto("/");
   await page.evaluate(() => { (window as any).__GH_FAIL_REVIEWER_LIST__ = true; });
-  await page.getByRole("button", { name: "Request reviewers", exact: true }).click();
+  await openReviewerPicker(page);
   const dialog = page.getByRole("dialog", { name: "Request reviewers" });
   await expect(dialog.getByRole("alert")).toContainText("Could not list collaborators");
   expect(await invokeCalls(page, "request_reviewers")).toHaveLength(0);
   await page.keyboard.press("Escape");
   await page.evaluate(() => { (window as any).__GH_FAIL_REVIEWER_LIST__ = false; (window as any).__GH_FAIL_REVIEWERS__ = true; });
-  await page.getByRole("button", { name: "Request reviewers", exact: true }).click();
+  await openReviewerPicker(page);
   await page.keyboard.press("Space");
   await page.keyboard.press("Enter");
   await expect(dialog.getByRole("alert")).toContainText("GitHub rejected reviewers");

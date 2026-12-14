@@ -2,6 +2,7 @@ import { createEffect, createMemo, onCleanup } from "solid-js";
 import createDOMPurify from "dompurify";
 import { renderMarkdown } from "./markdown";
 import { highlightCode } from "./shiki";
+import "./MarkdownRenderer.css";
 
 export interface MarkdownRendererProps {
   source: string;
@@ -37,10 +38,17 @@ export function MarkdownRenderer(props: MarkdownRendererProps) {
             if (index >= 10 || block.code.length > 50_000) throw new Error("Diagram limit exceeded");
             mermaidModule ??= import("mermaid");
             const mermaid = (await mermaidModule).default;
-            mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: theme === "dark" ? "dark" : "default", flowchart: { useMaxWidth: true } });
+            mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: theme === "dark" ? "dark" : "default", htmlLabels: true, flowchart: { useMaxWidth: true } });
             const { svg } = await mermaid.render(`quak-mermaid-${++mermaidId}`, block.code);
             if (currentVersion !== version) return;
-            target.innerHTML = purifier.sanitize(svg, { USE_PROFILES: { svg: true, svgFilters: true } });
+            // Mermaid strict mode sanitizes user labels. A second SVG/HTML sanitizer
+            // pass removes foreignObject label contents in WebKit and Chromium.
+            target.innerHTML = svg;
+            target.querySelectorAll<HTMLElement>("foreignObject *").forEach((label) => {
+              label.style.color = theme === "dark" ? "#e6edf3" : "#1f2328";
+              label.style.opacity = "1";
+              label.style.fontFamily = "Geist, Arial, sans-serif";
+            });
           } else {
             let html: string;
             try {
@@ -49,7 +57,8 @@ export function MarkdownRenderer(props: MarkdownRendererProps) {
               html = await highlightCode(block.code, "text", theme);
             }
             if (currentVersion !== version) return;
-            target.outerHTML = purifier.sanitize(html, { ADD_ATTR: ["data-quak-block"] });
+            const markedHtml = html.replace("<pre", `<pre data-quak-block="${index}"`);
+            target.outerHTML = purifier.sanitize(markedHtml, { ADD_ATTR: ["data-quak-block"] });
           }
         } catch {
           if (currentVersion === version) {

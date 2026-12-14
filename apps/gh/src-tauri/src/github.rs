@@ -938,8 +938,9 @@ fn cache_entry_fresh(
     cache: &HashMap<String, (String, serde_json::Value)>,
     key: &str,
     updated_at: &str,
+    force_refresh: bool,
 ) -> bool {
-    cache
+    !force_refresh && cache
         .get(key)
         .is_some_and(|(cached_at, _)| cached_at == updated_at)
 }
@@ -994,6 +995,7 @@ async fn fetch_detail_nodes(
 #[tauri::command]
 pub async fn search_prs(
     queries: Vec<(String, String, String)>,
+    force_refresh: bool,
     cache: tauri::State<'_, DetailCache>,
 ) -> Result<SearchResult, String> {
     let mut detail_cache = cache.0.lock().await;
@@ -1027,7 +1029,7 @@ pub async fn search_prs(
             .filter_map(|(index, pr)| {
                 let key = pr_key(pr);
                 seen.insert(key.clone());
-                let fresh = cache_entry_fresh(&detail_cache, &key, &pr.updated_at);
+                let fresh = cache_entry_fresh(&detail_cache, &key, &pr.updated_at, force_refresh);
                 if fresh {
                     None
                 } else {
@@ -1922,8 +1924,9 @@ mod tests {
             "acme/widgets#1".into(),
             ("2026-01-02".into(), serde_json::Value::Null),
         );
-        assert!(cache_entry_fresh(&cache, "acme/widgets#1", "2026-01-02"));
-        assert!(!cache_entry_fresh(&cache, "acme/widgets#1", "2026-01-03"));
+        assert!(cache_entry_fresh(&cache, "acme/widgets#1", "2026-01-02", false));
+        assert!(!cache_entry_fresh(&cache, "acme/widgets#1", "2026-01-02", true));
+        assert!(!cache_entry_fresh(&cache, "acme/widgets#1", "2026-01-03", false));
     }
 
     #[test]

@@ -9,7 +9,7 @@ import { DiffViewer, InlineCommentThread, type DiffViewerHandle } from "./compon
 import { ReviewStatusBar } from "./components/ReviewStatusBar";
 import { ReviewSettingsModal } from "./components/ReviewSettingsModal";
 import { createReviewAppearance } from "./appearance";
-import { canManageReviewComment, useReviewWorkspace } from "./stores/review";
+import { canManageReviewComment, useReviewWorkspace, type ReviewTab } from "./stores/review";
 
 const SCOPES = [
   { id: "all", label: "All" }, { id: "review", label: "Review" },
@@ -25,11 +25,22 @@ const HELP = [
   ["Ctrl+J / Ctrl+K", "Scroll diff"], ["Enter", "Open file and focus diff"], ["Shift+J / Shift+K", "Next / previous file"], ["r / Shift+R", "Reply to thread / refresh review"], ["Cmd+W", "Close review tab"], ["Cmd+,", "Appearance settings"], ["Cmd+P", "Command palette"],
 ];
 
+function tabTitle(session: ReviewSession | undefined): string {
+  if (!session) return "";
+  return session.source.kind === "github" ? `#${session.source.pullRequest} · ${session.title}` : session.title;
+}
+
 function sourceLabel(session: ReviewSession | undefined): string {
   if (!session) return "";
   return session.source.kind === "github"
     ? `${session.source.repo}#${session.source.pullRequest}`
     : session.source.reviewId;
+}
+
+function hasUnsavedReview(tab: ReviewTab) {
+  return tab.comments.length > 0 ||
+    Boolean(tab.commentTarget && tab.commentBody.trim()) ||
+    Boolean(tab.replyingThreadId && tab.replyBody.trim());
 }
 
 export default function App() {
@@ -101,7 +112,7 @@ export default function App() {
   function requestCloseReview(id: string) {
     const tab = ws.state.tabs.find((item) => item.id === id);
     if (!tab) return;
-    if (tab.comments.length > 0 || (tab.commentTarget && tab.commentBody.trim())) setCloseReviewId(id);
+    if (hasUnsavedReview(tab)) setCloseReviewId(id);
     else closeReviewNow(id);
   }
   function closeReviewNow(id: string) {
@@ -469,10 +480,11 @@ export default function App() {
           label="Open reviews"
           tabs={ws.state.tabs.map((tab) => ({
             id: tab.id,
-            label: tab.session ? sourceLabel(tab.session) : tab.status === "loading" ? "Loading review…" : "Review error",
+            label: tabTitle(tab.session) || (tab.status === "loading" ? "Loading review…" : "Review error"),
             icon: tab.session?.source.kind === "agent" ? "terminal" : "pullRequest",
-            badge: tab.status === "loading" ? "Loading" : tab.status === "error" ? "Error" : "Pending",
+            badge: tab.status === "loading" ? "Loading" : tab.status === "error" ? "Error" : hasUnsavedReview(tab) ? "Pending" : undefined,
             tone: tab.status === "error" ? "danger" : "pending",
+            dirty: tab.status === "ready" && hasUnsavedReview(tab),
           }))}
           active={ws.state.activeId}
           onChange={(id) => { setVisualMode(false); ws.activate(id); }}
@@ -507,7 +519,7 @@ export default function App() {
                       <Button variant="ghost" size="sm" icon={flatFiles() ? "folder" : "list"} title={flatFiles() ? "Show folder tree" : "Show flat file list"} aria-label={flatFiles() ? "Show folder tree" : "Show flat file list"} aria-pressed={flatFiles()} onClick={() => setFlatFiles((value) => !value)} />
                     </div>
                     <div class="review-files-meta"><span>Reviewed {viewedCount()}/{tab().session?.files.length}</span><span>{viewedCount()}/{tab().session?.files.length} ✓</span></div>
-                    <div class="review-file-scroll"><ReviewFileTree flat={flatFiles()} reviewId={tab().id} files={tab().session?.files ?? []} filter={tab().filter} selectedPath={tab().selectedPath} expandedIds={tab().expanded} onExpandedChange={(ids) => ws.setExpanded(new Set(ids))} onSelectFile={(file) => selectReviewFile(file.path)} onActivateFile={(file) => activateReviewFile(file.path)} ref={(element) => { tree = element; }} /></div>
+                    <div class="review-file-scroll"><ReviewFileTree viewedPaths={tab().viewed} flat={flatFiles()} reviewId={tab().id} files={tab().session?.files ?? []} filter={tab().filter} selectedPath={tab().selectedPath} expandedIds={tab().expanded} onExpandedChange={(ids) => ws.setExpanded(new Set(ids))} onSelectFile={(file) => selectReviewFile(file.path)} onActivateFile={(file) => activateReviewFile(file.path)} ref={(element) => { tree = element; }} /></div>
                   </aside>
                 </Show>
                 <div class="review-diff-focus" ref={diff} tabIndex={-1} aria-label="Diff viewer">

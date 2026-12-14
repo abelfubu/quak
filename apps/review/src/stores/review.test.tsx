@@ -147,13 +147,16 @@ describe("agent deep links", () => {
   it("opens an agent handoff in the shared workspace", async () => {
     const agentSession: ReviewSession = {
       ...session, id: "agent:demo", title: "Agent handoff",
-      source: { kind: "agent", reviewId: "demo", origin: "quak" },
+      source: { kind: "agent", reviewId: "demo", origin: "quak", title: "Agent task" },
     };
     const load = vi.fn<ReviewProvider["load"]>().mockResolvedValue(agentSession);
     const store = createReviewWorkspace({ ...provider, load });
-    await store.openDeepLink("quak://review/open?source=agent&review=demo&origin=quak");
-    expect(load).toHaveBeenCalledWith({ kind: "agent", reviewId: "demo", origin: "quak" });
+    await store.openDeepLink("quak://review/open?source=agent&review=demo&origin=quak&title=Agent%20task");
+    expect(load).toHaveBeenCalledWith({ kind: "agent", reviewId: "demo", origin: "quak", title: "Agent task" });
     expect(store.active()).toMatchObject({ id: "agent:demo", status: "ready", session: agentSession });
+    await store.openDeepLink("quak://review/open?source=agent&review=demo&origin=quak&title=Renamed%20task");
+    expect(store.active()?.session?.title).toBe("Renamed task");
+    expect(store.state.tabs).toHaveLength(1);
   });
 
   it("restores the active workspace and unsaved comment editor", async () => {

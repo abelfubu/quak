@@ -38,7 +38,7 @@ See `agent-handoff.example.json` for a complete artifact. Its main fields are:
 
 - `id`: `agent:<review-id>`
 - `title`: review title
-- `source`: `{ "kind": "agent", "reviewId": "...", "origin": "..." }`
+- `source`: `{ "kind": "agent", "reviewId": "...", "origin": "..." }`; an optional `title` can override the artifact title
 - `base` / `head`: `{ "sha": "...", "label": "..." }`
 - `files`: the shared review-file schema
 - `comments`: existing comments, normally an empty array for a new handoff
@@ -48,8 +48,10 @@ See `agent-handoff.example.json` for a complete artifact. Its main fields are:
 Open the artifact with:
 
 ```bash
-open 'quak://review/open?source=agent&review=my-review&origin=my-agent'
+open 'quak://review/open?source=agent&review=my-review&origin=my-agent&title=Fix%20review%20flow'
 ```
+
+`title` is optional. Without it, the tab uses the artifact's `title`. GitHub tabs show `#PR · title`.
 
 The app uses the same file tree, diffs, pending comments, and keyboard navigation as GitHub reviews. Pending comments use localStorage key `quak.review.drafts.v1` under `agent:<review-id>`.
 

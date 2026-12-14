@@ -80,7 +80,10 @@ test("loads a review, renders the mockup, and supports review shortcuts", async 
   const loadingFooterBounds = await page.getByLabel("Review status").boundingBox();
   expect(loadingFooterBounds).not.toBeNull();
   expect(Math.round(loadingFooterBounds!.y + loadingFooterBounds!.height)).toBe(await page.evaluate(() => window.innerHeight));
-  await expect(page.getByRole("tab", { name: /cli\/cli#123/ })).toBeVisible();
+  await expect(page.getByRole("tab", { name: /#123 · Interactive PR list/ })).toBeVisible();
+  await page.getByRole("tab", { name: /#123 · Interactive PR list/ }).focus();
+  await expect(page.getByRole("tab", { name: /#123 · Interactive PR list/ })).toHaveCSS("outline-style", "none");
+  await page.keyboard.press("Control+h");
   await expect(page.getByText("src/components/Review.tsx").first()).toBeVisible();
   await expect(page.locator(".diff-row")).not.toHaveCount(0);
   await expect(page.getByRole("treeitem", { name: /^src/ })).toBeVisible();
@@ -176,6 +179,8 @@ test("loads a review, renders the mockup, and supports review shortcuts", async 
   await expect(page.locator(".review-files")).toBeVisible();
 
   await page.locator(".diff-code.added").first().click();
+  const reviewTab = page.locator(".review-tabs [role=tab]").first();
+  await expect(reviewTab).not.toContainText("Pending");
   await page.keyboard.press("v");
   await expect(page.locator(".review-mode")).toHaveText("VISUAL");
   await page.keyboard.press("v");
@@ -345,8 +350,7 @@ test("loads a review, renders the mockup, and supports review shortcuts", async 
   await expect(page.getByRole("treeitem", { name: /Review.tsx/ })).toHaveCount(0);
 
   await page.getByPlaceholder("Filter files…").fill("");
-  await page.getByRole("treeitem", { name: /review\.ts/ }).focus();
-  await page.keyboard.press("Enter");
+  await page.getByRole("treeitem", { name: /review\.ts/ }).click();
   await expect(page.locator(".diff-file-name code")).toHaveText("src/stores/review.ts");
   await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest(".review-diff-focus"))).toBe(true);
   await page.keyboard.press("Shift+j");
@@ -408,7 +412,7 @@ test("opens an agent handoff and returns comment-only feedback", async ({ page }
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("quak:deep-link", {
     detail: "quak://review/open?source=agent&review=example&origin=quak-agent",
   })));
-  await expect(page.getByRole("tab", { name: /example/ })).toBeVisible();
+  await expect(page.getByRole("tab", { name: /agent handoff/i })).toBeVisible();
   await expect(page.locator(".review-source-strip")).toContainText("Agent");
   await page.locator(".diff-code.added").click();
   await page.keyboard.press("c");
@@ -438,7 +442,7 @@ test("opens an agent handoff and returns comment-only feedback", async ({ page }
   await expect(closeDialog).toHaveCount(0);
   await page.keyboard.press("Meta+w");
   await closeDialog.getByRole("button", { name: "Close review", exact: true }).click();
-  await expect(page.getByRole("tab", { name: /example/ })).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: /agent handoff/i })).toHaveCount(0);
   await expect(page.getByRole("dialog", { name: "Open GitHub pull request" })).toBeVisible();
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("quak:deep-link", {
     detail: "quak://review/open?source=agent&review=example&origin=quak-agent",
@@ -450,7 +454,7 @@ test("opens an agent handoff and returns comment-only feedback", async ({ page }
   await expect.poll(() => page.evaluate(() => localStorage.getItem("quak.review.drafts.v1"))).toContain("Unsaved editor");
   expect(await page.evaluate(() => localStorage.getItem("quak.review.workspace.v1"))).not.toContain("Unsaved editor");
   await page.reload();
-  await expect(page.getByRole("tab", { name: /example/ })).toBeVisible();
+  await expect(page.getByRole("tab", { name: /agent handoff/i })).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Pending comment", exact: true })).toHaveValue("Unsaved editor");
   await expect(page.getByRole("dialog", { name: "Open GitHub pull request" })).toHaveCount(0);
   await expect(page.locator(".review-comment")).toContainText("Agent feedback");
@@ -471,7 +475,7 @@ test("opens an agent handoff and returns comment-only feedback", async ({ page }
   expect(submission.commitId).toBe("agent-head");
   expect(submission.comments).toHaveLength(1);
   await page.keyboard.press("Meta+w");
-  await expect(page.getByRole("tab", { name: /example/ })).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: /agent handoff/i })).toHaveCount(0);
   await expect(page.getByRole("dialog", { name: "Close review?" })).toHaveCount(0);
   await expect(page.getByRole("dialog", { name: "Open GitHub pull request" })).toBeVisible();
 });

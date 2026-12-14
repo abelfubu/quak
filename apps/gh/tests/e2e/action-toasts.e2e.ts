@@ -4,7 +4,7 @@ test("sync, open, and copy report successful actions", async ({ page }) => {
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto("/");
   await page.getByRole("option", { name: /Add the shared command palette/ }).click();
-  await page.getByRole("button", { name: /Copy URL/ }).click();
+  await page.keyboard.press("y");
   await expect(page.locator(".toast-message").filter({ hasText: "Pull-request URL copied" })).toBeVisible();
   await page.keyboard.press("r");
   await expect(page.locator(".toast-message").filter({ hasText: "Pull requests synced" })).toBeVisible();

@@ -73,7 +73,7 @@ The filter matches multiple tokens across repository, title, author, number, lab
 
 ## Open a PR in quak review
 
-Select a PR and press `Shift+V`, or use **Open in quak review** in Quick Actions or the command palette. `v` continues to open GH's built-in review dialog; `Shift+R` remains reserved for marking a draft ready.
+Select a PR and press `Shift+V`, use the preview-header action, or choose **Open in quak review** in the command palette. `v` continues to open GH's built-in review dialog; `Shift+R` remains reserved for marking a draft ready.
 
 On macOS, GH launches `com.quak.review` explicitly, avoiding ambiguity with the shared `quak://` URL scheme. If the app is unavailable, GH preserves the selected PR and offers **Use GitHub review** or **Open on GitHub**. It never installs software automatically.
 
