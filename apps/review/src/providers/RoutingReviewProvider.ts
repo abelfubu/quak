@@ -1,4 +1,5 @@
 import type { ReviewProvider, ReviewSession, ReviewSource, ReviewSubmission } from "@quak/review-core";
+import type { ReviewThread } from "@quak/review-core";
 import { AgentReviewProvider } from "./AgentReviewProvider";
 import { GithubReviewProvider } from "./GithubReviewProvider";
 
@@ -27,6 +28,12 @@ export class RoutingReviewProvider implements ReviewProvider {
 
   submit(session: ReviewSession, submission: ReviewSubmission) {
     return this.forSource(session.source).submit(session, submission);
+  }
+
+  async replyToThread(session: ReviewSession, threadId: string, body: string): Promise<ReviewThread> {
+    const provider = this.forSource(session.source);
+    if (!provider.replyToThread) throw new Error("This review provider does not support thread replies");
+    return provider.replyToThread(session, threadId, body);
   }
 
   async updateComment(session: ReviewSession, commentId: string, body: string): Promise<void> {

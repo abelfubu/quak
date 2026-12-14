@@ -110,6 +110,11 @@ button:disabled { cursor: default; }
 .review-comment > p { margin: 8px 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--on-surface); font: 12px/18px var(--font-ui); }
 .review-comment > footer { display: flex; gap: 4px; }
 .review-comment > footer kbd { margin-left: 3px; color: var(--on-surface-variant); font: 10px/14px var(--font-mono); }
+.review-comment-meta { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 5px; color: var(--on-surface-variant); font: 10px/14px var(--font-mono); }
+.review-comment-pending.resolved { color: var(--success); }
+.review-thread-replies { margin-left: 14px; padding-left: 10px; border-left: 1px solid var(--outline-variant); }
+.review-reply { padding-left: 0; }
+.review-reply-editor { margin: 8px 0 12px 14px; padding: 10px; border-left: 2px solid var(--primary); background: color-mix(in srgb, var(--primary) 5%, transparent); }
 .review-pending { margin: 12px; padding: 12px 0; border-top: 1px solid var(--outline-variant); }
 .review-pending > span:first-child { font: 500 11px/16px var(--font-ui); color: var(--on-surface); }
 .review-pending > span:nth-child(2) { float: right; font: 10px/16px var(--font-mono); color: var(--on-surface-variant); }

@@ -38,10 +38,20 @@ export interface ReviewCommentAnchor {
 
 export interface ReviewComment extends ReviewCommentAnchor {
   id: string;
+  parentId?: string;
   body: string;
   state: "draft" | "pending" | "submitted" | "outdated";
   author?: string;
   createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface ReviewThread {
+  id: string;
+  parentId?: string;
+  comments: ReviewComment[];
+  resolved?: boolean;
+  outdated?: boolean;
 }
 
 export interface ReviewRevision {
@@ -63,6 +73,8 @@ export interface ReviewSession {
   base: ReviewRevision;
   head: ReviewRevision;
   files: ReviewFile[];
+  /** GitHub conversations; absent for flat local/agent comments. */
+  threads?: ReviewThread[];
   comments: ReviewComment[];
   /** Authenticated provider user, when available. Used to enable mutations on own comments. */
   viewer?: string;
@@ -99,6 +111,7 @@ export interface ReviewProvider {
   submit(session: ReviewSession, submission: ReviewSubmission): Promise<ReviewSubmissionResult>;
   updateComment?(session: ReviewSession, commentId: string, body: string): Promise<void>;
   deleteComment?(session: ReviewSession, commentId: string): Promise<void>;
+  replyToThread?(session: ReviewSession, threadId: string, body: string): Promise<ReviewThread>;
 }
 
 export function reviewSessionId(source: ReviewSource): string {

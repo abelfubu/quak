@@ -36,6 +36,13 @@ async fn submit_github_review(
 }
 
 #[tauri::command]
+async fn reply_github_thread(repo: String, number: u64, thread_id: String, body: String) -> Result<github::GithubThread, String> {
+    tauri::async_runtime::spawn_blocking(move || github::reply_github_thread(&repo, number, &thread_id, &body))
+        .await
+        .map_err(|error| format!("GitHub reply task failed: {error}"))?
+}
+
+#[tauri::command]
 async fn update_github_comment(repo: String, comment_id: u64, body: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         github::update_github_comment(&repo, comment_id, &body)
@@ -94,6 +101,7 @@ pub fn run() {
             load_github_review,
             load_github_patch_page,
             submit_github_review,
+        reply_github_thread,
             update_github_comment,
             delete_github_comment,
             load_agent_review,

@@ -91,6 +91,18 @@ describe("GithubReviewProvider", () => {
     expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === "load_github_patch_page")).toHaveLength(1);
   });
 
+  it("replies with the thread ID and normalizes the returned thread", async () => {
+    vi.mocked(invoke).mockResolvedValue({ id: "thread-1", comments: [] });
+    const provider = new GithubReviewProvider();
+    const session: ReviewSession = {
+      id: "github:cli/cli#1", title: "Fixture", source,
+      base: { sha: "main", label: "main" }, head: { sha: "abc", label: "feature" },
+      files: [], comments: [], capabilities: { approve: true, requestChanges: true, submitComments: true },
+    };
+    await provider.replyToThread!(session, "thread-1", "A reply");
+    expect(invoke).toHaveBeenCalledWith("reply_github_thread", { repo: "cli/cli", number: 1, threadId: "thread-1", body: "A reply" });
+  });
+
   it("requires the PR head commit for submission", async () => {
     vi.mocked(invoke).mockResolvedValue({
       repo: "cli/cli", number: 1, title: "Missing SHA", body: "", author: "octocat", viewer: "octocat",

@@ -3,6 +3,7 @@ import { createStore } from "solid-js/store";
 import {
   reviewSessionId,
   normalizeCommentAnchor,
+  buildCommentReplyTree,
   buildReviewFileTree,
   reviewDirectoryIds,
   type ReviewComment,
@@ -12,6 +13,7 @@ import {
   type ReviewProvider,
   type ReviewSession,
   type ReviewSource,
+  type ReviewThread,
 } from "@quak/review-core";
 import type { DiffMode } from "../lib/diff";
 import { remapPendingComments, remapReviewAnchor } from "../lib/remapComments";
@@ -21,6 +23,7 @@ export interface ReviewTab {
   source?: ReviewSource;
   status: "loading" | "ready" | "error";
   session?: ReviewSession;
+  threads: ReviewThread[];
   error?: string;
   selectedPath?: string;
   expanded: Set<string>;
@@ -36,6 +39,10 @@ export interface ReviewTab {
   commentBody: string;
   editingCommentId?: string;
   commentError?: string;
+  replyingThreadId?: string;
+  replyBody: string;
+  replyError?: string;
+  replySaving: boolean;
   commentSaving: boolean;
   submitting: boolean;
   refreshing?: boolean;
@@ -56,11 +63,36 @@ interface Workspace {
 export const REVIEW_COMMENTS_STORAGE_KEY = "quak.review.comments.v1";
 export const REVIEW_WORKSPACE_STORAGE_KEY = "quak.review.workspace.v1";
 export const REVIEW_DRAFTS_STORAGE_KEY = "quak.review.drafts.v1";
+export const REVIEW_REPLY_DRAFTS_STORAGE_KEY = "quak.review.reply-drafts.v1";
+
+function replyDraftKey(reviewId: string, threadId: string) { return `${reviewId}:${threadId}`; }
+function readReplyDraft(reviewId: string, threadId: string): string {
+  try {
+    const drafts = JSON.parse(localStorage.getItem(REVIEW_REPLY_DRAFTS_STORAGE_KEY) ?? "{}");
+    const body = drafts[replyDraftKey(reviewId, threadId)];
+    return typeof body === "string" ? body : "";
+  } catch { return ""; }
+}
+function persistReplyDraft(reviewId: string, threadId: string, body: string) {
+  try {
+    const drafts = JSON.parse(localStorage.getItem(REVIEW_REPLY_DRAFTS_STORAGE_KEY) ?? "{}");
+    drafts[replyDraftKey(reviewId, threadId)] = body;
+    localStorage.setItem(REVIEW_REPLY_DRAFTS_STORAGE_KEY, JSON.stringify(drafts));
+  } catch { /* Reply remains in memory. */ }
+}
+function clearReplyDraft(reviewId: string, threadId: string) {
+  try {
+    const drafts = JSON.parse(localStorage.getItem(REVIEW_REPLY_DRAFTS_STORAGE_KEY) ?? "{}");
+    delete drafts[replyDraftKey(reviewId, threadId)];
+    if (Object.keys(drafts).length) localStorage.setItem(REVIEW_REPLY_DRAFTS_STORAGE_KEY, JSON.stringify(drafts));
+    else localStorage.removeItem(REVIEW_REPLY_DRAFTS_STORAGE_KEY);
+  } catch { /* Reply is already closed. */ }
+}
 
 interface PersistedWorkspace {
   version: 1;
   activeId: string | null;
-  tabs: Array<Pick<ReviewTab, "source" | "selectedPath" | "flatFiles" | "mode" | "hideWhitespace" | "inspector"> & { expanded: string[]; viewed: string[] }>;
+  tabs: Array<Pick<ReviewTab, "source" | "selectedPath" | "flatFiles" | "mode" | "hideWhitespace" | "inspector" | "replyingThreadId"> & { expanded: string[]; viewed: string[] }>;
 }
 
 interface ReviewDraft {
@@ -147,6 +179,11 @@ export function createReviewWorkspace(provider: ReviewProvider) {
   const [state, setState] = createStore<Workspace>({ tabs: [], activeId: null });
   const active = createMemo(() => state.tabs.find((tab) => tab.id === state.activeId));
   const selectedFile = createMemo(() => active()?.session?.files.find((file) => file.path === active()?.selectedPath));
+  const commentTrees = createMemo(() => {
+    const tab = active();
+    const submitted = tab?.threads.length ? tab.threads.flatMap((thread) => thread.comments) : (tab?.session?.comments ?? []);
+    return buildCommentReplyTree([...submitted, ...(tab?.comments ?? [])]);
+  });
 
   const update = (id: string, patch: Partial<ReviewTab>) => {
     setState("tabs", (tab) => tab.id === id, (tab) => ({ ...tab, ...patch }));
@@ -171,7 +208,7 @@ export function createReviewWorkspace(provider: ReviewProvider) {
       tabs: state.tabs.filter((tab) => tab.source).map((tab) => ({
         source: tab.source!, selectedPath: tab.selectedPath, flatFiles: tab.flatFiles,
         expanded: [...tab.expanded], viewed: [...tab.viewed],
-        mode: tab.mode, hideWhitespace: tab.hideWhitespace, inspector: tab.inspector,
+        mode: tab.mode, hideWhitespace: tab.hideWhitespace, inspector: tab.inspector, replyingThreadId: tab.replyingThreadId,
       })),
     };
     if (!persistenceReady) { persistenceReady = true; return; }
@@ -266,6 +303,7 @@ export function createReviewWorkspace(provider: ReviewProvider) {
     if (existing) setState("tabs", (tabs) => tabs.filter((tab) => tab.id !== id));
     setState("tabs", state.tabs.length, {
       id, source, status: "loading", expanded: new Set<string>(), viewed: new Set<string>(), filter: "", flatFiles: false,
+      threads: [], replyBody: "", replySaving: false,
       mode: "split", hideWhitespace: false, inspector: false,
       comments: readComments(id), commentTarget: null, commentBody: "", commentSaving: false, submitting: false,
     });
@@ -316,7 +354,10 @@ export function createReviewWorkspace(provider: ReviewProvider) {
       editingCommentId: draft?.editingCommentId,
       commentError: draft?.commentError,
     };
-    update(id, { status: "ready", session, selectedPath, viewed, expanded, fileRevision: sessionRevision(session), error: undefined, draftsHydrated: true, ...editor });
+    const hasReplyThread = !!tab.replyingThreadId && !!session.threads?.some((thread) => thread.id === tab.replyingThreadId);
+    const replyBody = hasReplyThread ? readReplyDraft(id, tab.replyingThreadId!) : "";
+    const replyingThreadId = hasReplyThread ? tab.replyingThreadId : undefined;
+    update(id, { status: "ready", session, threads: session.threads ?? [], selectedPath, viewed, expanded, fileRevision: sessionRevision(session), error: undefined, draftsHydrated: true, replyingThreadId, replyBody, ...editor });
   }
 
   async function refreshActive(): Promise<boolean> {
@@ -374,8 +415,9 @@ export function createReviewWorkspace(provider: ReviewProvider) {
         const id = reviewSessionId(saved.source);
         setState("tabs", (tabs) => [...tabs, {
           id, source: saved.source, status: "loading", expanded: new Set(saved.expanded),
+          threads: [], replyBody: "", replySaving: false,
           viewed: new Set(saved.viewed), filter: "", mode: saved.mode, hideWhitespace: saved.hideWhitespace,
-          inspector: saved.inspector, selectedPath: saved.selectedPath, flatFiles: saved.flatFiles ?? false,
+          inspector: saved.inspector, selectedPath: saved.selectedPath, flatFiles: saved.flatFiles ?? false, replyingThreadId: saved.replyingThreadId,
           comments: readComments(id), commentTarget: null,
           commentBody: "", editingCommentId: undefined,
           commentError: undefined, commentSaving: false, submitting: false,
@@ -386,6 +428,7 @@ export function createReviewWorkspace(provider: ReviewProvider) {
     },
     state,
     active,
+    commentTrees,
     selectedFile,
     openGithub,
     openAgent,
@@ -416,6 +459,48 @@ export function createReviewWorkspace(provider: ReviewProvider) {
     throw new Error("Unsupported review source");
     },
     selectFile(path: string) { updateActive({ selectedPath: path, selectedLine: undefined, commentTarget: null, commentBody: "", editingCommentId: undefined }); },
+    startReply(threadId: string) {
+      const thread = active()?.threads.find((item) => item.id === threadId);
+      if (!thread?.comments.length) return;
+      updateActive({ replyingThreadId: threadId, replyBody: readReplyDraft(active()!.id, threadId), replyError: undefined });
+    },
+    cancelReply() {
+      const tab = active();
+      if (tab?.replyingThreadId) clearReplyDraft(tab.id, tab.replyingThreadId);
+      updateActive({ replyingThreadId: undefined, replyBody: "", replyError: undefined });
+    },
+    setReplyBody(replyBody: string) {
+      const tab = active();
+      updateActive({ replyBody });
+      if (tab?.replyingThreadId) persistReplyDraft(tab.id, tab.replyingThreadId, replyBody);
+    },
+    async replyToThread(threadId = active()?.replyingThreadId) {
+      const tab = active();
+      const body = tab?.replyBody.trim();
+      const session = tab?.session;
+      const thread = tab?.threads.find((item) => item.id === threadId);
+    const version = tab ? sourceVersions.get(tab.id) : undefined;
+      if (!tab || !session || !thread || !body || tab.replySaving) return false;
+      if (!provider.replyToThread) {
+        updateActive({ replyError: "This review provider does not support replies." });
+        return false;
+      }
+      updateActive({ replySaving: true, replyError: undefined });
+      try {
+        const updated = await provider.replyToThread(session, thread.id, body);
+        const current = state.tabs.find((item) => item.id === tab.id);
+        if (!current || sourceVersions.get(tab.id) !== version) return false;
+        updateActive({
+          threads: current.threads.map((item) => item.id === updated.id ? updated : item),
+          replyingThreadId: undefined, replyBody: "", replySaving: false, replyError: undefined,
+        });
+        clearReplyDraft(tab.id, thread.id);
+        return true;
+      } catch (error) {
+        updateActive({ replySaving: false, replyError: error instanceof Error ? error.message : String(error) });
+        return false;
+      }
+    },
     selectLine(selectedLine: ReviewCommentAnchor, extend = false) {
       const current = active()?.selectedLine;
       const range = extend && current && current.path === selectedLine.path && current.side === selectedLine.side

@@ -374,6 +374,46 @@ describe("submitted comment mutations", () => {
   });
 });
 
+describe("thread replies", () => {
+  beforeEach(() => localStorage.clear());
+
+  function threadedSession(replyCount = 1): ReviewSession {
+    const root = { id: "1", path: "src/App.tsx", side: "RIGHT" as const, line: 2, body: "Root", state: "submitted" as const, author: "reviewer" };
+    const replies = Array.from({ length: replyCount }, (_, index) => ({ ...root, id: `${index + 2}`, parentId: "1", body: `Reply ${index + 1}` }));
+    return {
+      ...session, comments: [root, ...replies],
+      threads: [{ id: "thread-1", parentId: "1", resolved: false, outdated: false, comments: [root, ...replies] }],
+    };
+  }
+
+  it("groups replies and refreshes only after successful posting", async () => {
+    const updated = threadedSession(2);
+    const replyToThread = vi.fn<NonNullable<ReviewProvider["replyToThread"]>>().mockResolvedValue(updated.threads![0]);
+    const store = createReviewWorkspace({ ...provider, load: async () => threadedSession(), replyToThread });
+    await store.openGithub("cli/cli", 1);
+    expect(store.commentTrees()[0].children).toHaveLength(1);
+    store.startReply("thread-1");
+    store.setReplyBody("Second reply");
+    expect(await store.replyToThread()).toBe(true);
+    expect(replyToThread).toHaveBeenCalledWith(expect.objectContaining({ id: session.id }), "thread-1", "Second reply");
+    expect(store.active()?.replyingThreadId).toBeUndefined();
+    expect(store.active()?.replyBody).toBe("");
+    expect(store.commentTrees()[0].children).toHaveLength(2);
+  });
+
+  it("keeps the reply editor after a failure", async () => {
+    const store = createReviewWorkspace({
+      ...provider, load: async () => threadedSession(),
+      replyToThread: async () => { throw new Error("Reply failed"); },
+    });
+    await store.openGithub("cli/cli", 1);
+    store.startReply("thread-1");
+    store.setReplyBody("Keep this reply");
+    expect(await store.replyToThread()).toBe(false);
+    expect(store.active()).toMatchObject({ replyingThreadId: "thread-1", replyBody: "Keep this reply", replyError: "Reply failed" });
+  });
+});
+
 describe("review submission", () => {
   beforeEach(() => localStorage.clear());
 

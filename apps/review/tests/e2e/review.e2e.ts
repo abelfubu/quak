@@ -285,13 +285,13 @@ test("loads a review, renders the mockup, and supports review shortcuts", async 
 
   await page.keyboard.press("Control+l");
   await page.keyboard.press("j");
-  await page.keyboard.press("Shift+j");
+  await page.keyboard.press("Shift+ArrowDown");
   await page.keyboard.press("Shift+ArrowDown");
   await expect(page.locator(".diff-row.selected")).toHaveCount(3);
   await page.keyboard.press("c");
   await expect(page.locator(".review-comment-anchor")).toHaveText("New lines 1–3");
   await page.getByRole("textbox", { name: "Pending comment", exact: true }).fill("Keyboard range");
-  await page.keyboard.press("Control+Enter");
+  await page.getByRole("textbox", { name: "Pending comment", exact: true }).press("Control+Enter");
   await expect(page.locator(".review-comment")).toContainText("New lines 1–3");
   await expect(page.locator(".review-comment")).toContainText("Keyboard range");
   await expect(page.getByRole("button", { name: "Select new line 3", exact: true })).toBeFocused();
@@ -343,6 +343,17 @@ test("loads a review, renders the mockup, and supports review shortcuts", async 
   await page.getByPlaceholder("Filter files…").fill("README");
   await expect(page.getByRole("treeitem", { name: /README.md/ })).toBeVisible();
   await expect(page.getByRole("treeitem", { name: /Review.tsx/ })).toHaveCount(0);
+
+  await page.getByPlaceholder("Filter files…").fill("");
+  await page.getByRole("treeitem", { name: /review\.ts/ }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".diff-file-name code")).toHaveText("src/stores/review.ts");
+  await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest(".review-diff-focus"))).toBe(true);
+  await page.keyboard.press("Shift+j");
+  await expect(page.locator(".diff-file-name code")).toHaveText("README.md");
+  await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest(".review-diff-focus"))).toBe(true);
+  await page.keyboard.press("Shift+k");
+  await expect(page.locator(".diff-file-name code")).toHaveText("src/stores/review.ts");
 
   await page.keyboard.press("Control+o");
   await page.getByRole("textbox", { name: "Pull request", exact: true }).fill("other/repo#456");

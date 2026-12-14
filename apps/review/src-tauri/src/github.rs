@@ -19,6 +19,8 @@ pub struct GithubReview {
     pub files: Vec<GithubFile>,
     #[serde(default)]
     pub comments: Vec<GithubExistingComment>,
+    #[serde(default)]
+    pub threads: Vec<GithubThread>,
     pub viewer: String,
 }
 
@@ -53,6 +55,8 @@ pub struct GithubExistingComment {
     pub state: String,
     pub author: Option<String>,
     pub created_at: Option<String>,
+    pub updated_at: Option<String>,
+    pub parent_id: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -61,6 +65,106 @@ pub struct GithubFilePage {
     pub files: Vec<GithubFile>,
     pub next_cursor: Option<String>,
     pub has_next_page: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GithubThread {
+    pub id: String,
+    pub parent_id: Option<String>,
+    pub comments: Vec<GithubExistingComment>,
+    pub resolved: bool,
+    pub outdated: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GraphqlThreadResponse {
+    data: GraphqlThreadRepository,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GraphqlThreadRepository {
+    repository: GraphqlThreadPullRequestRepository,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GraphqlThreadPullRequestRepository {
+    pull_request: GraphqlThreadPullRequest,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GraphqlThreadPullRequest {
+    review_threads: GraphqlThreadConnection,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GraphqlThreadConnection {
+    nodes: Vec<GraphqlThreadNode>,
+    page_info: GraphqlPageInfo,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GraphqlThreadNode {
+    id: String,
+    is_resolved: bool,
+    is_outdated: bool,
+    comments: GraphqlThreadCommentConnection,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GraphqlThreadCommentConnection {
+    nodes: Vec<GraphqlThreadComment>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GraphqlThreadComment {
+    database_id: u64,
+    in_reply_to_id: Option<u64>,
+    path: String,
+    side: String,
+    line: Option<u64>,
+    original_line: Option<u64>,
+    start_line: Option<u64>,
+    start_side: Option<String>,
+    body: String,
+    author: Option<GithubViewer>,
+    created_at: Option<String>,
+    updated_at: Option<String>,
+}
+
+impl From<GraphqlThreadNode> for GithubThread {
+    fn from(thread: GraphqlThreadNode) -> Self {
+        let root_id = thread.comments.nodes.first().map(|comment| comment.database_id.to_string());
+        let state = if thread.is_outdated { "outdated" } else { "submitted" };
+        Self {
+            id: thread.id,
+            parent_id: root_id,
+            resolved: thread.is_resolved,
+            outdated: thread.is_outdated,
+            comments: thread.comments.nodes.into_iter().map(|comment| GithubExistingComment {
+                id: comment.database_id.to_string(),
+                parent_id: Some(comment.in_reply_to_id.map(|id| id.to_string()).unwrap_or_else(|| comment.database_id.to_string())),
+                path: comment.path,
+                body: comment.body,
+                side: comment.side,
+                line: comment.line.or(comment.original_line).unwrap_or(0),
+                start_line: comment.start_line,
+                start_side: comment.start_side,
+                state: state.to_string(),
+                author: comment.author.map(|author| author.login),
+                created_at: comment.created_at,
+                updated_at: comment.updated_at,
+            }).collect(),
+        }
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -171,6 +275,8 @@ struct PrReviewComment {
     original_start_line: Option<u64>,
     start_side: Option<String>,
     created_at: Option<String>,
+    updated_at: Option<String>,
+    in_reply_to_id: Option<u64>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -208,6 +314,58 @@ struct PrFile {
     patch: Option<String>,
 }
 
+/// Load every GitHub review-thread page without truncating large conversations.
+pub fn load_github_threads(repo: &str, number: u64) -> Result<Vec<GithubThread>, String> {
+    validate_target(repo, number)?;
+    let mut threads = Vec::new();
+    let mut cursor = None;
+    loop {
+        let page = load_github_thread_page(repo, number, cursor.as_deref())?;
+        threads.extend(page.threads);
+        if !page.has_next_page {
+            return Ok(threads);
+        }
+        cursor = Some(page.next_cursor.ok_or_else(|| "GitHub omitted the next thread-page cursor".to_string())?);
+    }
+}
+
+struct GithubThreadPage {
+    threads: Vec<GithubThread>,
+    next_cursor: Option<String>,
+    has_next_page: bool,
+}
+
+fn load_github_thread_page(repo: &str, number: u64, cursor: Option<&str>) -> Result<GithubThreadPage, String> {
+    let raw = run_gh(&thread_page_args(repo, number, cursor))?;
+    parse_github_thread_page(&raw)
+}
+
+fn parse_github_thread_page(raw: &str) -> Result<GithubThreadPage, String> {
+    let response: GraphqlThreadResponse = serde_json::from_str(raw)
+        .map_err(|error| format!("invalid gh review-thread response: {error}"))?;
+    let connection = response.data.repository.pull_request.review_threads;
+    Ok(GithubThreadPage {
+        threads: connection.nodes.into_iter().map(GithubThread::from).collect(),
+        next_cursor: connection.page_info.end_cursor,
+        has_next_page: connection.page_info.has_next_page,
+    })
+}
+
+fn thread_page_args(repo: &str, number: u64, cursor: Option<&str>) -> Vec<String> {
+    let (owner, name) = repo.split_once('/').expect("validated repository");
+    let query = "query($owner:String!,$name:String!,$number:Int!,$endCursor:String) { repository(owner:$owner,name:$name) { pullRequest(number:$number) { reviewThreads(first:100,after:$endCursor) { pageInfo { hasNextPage endCursor } nodes { id isResolved isOutdated comments(first:100) { nodes { databaseId inReplyToId path side line originalLine startLine startSide body author { login } createdAt updatedAt } } } } } } }";
+    let mut args = vec![
+        "api".into(), "graphql".into(), "-f".into(), format!("query={query}"),
+        "-F".into(), format!("owner={owner}"), "-F".into(), format!("name={name}"),
+        "-F".into(), format!("number={number}"),
+    ];
+    if let Some(cursor) = cursor {
+        args.push("-f".into());
+        args.push(format!("endCursor={cursor}"));
+    }
+    args
+}
+
 /// Load a pull request and its changed files through the local `gh` CLI.
 /// Synchronous and read-only; wrap in `tauri::async_runtime::spawn_blocking`
 /// when exposing it as an async Tauri command.
@@ -220,6 +378,7 @@ pub fn load_github_review(repo: &str, number: u64) -> Result<GithubReview, Strin
     let files = load_github_file_metadata(repo, number)?;
     let comments_raw = run_gh(&pr_review_comments_args(repo, number))?;
     let comments = parse_pr_review_comments(&comments_raw)?;
+    let threads = load_github_threads(repo, number)?;
     let viewer_raw = run_gh(&["api".into(), "user".into()])?;
     let viewer: GithubViewer = serde_json::from_str(&viewer_raw)
         .map_err(|error| format!("invalid gh user response: {error}"))?;
@@ -236,6 +395,7 @@ pub fn load_github_review(repo: &str, number: u64) -> Result<GithubReview, Strin
         url: pr.url,
         files,
         comments,
+        threads,
         viewer: viewer.login,
     })
 }
@@ -586,6 +746,8 @@ fn parse_pr_review_comments(raw: &str) -> Result<Vec<GithubExistingComment>, Str
                 .into(),
                 author: comment.user.map(|user| user.login),
                 created_at: comment.created_at,
+                updated_at: comment.updated_at,
+                parent_id: comment.in_reply_to_id.map(|id| id.to_string()),
             })
         })
         .collect())
@@ -600,6 +762,21 @@ fn map_file_status(status: &str) -> &'static str {
         "changed" | "type-changed" => "type-changed",
         _ => "modified",
     }
+}
+
+pub fn reply_github_thread(repo: &str, number: u64, thread_id: &str, body: &str) -> Result<GithubThread, String> {
+    validate_target(repo, number)?;
+    if body.trim().is_empty() {
+        return Err("Reply body cannot be empty.".into());
+    }
+    let threads = load_github_threads(repo, number)?;
+    let thread = threads.iter().find(|thread| thread.id == thread_id)
+        .ok_or_else(|| "GitHub review thread was not found.".to_string())?;
+    let comment = thread.comments.last().ok_or_else(|| "Review thread has no replyable comment.".to_string())?;
+    let comment_id = comment.id.parse::<u64>().map_err(|_| "Invalid reply comment ID".to_string())?;
+    reply_review_comment(repo, number, comment_id, body)?;
+    load_github_threads(repo, number)?.into_iter().find(|thread| thread.id == thread_id)
+        .ok_or_else(|| "Reply was created but the refreshed thread was not found.".to_string())
 }
 
 pub fn update_github_comment(repo: &str, comment_id: u64, body: &str) -> Result<(), String> {
@@ -888,6 +1065,24 @@ mod tests {
     }
 
     #[test]
+    fn parses_nested_review_threads_and_reply_metadata() {
+        let page = parse_github_thread_page(r#"{
+            "data": { "repository": { "pullRequest": { "reviewThreads": {
+                "pageInfo": { "hasNextPage": false, "endCursor": null },
+                "nodes": [{ "id": "thread-1", "isResolved": false, "isOutdated": true, "comments": { "nodes": [
+                    { "databaseId": 10, "inReplyToId": null, "path": "src/a.ts", "side": "RIGHT", "line": 2, "originalLine": 2, "startLine": null, "startSide": null, "body": "Root", "author": { "login": "ada" }, "createdAt": "2026-01-01", "updatedAt": "2026-01-01" },
+                    { "databaseId": 11, "inReplyToId": 10, "path": "src/a.ts", "side": "RIGHT", "line": 2, "originalLine": 2, "startLine": null, "startSide": null, "body": "Reply", "author": { "login": "bob" }, "createdAt": "2026-01-02", "updatedAt": "2026-01-02" }
+                ] } }]
+            } } } }
+        }"#).unwrap();
+        assert_eq!(page.threads.len(), 1);
+        assert!(page.threads[0].outdated);
+        assert_eq!(page.threads[0].parent_id.as_deref(), Some("10"));
+        assert_eq!(page.threads[0].comments[1].parent_id.as_deref(), Some("10"));
+        assert_eq!(page.threads[0].comments[1].state, "outdated");
+    }
+
+    #[test]
     fn serializes_camel_case_review_contract() {
         let review = GithubReview {
             repo: "quak/db".into(),
@@ -908,6 +1103,7 @@ mod tests {
                 patch: None,
             }],
             comments: vec![],
+            threads: vec![],
             viewer: "octocat".into(),
         };
         let value = serde_json::to_value(&review).unwrap();

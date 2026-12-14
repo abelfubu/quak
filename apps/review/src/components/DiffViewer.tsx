@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createResource, createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import { Button, EmptyState, highlightCode, Icon, Spinner, Textarea } from "@quak/ui";
-import { commentAnchorIncludes, normalizeCommentAnchor, type ReviewComment, type ReviewCommentAnchor, type ReviewSide } from "@quak/review-core";
+import { commentAnchorIncludes, normalizeCommentAnchor, type ReviewComment, type ReviewCommentReply, type ReviewCommentAnchor, type ReviewSide } from "@quak/review-core";
 import { languageForPath, parseDiff, type DiffCell } from "../lib/diff";
 import { canManageReviewComment, useReviewWorkspace, type ReviewTab } from "../stores/review";
 import { rowOffsets, virtualRowRange } from "../lib/virtualRows";
@@ -129,20 +129,56 @@ function InlineCommentEditor(props: { onSave: () => void; onCancel: () => void }
   );
 }
 
-export function InlineCommentThread(props: { comment: ReviewComment; onEdit: (id: string) => void; onDelete: (id: string) => void }) {
+export function InlineCommentThread(props: { comment: ReviewComment; replies?: ReviewCommentReply[]; nested?: boolean; onEdit: (id: string) => void; onDelete: (id: string) => void }) {
   const ws = useReviewWorkspace();
   const manageable = () => canManageReviewComment(ws.active(), props.comment);
+  const replies = () => props.replies ?? [];
+  const thread = () => props.nested ? undefined : ws.active()?.threads.find((item) => item.parentId === props.comment.id || item.comments.some((comment) => comment.id === props.comment.id && !comment.parentId));
+  const status = () => thread()?.resolved ? "Resolved" : thread()?.outdated || props.comment.stale ? "Needs review" : props.comment.state === "pending" ? "Pending" : !thread() && props.comment.author ? `@${props.comment.author} · Submitted` : "Submitted";
   return (
-    <article class="review-comment" data-comment-id={props.comment.id} tabIndex={0} aria-label={`${props.comment.state} comment at line ${props.comment.line}`} title={props.comment.staleReason}>
-      <header><span>{commentLineLabel(props.comment)}</span><span class={`review-comment-pending ${props.comment.state}`}>{props.comment.state === "pending" ? (props.comment.stale ? "Needs review" : "Pending") : `${props.comment.author ? `@${props.comment.author} · ` : ""}${props.comment.state === "outdated" ? "Outdated" : "Submitted"}`}</span></header>
-      <p>{props.comment.body}</p>
-      <Show when={manageable()}>
-        <footer>
-          <Button variant="ghost" size="sm" onClick={() => props.onEdit(props.comment.id)}>Edit <kbd>e</kbd></Button>
-          <Button variant="ghost" size="sm" onClick={() => props.onDelete(props.comment.id)}>Delete <kbd>⇧⌫</kbd></Button>
-        </footer>
+    <>
+      <article class={`review-comment ${props.nested ? "review-reply" : ""}`} data-comment-id={props.comment.id} data-thread-id={thread()?.id} tabIndex={0} aria-label={`${status()} comment at line ${props.comment.line}`}>
+        <header>
+          <span>{props.nested ? (props.comment.author ? `@${props.comment.author}` : "Reply") : commentLineLabel(props.comment)}</span>
+          <span class={`review-comment-pending ${thread()?.resolved ? "resolved" : props.comment.state}`}>{status()}</span>
+        </header>
+        <div class="review-comment-meta">
+          <Show when={props.comment.author}><span>@{props.comment.author}</span></Show>
+          <Show when={props.comment.updatedAt ?? props.comment.createdAt}><time>{(props.comment.updatedAt ?? props.comment.createdAt)?.slice(0, 10)}</time></Show>
+          <Show when={!props.nested && replies().length}><span>{replies().length} {replies().length === 1 ? "reply" : "replies"}</span></Show>
+        </div>
+        <Show when={props.comment.staleReason}><p class="review-comment-error">{props.comment.staleReason}</p></Show>
+        <p>{props.comment.body}</p>
+        <Show when={manageable() || (thread() && !thread()!.resolved)}>
+          <footer>
+            <Show when={manageable()}>
+              <Button size="sm" variant="ghost" onClick={() => props.onEdit(props.comment.id)} disabled={!!props.comment.stale}>Edit <kbd>e</kbd></Button>
+              <Button size="sm" variant="ghost" onClick={() => props.onDelete(props.comment.id)}>Delete <kbd>⇧⌫</kbd></Button>
+            </Show>
+            <Show when={thread() && !thread()!.resolved}>
+              <Button size="sm" variant="ghost" onClick={() => ws.startReply(thread()!.id)}><Icon name="comment" size={12} /> Reply <kbd>r</kbd></Button>
+            </Show>
+          </footer>
+        </Show>
+      </article>
+      <Show when={!props.nested}>
+        <div class="review-thread-replies"><For each={replies()}>{(reply) => <InlineCommentThread comment={reply.comment} replies={reply.children} nested onEdit={props.onEdit} onDelete={props.onDelete} />}</For></div>
+        <Show when={thread() && ws.active()?.replyingThreadId === thread()!.id}>
+          <form class="review-reply-editor" onSubmit={(event) => { event.preventDefault(); void ws.replyToThread(); }}>
+            <Textarea label="Reply to thread" rows={3} value={ws.active()?.replyBody ?? ""} onInput={(event) => ws.setReplyBody(event.currentTarget.value)} onKeyDown={(event) => {
+              if (event.key === "Escape") { event.preventDefault(); ws.cancelReply(); }
+              if ((event.metaKey || event.ctrlKey) && event.key === "Enter") { event.preventDefault(); void ws.replyToThread(); }
+            }} autofocus />
+            <Show when={ws.active()?.replyError}><p class="review-comment-error" role="alert">{ws.active()?.replyError}</p></Show>
+            <div class="review-comment-actions">
+              <Button type="submit" size="sm" variant="primary" disabled={!ws.active()?.replyBody.trim() || ws.active()?.replySaving}>{ws.active()?.replySaving ? "Posting…" : "Post reply"}</Button>
+              <Button type="button" size="sm" variant="ghost" onClick={ws.cancelReply}>Cancel</Button>
+              <kbd>⌘↵</kbd>
+            </div>
+          </form>
+        </Show>
       </Show>
-    </article>
+    </>
   );
 }
 
@@ -349,11 +385,18 @@ export function DiffViewer(props: DiffViewerProps) {
     const cell = anchor.side === "LEFT" ? row.left : row.right;
     return cell?.line === anchor.line;
   };
-  const commentsForRow = (row: DiffRow, side?: ReviewSide) => comments().filter((comment) =>
-    comment.id !== editingCommentId() && (!side || comment.side === side) && matchesRow(comment, row)) ?? [];
+  const commentsForRow = (row: DiffRow, side?: ReviewSide): ReviewCommentReply[] => {
+    return ws.commentTrees().filter((node) => {
+      const comment = node.comment;
+      return comment.id !== editingCommentId() && (!side || comment.side === side) && matchesRow(comment, row);
+    });
+  }
   const editorForRow = (row: DiffRow, side?: ReviewSide) => {
     const target = commentTarget();
-    return !!target && (!side || target.side === side) && matchesRow(target, row);
+    return !!target && (!side || target.side === side) && (() => {
+      const cell = target.side === "LEFT" ? row.left : row.right;
+      return target.path === ws.selectedFile()?.path && cell?.line === target.line;
+    })();
   };
 
   return (
@@ -407,7 +450,7 @@ export function DiffViewer(props: DiffViewerProps) {
                           <Show when={editorForRow(row, side)}>
                             <InlineCommentEditor onSave={props.onSaveComment} onCancel={props.onCancelComment} />
                           </Show>
-                          <For each={commentsForRow(row, side)}>{(comment) => <InlineCommentThread comment={comment} onEdit={props.onEditComment} onDelete={props.onDeleteComment} />}</For>
+                          <For each={commentsForRow(row, side)}>{(comment) => <InlineCommentThread comment={comment.comment} replies={comment.children} onEdit={props.onEditComment} onDelete={props.onDeleteComment} />}</For>
                         </div>
                       </Show>
                     )}

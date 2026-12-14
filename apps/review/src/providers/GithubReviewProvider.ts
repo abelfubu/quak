@@ -10,6 +10,7 @@ import {
   type ReviewSource,
   type ReviewSubmission,
   type ReviewSubmissionResult,
+  type ReviewThread,
 } from "@quak/review-core";
 
 interface GithubFile {
@@ -38,12 +39,14 @@ interface GithubReview {
   headSha?: string;
   baseRef: string;
   url: string;
+  threads?: GithubThread[];
   files: GithubFile[];
   comments?: GithubExistingComment[];
 }
 
 interface GithubExistingComment {
   id: string;
+  parentId?: string;
   path: string;
   body: string;
   side: "LEFT" | "RIGHT";
@@ -53,6 +56,29 @@ interface GithubExistingComment {
   state: ReviewComment["state"];
   author?: string | null;
   createdAt?: string | null;
+  updatedAt?: string | null;
+}
+
+interface GithubThread {
+  id: string;
+  parentId?: string;
+  comments: NonNullable<GithubReview["comments"]>;
+  resolved?: boolean;
+  outdated?: boolean;
+}
+
+function normalizeThread(thread: GithubThread): ReviewThread {
+  return {
+    ...thread,
+    comments: thread.comments.map((comment) => ({
+      ...comment,
+      startLine: comment.startLine ?? undefined,
+      startSide: comment.startSide ?? undefined,
+      author: comment.author ?? undefined,
+      createdAt: comment.createdAt ?? undefined,
+      updatedAt: comment.updatedAt ?? undefined,
+    })),
+  };
 }
 
 export class GithubReviewProvider implements ReviewProvider {
@@ -83,7 +109,9 @@ export class GithubReviewProvider implements ReviewProvider {
         startSide: comment.startSide ?? undefined,
         author: comment.author ?? undefined,
         createdAt: comment.createdAt ?? undefined,
+        updatedAt: comment.updatedAt ?? undefined,
       })),
+      threads: (review.threads ?? []).map(normalizeThread),
       viewer: review.viewer,
       capabilities: { approve: true, requestChanges: true, submitComments: true },
       files: review.files.map((file) => ({
@@ -172,6 +200,17 @@ export class GithubReviewProvider implements ReviewProvider {
         comments,
       },
     });
+  }
+
+  async replyToThread(session: ReviewSession, threadId: string, body: string): Promise<ReviewThread> {
+    if (session.source.kind !== "github") throw new Error("Replies are supported only for GitHub reviews");
+    const thread = await invoke<GithubThread>("reply_github_thread", {
+      repo: session.source.repo,
+      number: session.source.pullRequest,
+      threadId,
+      body,
+    });
+    return normalizeThread(thread);
   }
 
   async updateComment(session: ReviewSession, commentId: string, body: string): Promise<void> {

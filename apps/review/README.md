@@ -6,6 +6,10 @@ Keyboard-first pull request review for GitHub and local coding agents.
 
 The initial PR request loads metadata without patches. GraphQL file pages contain up to 100 files and continue until the complete file tree is available. Selecting a file loads REST patch pages with `per_page=100`; the provider caches every scanned patch and cursor, so revisiting files does not repeat requests. REST patch pages preserve `previous_filename` for renames. Submitted review comments are still loaded during the initial PR request.
 
+## Comment threads and replies
+
+GitHub review threads use nested `ReviewCommentReply` values and retain reply counts, timestamps, resolved state, outdated state, and orphan comments whose parent was deleted. Threads load lazily through paginated GraphQL queries and merge into the existing review by thread ID. Focus a thread and press `r` to reply; `r` outside a thread refreshes the review, and `Shift+R` always refreshes. `Cmd+Enter` posts through the `in_reply_to` API. Failed replies keep their editor and body. Unsent replies persist in `quak.review.reply-drafts.v1` and restore with the workspace; successful or cancelled replies clear their draft. Other pending comments remain isolated during replies and refreshes.
+
 ## Safe refresh and outdated comments
 
 Refreshing compares the old and new patches for files with pending comments or an in-progress editor. An anchor moves only when its exact text and change kind still match or one unique candidate remains. Missing or ambiguous lines become **Needs review** without changing the comment body. Stale comments cannot be saved or submitted; delete and recreate them on the current diff. Submitted and GitHub-outdated comment states are never remapped locally. A refresh loads only the patches needed for anchor verification and invalidates stale file selections.

@@ -20,9 +20,9 @@ const HELP = [
   ["gg / G", "Go to first / last diff line"], ["v", "Start / stop visual selection"],
   ["h / l", "Switch old / new diff side"], ["Shift+H / Shift+L", "Previous / next review tab"], ["x", "Toggle viewed"], ["s", "Split / unified"],
   ["f", "Toggle file tree"], ["t", "Flat / folder file list"], ["i", "Toggle inspector"],
-  ["c", "Comment on selected line or range"], ["e", "Edit pending comment"],
+  ["c", "Comment on selected line or range"], ["e", "Edit pending comment"], ["r", "Reply to focused thread"],
   ["Shift+Backspace", "Delete pending comment"], ["Escape", "Cancel comment / clear selection"],
-  ["Ctrl+J / Ctrl+K", "Scroll diff"], ["R", "Refresh active review"], ["Cmd+W", "Close review tab"], ["Cmd+,", "Appearance settings"], ["Cmd+P", "Command palette"],
+  ["Ctrl+J / Ctrl+K", "Scroll diff"], ["Enter", "Open file and focus diff"], ["Shift+J / Shift+K", "Next / previous file"], ["r / Shift+R", "Reply to thread / refresh review"], ["Cmd+W", "Close review tab"], ["Cmd+,", "Appearance settings"], ["Cmd+P", "Command palette"],
 ];
 
 function sourceLabel(session: ReviewSession | undefined): string {
@@ -73,7 +73,11 @@ export default function App() {
       ...(capabilities?.requestChanges ? [{ value: "request-changes", label: "Request changes" }] : []),
     ];
   });
-  const allComments = createMemo(() => [...(active()?.session?.comments ?? []), ...(active()?.comments ?? [])]);
+  const allComments = createMemo(() => {
+    const tab = active();
+    const submitted = tab?.threads.length ? tab.threads.flatMap((thread) => thread.comments) : (tab?.session?.comments ?? []);
+    return [...submitted, ...(tab?.comments ?? [])];
+  });
   const fileComments = createMemo(() => allComments().filter((comment) => comment.path === active()?.selectedPath));
   createEffect(() => {
     if (ws.active()?.status === "ready") {
@@ -113,7 +117,7 @@ export default function App() {
     { id: "inspector", scope: "layout", icon: "view", title: "Toggle inspector", meta: "Layout", keys: "i", run: () => toggleInspector() },
     { id: "go-comment", scope: "review", icon: "comment", title: "Go to comment", meta: "Review", disabled: fileComments().length === 0, run: () => goToComment() },
     { id: "review-pending", scope: "review", icon: "check", title: "Review pending comments", meta: "Review", disabled: pendingCount() === 0, run: () => reviewPendingComments() },
-    { id: "refresh", scope: "review", icon: "refresh", title: "Refresh active review", meta: "Review", keys: "R", disabled: active()?.status !== "ready" || active()?.refreshing, run: () => { void ws.refreshActive(); } },
+    { id: "refresh", scope: "review", icon: "refresh", title: "Refresh active review", meta: "Review", keys: "r / Shift+R", disabled: active()?.status !== "ready" || active()?.refreshing, run: () => { void ws.refreshActive(); } },
     { id: "split", scope: "diff", icon: "columns", title: "Switch split / unified diff", meta: "Diff", keys: "s", run: toggleDiffMode },
     { id: "whitespace", scope: "diff", icon: "code", title: "Toggle whitespace changes", meta: "Diff", run: ws.toggleWhitespace },
     { id: "viewed", scope: "review", icon: "checkCircle", title: "Toggle viewed file", meta: "Review", keys: "x", run: () => ws.toggleViewed() },
@@ -286,6 +290,17 @@ export default function App() {
   }
   function cancelComment() { setVisualMode(false); ws.cancelComment(); focusDiffSelection(); }
   function selectReviewFile(path: string) { setVisualMode(false); ws.selectFile(path); }
+  function activateReviewFile(path: string) {
+    selectReviewFile(path);
+    focusDiffSelection();
+  }
+  function activateRelativeFile(delta: number) {
+    const files = active()?.session?.files ?? [];
+    if (files.length < 2) return;
+    const current = Math.max(0, files.findIndex((file) => file.path === active()?.selectedPath));
+    const next = files[(current + delta + files.length) % files.length];
+    activateReviewFile(next.path);
+  }
   function activateRelativeTab(delta: number) {
     const tabs = ws.state.tabs;
     if (tabs.length < 2) return;
@@ -327,6 +342,11 @@ export default function App() {
       activateRelativeTab(key === "h" ? -1 : 1);
       return;
     }
+    if (diffFocused && event.shiftKey && ["j", "k"].includes(key)) {
+      event.preventDefault();
+      activateRelativeFile(key === "j" ? 1 : -1);
+      return;
+    }
     if (gPending && key !== "g") clearGPending();
     if (diffFocused && key === "g") {
       event.preventDefault();
@@ -365,6 +385,11 @@ export default function App() {
     else if (key === "s") { event.preventDefault(); toggleDiffMode(); }
     else if (key === "c") { event.preventDefault(); setVisualMode(false); ws.startComment(); }
     else if (key === "e") { event.preventDefault(); editCommentAction(); }
+    else if (key === "r" && !event.shiftKey) {
+      const threadId = event.target instanceof HTMLElement ? event.target.closest<HTMLElement>("[data-thread-id]")?.dataset.threadId : undefined;
+      if (threadId) { event.preventDefault(); ws.startReply(threadId); }
+      else { event.preventDefault(); void ws.refreshActive(); }
+    }
     else if (key === "backspace" && event.shiftKey) { event.preventDefault(); deleteCommentAction(); }
     else if (key === "v" && diffFocused) {
       event.preventDefault();
@@ -375,7 +400,7 @@ export default function App() {
       }
     }
     else if (key === "x") { event.preventDefault(); ws.toggleViewed(); }
-    else if (key === "r") { event.preventDefault(); void ws.refreshActive(); }
+    else if (key === "r" && event.shiftKey) { event.preventDefault(); void ws.refreshActive(); }
     else if (key === "?") { event.preventDefault(); setHelp(true); }
   }
 
@@ -482,7 +507,7 @@ export default function App() {
                       <Button variant="ghost" size="sm" icon={flatFiles() ? "folder" : "list"} title={flatFiles() ? "Show folder tree" : "Show flat file list"} aria-label={flatFiles() ? "Show folder tree" : "Show flat file list"} aria-pressed={flatFiles()} onClick={() => setFlatFiles((value) => !value)} />
                     </div>
                     <div class="review-files-meta"><span>Reviewed {viewedCount()}/{tab().session?.files.length}</span><span>{viewedCount()}/{tab().session?.files.length} ✓</span></div>
-                    <div class="review-file-scroll"><ReviewFileTree flat={flatFiles()} reviewId={tab().id} files={tab().session?.files ?? []} filter={tab().filter} selectedPath={tab().selectedPath} expandedIds={tab().expanded} onExpandedChange={(ids) => ws.setExpanded(new Set(ids))} onSelectFile={(file) => selectReviewFile(file.path)} onActivateFile={(file) => selectReviewFile(file.path)} ref={(element) => { tree = element; }} /></div>
+                    <div class="review-file-scroll"><ReviewFileTree flat={flatFiles()} reviewId={tab().id} files={tab().session?.files ?? []} filter={tab().filter} selectedPath={tab().selectedPath} expandedIds={tab().expanded} onExpandedChange={(ids) => ws.setExpanded(new Set(ids))} onSelectFile={(file) => selectReviewFile(file.path)} onActivateFile={(file) => activateReviewFile(file.path)} ref={(element) => { tree = element; }} /></div>
                   </aside>
                 </Show>
                 <div class="review-diff-focus" ref={diff} tabIndex={-1} aria-label="Diff viewer">

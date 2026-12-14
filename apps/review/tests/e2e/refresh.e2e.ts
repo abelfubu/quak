@@ -36,7 +36,7 @@ test("marks a pending comment stale after refresh and prevents submission", asyn
   await commentInput.press("Control+Enter");
   await expect(page.locator(".review-comment")).toContainText("Check this");
 
-  await page.keyboard.press("r");
+  await page.keyboard.press("Shift+r");
   await expect.poll(() => page.evaluate(() => document.querySelector(".review-statusbar")?.textContent)).toContain("NORMAL");
   await page.keyboard.press("i");
   await expect(page.getByLabel("Review inspector").locator(".review-comment-pending")).toHaveText("Needs review");
