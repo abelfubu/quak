@@ -17,12 +17,12 @@ test("closes the source dialog and shows loading while a deep link opens a new d
     (window as any).__TAURI_INTERNALS__ = {
       transformCallback: (callback: unknown) => callback,
       invoke: async (command: string, args?: any) => {
-        if (command === "plugin:deep-link|get_current") return null;
+        if (command === "plugin:deep-link|get_current") return (window as any).__coldDeepLink || sessionStorage.getItem("__coldDeepLink") === "true" ? ["quak://review/open?source=github&repo=cli/cli&pr=123"] : null;
         if (command === "plugin:event|listen") return 1;
         if (command === "plugin:event|unlisten") return null;
         if (command === "load_appearance_settings") return { theme: "dark", colorTheme: "github", primaryColor: null };
         if (command === "load_github_review") {
-          if ((window as any).__deepLinkLoading) await new Promise((resolve) => { (window as any).__resolveDeepLink = resolve; });
+          if ((window as any).__deepLinkLoading || sessionStorage.getItem("__deepLinkLoading") === "true") await new Promise((resolve) => { (window as any).__resolveDeepLink = resolve; });
           const number = args?.number ?? 122;
           return {
             repo: "cli/cli", number, title: `Interactive PR ${number}`, body: "Review fixture", author: "octocat", viewer: "octocat",
@@ -49,6 +49,16 @@ test("closes the source dialog and shows loading while a deep link opens a new d
   await page.evaluate(() => { (window as any).__resolveDeepLink?.(); });
   await expect(page.getByRole("tab", { name: /#123 · Interactive PR 123/ })).toBeVisible();
   await expect(page.locator(".review-loading")).toHaveCount(0);
+  await page.evaluate(() => {
+    localStorage.clear();
+    sessionStorage.setItem("__coldDeepLink", "true");
+    sessionStorage.setItem("__deepLinkLoading", "true");
+  });
+  await page.reload();
+  await expect(page.getByRole("dialog", { name: "Open GitHub pull request" })).toHaveCount(0);
+  await expect(page.locator(".review-loading")).toBeVisible();
+  await page.evaluate(() => { (window as any).__resolveDeepLink?.(); });
+  await expect(page.getByRole("tab", { name: /#123 · Interactive PR 123/ })).toBeVisible();
 });
 
 test("loads a review, renders the mockup, and supports review shortcuts", async ({ page }) => {
@@ -397,6 +407,20 @@ test("loads a review, renders the mockup, and supports review shortcuts", async 
   await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest(".review-diff-focus"))).toBe(true);
   await page.keyboard.press("Shift+k");
   await expect(page.locator(".diff-file-name code")).toHaveText("src/stores/review.ts");
+  for (let index = 0; index < 2; index++) {
+    await page.keyboard.press("Shift+j");
+    await expect(page.locator(".diff-file-name code")).toHaveText("README.md");
+    await page.keyboard.press("Shift+j");
+    await expect(page.locator(".diff-file-name code")).toHaveText("src/components/Review.tsx");
+    await page.keyboard.press("Shift+j");
+    await expect(page.locator(".diff-file-name code")).toHaveText("src/stores/review.ts");
+    await page.keyboard.press("Shift+k");
+    await expect(page.locator(".diff-file-name code")).toHaveText("src/components/Review.tsx");
+    await page.keyboard.press("Shift+k");
+    await expect(page.locator(".diff-file-name code")).toHaveText("README.md");
+    await page.keyboard.press("Shift+k");
+    await expect(page.locator(".diff-file-name code")).toHaveText("src/stores/review.ts");
+  }
 
   await page.keyboard.press("Control+o");
   await page.getByRole("textbox", { name: "Pull request", exact: true }).fill("other/repo#456");

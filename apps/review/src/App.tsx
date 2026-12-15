@@ -46,7 +46,7 @@ function hasUnsavedReview(tab: ReviewTab) {
 export default function App() {
   const appearance = createReviewAppearance();
   const ws = useReviewWorkspace();
-  const [openDialog, setOpenDialog] = createSignal(ws.state.tabs.length === 0);
+  const [openDialog, setOpenDialog] = createSignal(false);
   const [sourceInput, setSourceInput] = createSignal("");
   const [sourceError, setSourceError] = createSignal("");
   const flatFiles = () => active()?.flatFiles ?? false;
@@ -303,6 +303,7 @@ export default function App() {
   function selectReviewFile(path: string) { setVisualMode(false); ws.selectFile(path); }
   function activateReviewFile(path: string) {
     selectReviewFile(path);
+    diff?.focus({ preventScroll: true });
     focusDiffSelection();
   }
   function activateRelativeFile(delta: number) {
@@ -438,6 +439,7 @@ export default function App() {
 
   onMount(() => {
     ws.restore();
+    if (!("__TAURI_INTERNALS__" in window) && ws.state.tabs.length === 0) setOpenDialog(true);
     window.addEventListener("keydown", onKeyDown, true);
     agentRefreshTimer = window.setInterval(() => {
       if (document.visibilityState !== "visible" || active()?.session?.source.kind !== "agent") return;
@@ -457,7 +459,8 @@ export default function App() {
         unlisten = await onOpenUrl((urls) => urls.forEach(queueDeepLink));
         if (disposed) { unlisten(); return; }
         const initial = await getCurrent();
-        initial?.forEach(queueDeepLink);
+        if (initial?.length) initial.forEach(queueDeepLink);
+        else if (!disposed && ws.state.tabs.length === 0) setOpenDialog(true);
       })().catch((error: unknown) => {
         setSourceError(`Deep link setup: ${String(error)}`);
         setOpenDialog(true);
