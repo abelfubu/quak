@@ -14,13 +14,14 @@ test("casks have pinned versions, arm64, and Homebrew-managed upgrades", () => {
     assert.doesNotMatch(cask, /auto_updates/);
     assert.match(cask, /depends_on arch: :arm64/);
     assert.match(cask, /depends_on macos: :monterey/);
-    assert.match(cask, /license "MIT"/);
+    assert.doesNotMatch(cask, /license "MIT"/);
     assert.match(cask, /abelfubu\/quak\/releases\/download/);
   }
 });
 test("CLI formula pins the release asset and declares Node", () => {
   const formula = renderFormula("0.1.0-beta.1", "b".repeat(64));
-  assert.match(formula, /url .*\/quak"/);
+  assert.match(formula, /url .*\/v0\.1\.0-beta\.1\/quak"/);
+  assert.match(formula, /license "MIT"/);
   assert.match(formula, /depends_on "node"/);
   assert.match(formula, /bin.install "quak"/);
   assert.match(formula, /assert_match version.to_s/);
