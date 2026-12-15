@@ -418,6 +418,8 @@ export default function App() {
   function queueDeepLink(raw: string) {
     deepLinkQueue = deepLinkQueue.then(async () => {
       try {
+        setSourceError("");
+        setOpenDialog(false);
         await ws.openDeepLink(raw);
         if (ws.active()?.status === "ready") {
           setSourceError("");

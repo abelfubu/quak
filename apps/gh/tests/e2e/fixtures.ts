@@ -36,6 +36,21 @@ export async function installGhMock(page: Page) {
     const readyIds = new Set<string>();
     let appearanceSettings = { theme: "system", colorTheme: "github", primaryColor: null };
     (window as any).__GH_CALLS__ = calls;
+    const realPrFields = (pr: any) => {
+      const real = (window as any).__GH_REAL_11481__;
+      if (!real || pr.id !== first.id) return {};
+      const checks = real.statusCheckRollup.filter((check: any) => check.conclusion !== "SKIPPED");
+      const failed = checks.filter((check: any) => ["FAILURE", "TIMED_OUT", "ACTION_REQUIRED"].includes(check.conclusion)).length;
+      const running = checks.filter((check: any) => check.status !== "COMPLETED").length;
+      const cancelled = checks.filter((check: any) => ["CANCELLED", "STARTUP_FAILURE"].includes(check.conclusion)).length;
+      return {
+        id: "nomoapp/nomo-server-app#11481", repo: "nomoapp/nomo-server-app", number: real.number,
+        title: real.title, isDraft: real.isDraft,
+        checks: failed ? "FAILURE" : running ? "PENDING" : "SUCCESS",
+        checkCounts: { passed: checks.length - failed - running - cancelled, failed, running, cancelled, total: checks.length },
+        url: "https://github.com/nomoapp/nomo-server-app/pull/11481",
+      };
+    };
     (window as any).__TAURI_INTERNALS__ = {
       transformCallback: (fn: unknown) => { void fn; return 0; },
       invoke: async (cmd: string, args: any) => {
@@ -82,7 +97,7 @@ export async function installGhMock(page: Page) {
                 { name: "Stale running check", status: "in_progress", conclusion: null },
               ] } : {}),
               unresolvedThreads: (window as any).__GH_ALLOW_MERGE__ && pr.id === first.id ? 0 : pr.unresolvedThreads,
-              repo: (window as any).__GH_STACKED_VIEW__ && pr.id === second.id ? first.repo : pr.repo, id: (window as any).__GH_STACKED_VIEW__ && pr.id === second.id ? `${first.repo}#${pr.number}` : pr.id, baseRef: (window as any).__GH_STACKED_VIEW__ && pr.id === second.id ? first.headRef : pr.baseRef, isDraft: (window as any).__GH_FORCE_DRAFT__ || (readyIds.has(pr.id) ? false : pr.isDraft), sectionIds: activeQueries.map(([id]) => id) })),
+              repo: (window as any).__GH_STACKED_VIEW__ && pr.id === second.id ? first.repo : pr.repo, id: (window as any).__GH_STACKED_VIEW__ && pr.id === second.id ? `${first.repo}#${pr.number}` : pr.id, baseRef: (window as any).__GH_STACKED_VIEW__ && pr.id === second.id ? first.headRef : pr.baseRef, isDraft: (window as any).__GH_FORCE_DRAFT__ || (readyIds.has(pr.id) ? false : pr.isDraft), ...realPrFields(pr), sectionIds: activeQueries.map(([id]) => id) })),
             sections: queries.map(([id, label]) => ({ id, label, count: failedIds.has(id) ? 0 : 2, failed: failedIds.has(id), error: failedIds.has(id) ? "Review queue unavailable" : null })),
           };
         }

@@ -125,6 +125,8 @@ struct BasicPr {
     repository: Repository,
     #[serde(default)]
     author: Option<Author>,
+    #[serde(default)]
+    commits: Commits,
 }
 
 impl BasicPr {
@@ -156,7 +158,7 @@ impl BasicPr {
             latest_opinionated_reviews: Reviews::default(),
             labels: Labels::default(),
             comments: Comments::default(),
-            commits: Commits::default(),
+            commits: self.commits,
         }
     }
 }
@@ -533,6 +535,7 @@ const SEARCH_QUERY: &str = r#"query SearchPRs($q: String!) {
       number title url state isDraft createdAt updatedAt
       repository { nameWithOwner }
       author { login }
+      commits(last: 1) { nodes { commit { statusCheckRollup { state contexts { checkRunCountsByState { state count } statusContextCountsByState { state count } } } } } }
     } }
   }
 }"#;
@@ -930,6 +933,17 @@ async fn search_basic(query: &str) -> Result<Vec<BasicPr>, String> {
         .unwrap_or_default())
 }
 
+fn search_checks(basic: &BasicPr) -> Option<(String, CheckCounts)> {
+    let commit = basic.commits.nodes.last()?;
+    let checks = commit
+        .commit
+        .status_check_rollup
+        .as_ref()
+        .and_then(|rollup| rollup.state.clone())
+        .unwrap_or_default();
+    Some((checks, check_counts(Some(commit))))
+}
+
 fn pr_key(pr: &BasicPr) -> String {
     format!("{}#{}", pr.repository.name_with_owner, pr.number)
 }
@@ -1059,6 +1073,7 @@ pub async fn search_prs(
         }
         for basic in basic_prs {
             let key = pr_key(&basic);
+            let search_checks = search_checks(&basic);
             let details = detail_cache
                 .get(&key)
                 .filter(|(updated_at, _)| updated_at == &basic.updated_at)
@@ -1071,6 +1086,10 @@ pub async fn search_prs(
                 }
                 None => basic.into_graph_pr().into_pull_request(),
             };
+            if let Some((checks, check_counts)) = search_checks {
+                pr.checks = checks;
+                pr.check_counts = check_counts;
+            }
             if let Some(existing) = found.get_mut(&pr.id) {
                 if !existing.section_ids.contains(&id) {
                     existing.section_ids.push(id.clone());
@@ -1910,6 +1929,7 @@ mod tests {
             author: Some(Author {
                 login: "ada".into(),
             }),
+            commits: Commits::default(),
         };
         let one = basic(1);
         let two = basic(2);
@@ -1927,6 +1947,36 @@ mod tests {
         assert!(cache_entry_fresh(&cache, "acme/widgets#1", "2026-01-02", false));
         assert!(!cache_entry_fresh(&cache, "acme/widgets#1", "2026-01-02", true));
         assert!(!cache_entry_fresh(&cache, "acme/widgets#1", "2026-01-03", false));
+    }
+
+    #[test]
+    fn search_metadata_refreshes_checks_without_pr_updated_at_change() {
+        let basic: BasicPr = serde_json::from_value(serde_json::json!({
+            "number": 11481,
+            "title": "Payment methods",
+            "url": "https://example.test/pr/11481",
+            "state": "OPEN",
+            "createdAt": "2026-01-01",
+            "updatedAt": "2026-01-02",
+            "repository": { "nameWithOwner": "nomoapp/nomo-server-app" },
+            "commits": { "nodes": [{ "commit": { "statusCheckRollup": {
+                "state": "FAILURE",
+                "contexts": {
+                    "checkRunCountsByState": [
+                        { "state": "SUCCESS", "count": 37 },
+                        { "state": "FAILURE", "count": 1 },
+                        { "state": "SKIPPED", "count": 26 }
+                    ],
+                    "statusContextCountsByState": []
+                }
+            } } }] }
+        })).unwrap();
+        let (checks, counts) = search_checks(&basic).unwrap();
+        assert_eq!(checks, "FAILURE");
+        assert_eq!(counts.failed, 1);
+        assert_eq!(counts.passed, 37);
+        assert_eq!(counts.total, 38);
+        assert!(SEARCH_QUERY.contains("checkRunCountsByState"));
     }
 
     #[test]

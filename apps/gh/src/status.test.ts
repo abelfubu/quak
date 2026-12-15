@@ -18,6 +18,8 @@ describe("old gh-inbox status priority", () => {
     expect(resolvePrStatus(pr({ isDraft: true }), false).text).toBe("Draft");
     expect(resolvePrStatus(pr({ mergeable: "CONFLICTING" }), false).text).toBe("Conflicts");
     expect(resolvePrStatus(pr({ checkCounts: { passed: 1, failed: 2, running: 1, cancelled: 0, total: 4 } }), false).text).toBe("2 checks failing");
+    expect(resolvePrStatus(pr({ isDraft: true, checkCounts: { passed: 37, failed: 1, running: 0, cancelled: 0, total: 38 } }), false).text).toBe("1 check failing");
+    expect(resolvePrStatus(pr({ checks: "PENDING", checkCounts: { passed: 37, failed: 1, running: 0, cancelled: 0, total: 38 } }), false).showCi).toBe(true);
     expect(resolvePrStatus(pr({ checkCounts: { passed: 1, failed: 0, running: 2, cancelled: 0, total: 3 } }), false).text).toBe("CI running");
   });
 

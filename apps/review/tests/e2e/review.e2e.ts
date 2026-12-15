@@ -12,6 +12,45 @@ const patch = [
   "+}",
 ].join("\n");
 
+test("closes the source dialog and shows loading while a deep link opens a new diff", async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as any).__TAURI_INTERNALS__ = {
+      transformCallback: (callback: unknown) => callback,
+      invoke: async (command: string, args?: any) => {
+        if (command === "plugin:deep-link|get_current") return null;
+        if (command === "plugin:event|listen") return 1;
+        if (command === "plugin:event|unlisten") return null;
+        if (command === "load_appearance_settings") return { theme: "dark", colorTheme: "github", primaryColor: null };
+        if (command === "load_github_review") {
+          if ((window as any).__deepLinkLoading) await new Promise((resolve) => { (window as any).__resolveDeepLink = resolve; });
+          const number = args?.number ?? 122;
+          return {
+            repo: "cli/cli", number, title: `Interactive PR ${number}`, body: "Review fixture", author: "octocat", viewer: "octocat",
+            headRef: "feature/review", headSha: `sha-${number}`, baseRef: "main", url: `https://github.com/cli/cli/pull/${number}`, comments: [],
+            files: [{ path: "src/review.ts", oldPath: undefined, status: "modified", additions: 1, deletions: 0, patch: "@@ -1 +1 @@\n-old\n+new" }],
+          };
+        }
+        throw new Error(`Unexpected command: ${command}`);
+      },
+    };
+  });
+  await page.goto("/");
+  await page.getByRole("textbox", { name: "Pull request", exact: true }).fill("cli/cli#122");
+  await page.locator(".review-open-form").getByRole("button", { name: "Open review" }).click();
+  await expect(page.getByRole("tab", { name: /#122 · Interactive PR 122/ })).toBeVisible();
+  await page.keyboard.press("Meta+o");
+  const dialog = page.getByRole("dialog", { name: "Open GitHub pull request" });
+  await expect(dialog).toBeVisible();
+  await page.evaluate(() => { (window as any).__deepLinkLoading = true; });
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("quak:deep-link", { detail: "quak://review/open?source=github&repo=cli/cli&pr=123" })));
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator(".review-loading")).toBeVisible();
+  await expect(page.getByText("Loading review…", { exact: true })).toBeVisible();
+  await page.evaluate(() => { (window as any).__resolveDeepLink?.(); });
+  await expect(page.getByRole("tab", { name: /#123 · Interactive PR 123/ })).toBeVisible();
+  await expect(page.locator(".review-loading")).toHaveCount(0);
+});
+
 test("loads a review, renders the mockup, and supports review shortcuts", async ({ page }) => {
   await page.addInitScript(({ reviewPatch }) => {
     let appearanceSettings = { theme: "dark", colorTheme: "github", primaryColor: null as string | null };

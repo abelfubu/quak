@@ -127,7 +127,7 @@ export default function App() {
   const currentSection = createMemo(() => sections().find((section) => section.id === sectionId()) ?? sections()[0]);
   const statusFor = (pr: PullRequest) => {
  const status = resolvePrStatus(pr, currentSection().queries.some((query) => query.includes("review-requested:")));
- return checksRunning(pr) ? { ...status, icon: "refresh" as const } : status;
+ return pr.checkCounts.failed > 0 ? status : checksRunning(pr) ? { ...status, icon: "refresh" as const } : status;
  };
   const visiblePrs = createMemo(() => filterPullRequests(prs(), currentSection().id, filter()));
   const stackedGroups = createMemo(() => buildPrStacks(visiblePrs()));
@@ -801,7 +801,7 @@ export default function App() {
                               </span>
                               <span class="gh-pr-status">
                                 <span class={`gh-pr-review ${statusFor(pr).tone} ${checksRunning(pr) ? "running" : ""}`} title={pr.approvedBy.length ? `Approved by ${pr.approvedBy.join(", ")}` : undefined}><Show when={!checksRunning(pr)}><Icon name={statusFor(pr).icon} size={13} /></Show>{statusFor(pr).text}</span>
-                                <Show when={statusFor(pr).showCi || checksRunning(pr)}><span class="gh-pr-ci"><Show when={checksRunning(pr)}><Icon name="refresh" size={11} class="gh-ci-spinner" /></Show>{pr.checkCounts.passed}/{pr.checkCounts.total} CI</span></Show>
+                                <Show when={pr.checkCounts.total > 0}><span class={`gh-pr-ci ${pr.checkCounts.failed > 0 ? "failed" : checksRunning(pr) ? "running" : "passed"}`}><Show when={checksRunning(pr)}><Icon name="refresh" size={11} class="gh-ci-spinner" /></Show>{pr.checkCounts.passed}/{pr.checkCounts.total} CI</span></Show>
                               </span>
                             </button>
                           )}

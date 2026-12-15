@@ -16,6 +16,8 @@ test("loads YAML sections, grouped PRs, navigation, filtering, and preview", asy
   const previewWidth = await page.locator(".gh-preview").evaluate((element) => element.getBoundingClientRect().width);
   const appWidth = await page.locator(".gh-app").evaluate((element) => element.getBoundingClientRect().width);
   expect(previewWidth).toBe(appWidth / 2);
+  await expect(page.locator(".gh-pr-title").first()).toHaveCSS("font-family", /Geist Mono/);
+  await expect(page.locator(".gh-preview-title h1")).toHaveCSS("font-family", /Geist Mono/);
   await expect(page.locator(".gh-preview-stats")).toHaveCSS("grid-template-columns", /.+ .+ .+/);
   await expect(page.locator(".gh-quick-actions")).toHaveCount(0);
   const openReview = page.getByRole("button", { name: "Open in quak review", exact: true });

@@ -56,12 +56,12 @@ button { color: inherit; }
 }
 .gh-pr-main { min-width: 0; display: flex; flex-direction: column; gap: 5px; }
 .gh-pr-heading { min-width: 0; display: flex; align-items: center; gap: 8px; }
-.gh-pr-icon { color: var(--primary); display: flex; flex: none; }
+.gh-pr-icon { color: var(--success); display: flex; flex: none; }
 .gh-pr-icon.draft { color: var(--on-surface-variant); }
-.gh-pr-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--on-surface); font: 500 13px/18px var(--font-sans); }
+.gh-pr-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--on-surface); font: 500 13px/18px var(--font-mono); }
 .gh-pr-title em { flex: none; margin-left: 6px; color: var(--on-surface-variant); font: normal 10px var(--font-mono); }
 .gh-pr-meta { min-width: 0; display: flex; align-items: center; gap: 8px; padding-left: 24px; overflow: hidden; white-space: nowrap; color: var(--on-surface-variant); }
-.gh-pr-number { color: var(--on-surface-variant); font-variant-numeric: tabular-nums; }
+.gh-pr-number { color: var(--primary); font-variant-numeric: tabular-nums; }
 .gh-pr-author { overflow: hidden; text-overflow: ellipsis; }
 .gh-pr-age { flex: none; }
 .gh-pr-status { display: flex; flex-direction: column; align-items: flex-end; justify-content: center; gap: 5px; white-space: nowrap; font: 11px/14px var(--font-mono); }
@@ -101,6 +101,9 @@ button { color: inherit; }
 @keyframes gh-ci-spin { to { transform: rotate(360deg); } }
 .gh-ci-spinner, .gh-pr-review.running .icon { animation-name: gh-ci-spin; animation-duration: 1s; animation-timing-function: linear; animation-iteration-count: infinite; color: var(--warning); transform-origin: center; }
 .gh-pr-ci, .gh-check-status { display: inline-flex; align-items: center; gap: 5px; }
+.gh-pr-ci.failed { color: var(--danger); }
+.gh-pr-ci.running { color: var(--warning); }
+.gh-pr-ci.passed { color: var(--success); }
 @media (prefers-reduced-motion: reduce) { .gh-ci-spinner, .gh-pr-review.running .icon { animation: none; } }
 
 .gh-preview-section { display: flex; flex-direction: column; gap: 8px; }
