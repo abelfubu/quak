@@ -38,8 +38,6 @@ export function renderCask(app: (typeof APPS)[number], version: string, sha: str
   desc "${app.description}"
   homepage "https://github.com/${repository}"
 
-  license "MIT"
-
   depends_on arch: :arm64
   depends_on macos: :monterey
 
@@ -51,7 +49,7 @@ export function renderFormula(version: string, sha: string, repository = RELEASE
   return `class Quak < Formula
   desc "Command-line launcher for the Quak macOS apps"
   homepage "https://github.com/${repository}"
-  url "https://github.com/${repository}/releases/download/v#{version}/quak"
+  url "https://github.com/${repository}/releases/download/v${version}/quak"
   version "${version}"
   sha256 "${sha}"
   license "MIT"

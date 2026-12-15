@@ -56,7 +56,12 @@ jobs:
       - name: Create GitHub prerelease
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "v$VERSION" ".dist/release-$VERSION"/* --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "Quak v$VERSION" --notes "Unsigned macOS Apple Silicon beta. Requires macOS Monterey or later. quak gh and quak review require gh and gh auth login." --prerelease
+        run: |
+          if gh release view "v$VERSION" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload "v$VERSION" ".dist/release-$VERSION"/* --repo "${{ github.repository }}" --clobber
+          else
+            gh release create "v$VERSION" ".dist/release-$VERSION"/* --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "Quak v$VERSION" --notes "Unsigned macOS Apple Silicon beta. Requires macOS Monterey or later. quak gh and quak review require gh and gh auth login." --prerelease
+          fi
       - name: Verify public assets and publish Homebrew tap
         env:
           GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
