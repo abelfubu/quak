@@ -275,14 +275,14 @@ describe("comment draft storage helpers", () => {
 
   it("prunes the oldest inline drafts beyond 2000", () => {
     const storage = memoryStorage();
-    for (let i = 0; i < MAX_INLINE_DRAFTS + 25; i++) {
-      saveCommentDraft(storage, draft({
-        id: `d${i}`,
-        number: i % 2 === 0 ? 7 : 8,
-        createdAt: i,
-        updatedAt: i,
-      }));
-    }
+    const seeded = Array.from({ length: MAX_INLINE_DRAFTS + 24 }, (_, i) => draft({
+      id: `d${i}`, number: i % 2 === 0 ? 7 : 8, createdAt: i, updatedAt: i,
+    }));
+    storage.data[COMMENT_DRAFTS_STORAGE_KEY] = JSON.stringify({
+      "quak/db#7": seeded.filter((item) => item.number === 7),
+      "quak/db#8": seeded.filter((item) => item.number === 8),
+    });
+    saveCommentDraft(storage, draft({ id: `d${MAX_INLINE_DRAFTS + 24}`, number: 7, createdAt: MAX_INLINE_DRAFTS + 24, updatedAt: MAX_INLINE_DRAFTS + 24 }));
     const loaded = readCommentDrafts(storage);
     const all = [...getCommentDraftsForPr(loaded, "quak/db", 7), ...getCommentDraftsForPr(loaded, "quak/db", 8)];
     expect(all).toHaveLength(MAX_INLINE_DRAFTS);
