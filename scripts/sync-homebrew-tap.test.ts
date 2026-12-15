@@ -23,6 +23,8 @@ test("CLI formula pins the release asset and declares Node", () => {
   const formula = renderFormula("0.1.0-beta.1", "b".repeat(64));
   assert.match(formula, /url .*\/v0\.1\.0-beta\.1\/quak"/);
   assert.match(formula, /license "MIT"/);
+  assert.match(formula, /resource "quakdb"/);
+  assert.match(formula, /bin.install "quakdb"/);
   assert.match(formula, /depends_on "node"/);
   assert.match(formula, /bin.install "quak"/);
   assert.match(formula, /assert_match version.to_s/);

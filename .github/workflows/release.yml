@@ -51,6 +51,8 @@ jobs:
         run: pnpm --filter @quak/gh exec tauri build --bundles dmg
       - name: Build quak review
         run: pnpm --filter @quak/review exec tauri build --bundles dmg
+      - name: Build quakdb headless CLI
+        run: cargo build --release --manifest-path apps/db/src-tauri/Cargo.toml --bin quakdb
       - name: Collect normalized release assets
         run: node --experimental-strip-types scripts/collect-release.ts "$VERSION"
       - name: Create GitHub prerelease

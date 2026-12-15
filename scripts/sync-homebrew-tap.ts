@@ -45,7 +45,7 @@ export function renderCask(app: (typeof APPS)[number], version: string, sha: str
 end
 `;
 }
-export function renderFormula(version: string, sha: string, repository = RELEASE_REPOSITORY) {
+export function renderFormula(version: string, sha: string, quakdbSha = sha, repository = RELEASE_REPOSITORY) {
   return `class Quak < Formula
   desc "Command-line launcher for the Quak macOS apps"
   homepage "https://github.com/${repository}"
@@ -57,12 +57,19 @@ export function renderFormula(version: string, sha: string, repository = RELEASE
   depends_on :macos
   depends_on "node"
 
+  resource "quakdb" do
+    url "https://github.com/${repository}/releases/download/v${version}/quakdb"
+    sha256 "${quakdbSha}"
+  end
+
   def install
     bin.install "quak"
+    resource("quakdb").stage { bin.install "quakdb" }
   end
 
   test do
     assert_match version.to_s, shell_output("#{bin}/quak version")
+    assert_match "Query quak-db connections", shell_output("#{bin}/quakdb --help")
   end
 end
 `;
@@ -88,9 +95,11 @@ export function syncExistingCasks(releaseDir: string) {
   }
   const cli = join(releaseDir, "quak");
   const cliSha = sha(cli);
+  const quakdb = join(releaseDir, "quakdb");
+  const quakdbSha = sha(quakdb);
   mkdirSync(FORMULAS, { recursive: true });
-  writeFileSync(join(FORMULAS, "quak.rb"), renderFormula(version, cliSha));
-  checksums += `${cliSha}  quak\n`;
+  writeFileSync(join(FORMULAS, "quak.rb"), renderFormula(version, cliSha, quakdbSha));
+  checksums += `${cliSha}  quak\n${quakdbSha}  quakdb\n`;
   return checksums;
 }
 function packageAudit() {
@@ -114,9 +123,10 @@ function publicAsset(releaseRepository: string, version: string, name: string) {
   if (response !== "200") throw new Error(`Missing or inaccessible release asset: ${name}`);
 }
 function download(releaseRepository: string, version: string, target: string) {
-  execFileSync("gh", ["release", "download", `v${version}`, "--repo", releaseRepository, "--pattern", "*_aarch64.dmg", "--pattern", "quak", "--dir", target, "--clobber"], { stdio: "inherit" });
+  execFileSync("gh", ["release", "download", `v${version}`, "--repo", releaseRepository, "--pattern", "*_aarch64.dmg", "--pattern", "quak", "--pattern", "quakdb", "--dir", target, "--clobber"], { stdio: "inherit" });
   for (const app of APPS) publicAsset(releaseRepository, version, asset(app.file, version));
   publicAsset(releaseRepository, version, "quak");
+  publicAsset(releaseRepository, version, "quakdb");
 }
 function publishTap(checksums: string, version: string) {
   const target = join(ROOT, ".dist", "homebrew-tap");
