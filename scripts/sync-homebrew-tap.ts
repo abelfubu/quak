@@ -116,7 +116,7 @@ function publicAsset(releaseRepository: string, version: string, name: string) {
   if (response !== "200") throw new Error(`Missing or inaccessible release asset: ${name}`);
 }
 function download(releaseRepository: string, version: string, target: string) {
-  execFileSync("gh", ["release", "download", `v${version}`, "--repo", releaseRepository, "--pattern", "*_aarch64.dmg", "--pattern", "quak", "--dir", target], { stdio: "inherit" });
+  execFileSync("gh", ["release", "download", `v${version}`, "--repo", releaseRepository, "--pattern", "*_aarch64.dmg", "--pattern", "quak", "--dir", target, "--clobber"], { stdio: "inherit" });
   for (const app of APPS) publicAsset(releaseRepository, version, asset(app.file, version));
   publicAsset(releaseRepository, version, "quak");
 }
