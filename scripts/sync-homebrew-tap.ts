@@ -5,9 +5,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const APPS = [
-  { cask: "quak-db", file: "quak-db", name: "quak db", bundle: "quak db.app", description: "Keyboard-first PostgreSQL client" },
-  { cask: "quak-gh", file: "quak-gh", name: "quak gh", bundle: "quak gh.app", description: "Keyboard-first GitHub inbox" },
-  { cask: "quak-review", file: "quak-review", name: "quak review", bundle: "quak review.app", description: "Keyboard-first GitHub and agent review" },
+  { cask: "quak-db", file: "quak-db", name: "quak db", bundle: "quak-db.app", description: "Keyboard-first PostgreSQL client" },
+  { cask: "quak-gh", file: "quak-gh", name: "quak gh", bundle: "quak-gh.app", description: "Keyboard-first GitHub inbox" },
+  { cask: "quak-review", file: "quak-review", name: "quak review", bundle: "quak-review.app", description: "Keyboard-first GitHub and agent review" },
 ] as const;
 export const ROOT = fileURLToPath(new URL("..", import.meta.url));
 export const HOMEBREW = join(ROOT, "packaging", "homebrew");

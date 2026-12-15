@@ -10,5 +10,5 @@ cask "quak-review" do
   depends_on arch: :arm64
   depends_on macos: :monterey
 
-  app "quak review.app"
+  app "quak-review.app"
 end
