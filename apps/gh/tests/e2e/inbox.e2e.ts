@@ -2,9 +2,19 @@ import { expect, invokeCalls, test } from "./fixtures";
 
 test("loads YAML sections, grouped PRs, navigation, filtering, and preview", async ({ page }, testInfo) => {
   await page.goto("/");
+  const sync = page.getByRole("button", { name: "Sync pull requests", exact: true });
+  const actions = page.getByRole("button", { name: "Actions", exact: true });
+  const preview = page.getByRole("button", { name: "Toggle PR preview", exact: true });
+  await expect(sync).toHaveText("R");
+  await expect(actions).toHaveText("K");
+  await expect(preview).toHaveText("P");
+  await expect(sync).not.toContainText("Sync");
+  await expect(actions).not.toContainText("Actions");
+  await expect(preview).not.toContainText("Preview");
   await expect(page.locator(".gh-user")).toHaveText("@octocat");
   const logo = page.getByRole("img", { name: "quak", exact: true });
   await expect(logo).toBeVisible();
+  await expect(page.locator(".gh-brand .quak-product-label")).toHaveText("gh");
   await expect(logo).toHaveAttribute("viewBox", "0 0 280 110.5");
   expect(await logo.evaluate((element) => element.getBoundingClientRect().height)).toBe(24);
   await expect(page.locator(".gh-sync-summary")).toContainText("2 open");

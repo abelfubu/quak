@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
-import { Button, CommandPalette, ConfirmModal, ContextTabs, Icon, IconButton, Input, Kbd, MarkdownRenderer, Modal, MultiSelectDialog, QuakLogo, startWindowDrag, ToastHost, type CommandPaletteItem } from "@quak/ui";
+import { Button, CommandPalette, ConfirmModal, ContextTabs, Icon, IconButton, Input, Kbd, MarkdownRenderer, Modal, MultiSelectDialog, ProductLabel, QuakLogo, startWindowDrag, ToastHost, type CommandPaletteItem } from "@quak/ui";
 import type { PullRequest, ReviewConfig, ReviewSection, SearchResult } from "./types";
 import { ApprovalDialog, DEFAULT_APPROVAL_MESSAGE } from "./ApprovalDialog";
 import { ReviewDialog } from "./ReviewDialog";
@@ -746,7 +746,7 @@ export default function App() {
       <header class="gh-topbar" onMouseDown={startWindowDrag}>
         <div class="gh-brand">
           <QuakLogo class="gh-wordmark" label="quak" />
-          <span class="gh-product">gh inbox</span>
+          <ProductLabel>gh</ProductLabel>
           <span class="gh-divider">/</span>
           <Show when={user()}><span class="gh-sync-dot" role="status" aria-label="GitHub synced" /><span class="gh-user">@{user()}</span><Show when={organization()}><span class="gh-product">{organization()}</span></Show></Show>
         </div>
@@ -770,9 +770,9 @@ export default function App() {
               onChange={selectSection}
             />
             <div class="gh-actions">
-              <Button size="sm" icon="refresh" onClick={() => void load()} loading={loading()}>Sync <Kbd keys="r" /></Button>
-              <Button size="sm" icon="bolt" onClick={() => setPaletteOpen(true)}>Actions <Kbd keys="K" /></Button>
-              <Button size="sm" icon="panel-right" aria-pressed={preview()} onClick={() => setPreview((value) => !value)}>Preview <Kbd keys="p" /></Button>
+              <Button size="sm" icon="refresh" aria-label="Sync pull requests" title="Sync pull requests" onClick={() => void load()} loading={loading()}><Kbd keys="r" /></Button>
+              <Button size="sm" icon="bolt" aria-label="Actions" title="Actions" onClick={() => setPaletteOpen(true)}><Kbd keys="K" /></Button>
+              <Button size="sm" icon="panel-right" aria-label="Toggle PR preview" title="Toggle PR preview" aria-pressed={preview()} onClick={() => setPreview((value) => !value)}><Kbd keys="p" /></Button>
         <IconButton icon="settings" size="sm" label="Settings" aria-label="Settings" onClick={() => setSettingsOpen(true)} />
             </div>
           </div>

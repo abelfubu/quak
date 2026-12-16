@@ -53,6 +53,8 @@ quak review agent my-review my-agent
 
 Inside Rex this automatically uses `rex open` on the client computer. Use `QUAK_REX_CLIENT=CLIENT quak review agent my-review my-agent` to select a client. The artifact must already exist on that client; opening the URL does not transfer it.
 
+For a remote agent, run `quak review serve --host HOST --id REVIEW_ID` on the remote machine, then run the printed `quak review agent --remote ...` command on the client. Paired Rex clients discover the one-time token automatically; the server exits after one download or five minutes. After submitting, run `quak review feedback --id REVIEW_ID --to HOST` to return the feedback artifact.
+
 `title` is optional. Without it, the tab uses the artifact's `title`. GitHub tabs show `#PR · title`.
 
 The app uses the same file tree, diffs, pending comments, and keyboard navigation as GitHub reviews. Pending comments use localStorage key `quak.review.drafts.v1` under `agent:<review-id>`.

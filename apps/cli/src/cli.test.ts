@@ -31,6 +31,24 @@ describe("quak CLI", () => {
     expect(resolveCommand(["skills", "install", "quakgh", "--all"])).toMatchObject({ skill: { name: "quakgh", all: true } });
   });
 
+  it("resolves remote agent review downloads", () => {
+    expect(resolveCommand(["review", "agent", "--from-url", "http://127.0.0.1:50304/review.json", "--id", "remote-1", "--client", "pi"])).toMatchObject({ remoteReview: { id: "remote-1", origin: "pi" } });
+  });
+
+  it("downloads a remote review before opening its deep link", async () => {
+    const open = vi.fn().mockResolvedValue(undefined);
+    const fetchReview = vi.fn().mockResolvedValue("/tmp/remote-1.json");
+    await run(["review", "agent", "--from-url", "http://127.0.0.1:50304/review.json", "--id", "remote-1", "--client", "pi"], open, vi.fn(), fetchReview);
+    expect(fetchReview).toHaveBeenCalled();
+    expect(open).toHaveBeenCalledWith("review", "quak://review/open?source=agent&review=remote-1&origin=pi&title=Agent+remote-1");
+    expect(fetchReview.mock.invocationCallOrder[0]).toBeLessThan(open.mock.invocationCallOrder[0]);
+  });
+
+  it("resolves remote serving and feedback commands", () => {
+    expect(resolveCommand(["review", "serve", "--host", "work", "--id", "remote-1"])).toMatchObject({ serve: { host: "work", id: "remote-1" } });
+    expect(resolveCommand(["review", "feedback", "--id", "remote-1", "--to", "work"])).toEqual({ feedback: { id: "remote-1", to: "work" } });
+  });
+
   it("uses Rex client targeting when running inside Rex", () => {
     expect(shouldUseRex({})).toBe(false);
     expect(shouldUseRex({ REX_BLOCK: "block:1" })).toBe(true);

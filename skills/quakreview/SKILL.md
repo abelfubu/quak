@@ -38,7 +38,27 @@ Read `../../apps/review/agent-handoff.example.json` and `../../apps/review/READM
 
 The Rust backend reads only the review directory. A deep link cannot select an arbitrary path. Set `QUAK_REVIEW_DIR` only for isolated tests.
 
-For a remote agent, transfer the artifact to the client through an established secure channel before using `QUAK_REX_CLIENT=CLIENT quak review agent REVIEW_ID AGENT_NAME`. A URL by itself does not transfer the diff. `rex open` opens a URL on the client; it does not create the artifact in `~/.quak/reviews`.
+For a remote agent, start the one-shot authenticated server on the remote machine:
+
+```bash
+quak review serve --host HOST --id REVIEW_ID
+```
+
+On the client, use the printed command:
+
+```bash
+quak review agent --remote HOST --remote-port 50304 --id REVIEW_ID --client CLIENT
+```
+
+Paired Rex clients discover the token through the shared secret store. The server exits after one download or five minutes. An explicit `QUAK_REVIEW_TOKEN` or `--token-file PATH` remains available for an existing tunnel.
+
+After the review is submitted, return feedback to the remote agent:
+
+```bash
+quak review feedback --id REVIEW_ID --to HOST
+```
+
+The feedback command validates the local feedback artifact, transfers it through Rex, and does not open a review on the remote machine.
 
 ## Rex integration
 
@@ -48,7 +68,7 @@ When `REX_BLOCK`, `REX_SESSION`, `REX_CLIENT`, or `QUAK_REX_CLIENT` is set, `qua
 rex -C CLIENT open 'quak://review/open?source=github&repo=owner%2Frepo&number=123'
 ```
 
-Use `rex client ls` to find client labels or IDs. Do not use `rex cp` as a substitute for placing an agent artifact on the client; arrange that file transfer separately.
+Use `quak review agent --remote` for artifact transfer and `quak review feedback` for returned comments. They manage the required Rex transfer and token handling; do not substitute an unauthenticated file copy.
 
 ## Read returned feedback
 

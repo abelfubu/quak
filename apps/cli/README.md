@@ -31,6 +31,50 @@ quak skills install quakdb --skills-dir /path/to/skills
 
 The default harness is Pi. Skills are installed under `~/.local/share/quak/skills` and linked into the selected harness. Existing unmanaged files are never overwritten. Use `--print` to inspect a skill and `--remove` to remove managed links.
 
+## Remote agent handoff
+
+With a secure tunnel already running, the CLI can download and open a remote artifact in one step:
+
+```bash
+QUAK_REVIEW_TOKEN="$TOKEN" quak review agent \
+  --from-url http://127.0.0.1:50304/review.json \
+  --id REVIEW_ID --client pi
+```
+
+The simplest flow is the built-in one-shot server on the remote machine:
+
+```bash
+quak review serve --host work --id REVIEW_ID
+```
+
+It validates the local artifact, binds to loopback, publishes a one-time token through the paired Rex secret store, and exits after one download or five minutes. On the Home client, run the command printed by the server:
+
+```bash
+quak review agent --remote work --remote-port 50304 --id REVIEW_ID --client pi
+```
+
+The client discovers the shared token, starts a Rex forward, downloads and validates the artifact, installs it atomically, opens Quak Review, and closes the forward. No token needs to be copied between machines.
+
+With a secure tunnel already running, an explicit token also works:
+
+```bash
+QUAK_REVIEW_TOKEN="$TOKEN" quak review agent \
+  --from-url http://127.0.0.1:50304/review.json \
+  --id REVIEW_ID --client pi
+```
+
+`--remote` requires a Rex host and a listening review server on that host. `--path /review.json` changes the server path. Use `--token-file PATH` or `--token-env NAME` for an explicit token source; tokens are never accepted as command arguments. `QUAK_REVIEW_DIR` overrides the installation directory for tests.
+
+After submitting an agent review, return its feedback to the remote agent:
+
+```bash
+quak review feedback --id REVIEW_ID --to work
+```
+
+The command validates `~/.quak/reviews/REVIEW_ID.feedback.json`, transfers it through the paired Rex connection, and does not open a review on the remote machine. The remote agent reads the returned file. Both commands require the `quak` CLI on their respective machines.
+
+The CLI validates IDs and artifacts, limits downloads to 20 MiB, rejects insecure remote HTTP URLs and redirects, and uses protected token storage.
+
 ## GitHub integration
 
 ```bash

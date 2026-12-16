@@ -8,6 +8,7 @@ test("first connection focuses its table list; / focuses and applies the table f
 
   const logo = page.getByRole("img", { name: "quak db" });
   await expect(logo).toBeVisible();
+  await expect(page.locator(".topbar-brand .quak-product-label")).toHaveText("db");
 expect(await logo.evaluate((element) => element.getBoundingClientRect().height)).toBe(24);
   await expect(logo).toHaveAttribute("viewBox", "0 0 280 110.5");
   expect(await logo.locator(".quak-logo-dot").evaluate((dot) => getComputedStyle(dot).fill))

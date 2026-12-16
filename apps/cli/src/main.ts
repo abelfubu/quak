@@ -3,6 +3,8 @@ import { spawn, spawnSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseSkillArgs, runSkill, type SkillOptions, type SkillName } from "./skills.js";
+import { fetchAgentReview, parseFeedbackArgs, parseRemoteReviewArgs, sendReviewFeedback, type FeedbackOptions, type RemoteReviewFetch, type RemoteReviewOptions } from "./remote.js";
+import { parseServeArgs, serveReview, type ServeOptions } from "./serve.js";
 
 export const VERSION = "0.1.0-beta.2";
 export const APPS = {
@@ -11,7 +13,7 @@ export const APPS = {
   review: { bundle: "com.quak.review", name: "Quak Review", path: "/Applications/Quak Review.app" },
 } as const;
 export type AppName = keyof typeof APPS;
-export type Command = { app: AppName; url?: string } | { database: string[] } | { skill: SkillOptions } | { message: string };
+export type Command = { app: AppName; url?: string } | { database: string[] } | { skill: SkillOptions } | { remoteReview: RemoteReviewOptions } | { feedback: FeedbackOptions } | { serve: ServeOptions } | { message: string };
 
 export const HELP = `quak ${VERSION}
 
@@ -25,9 +27,15 @@ Usage:
   quak review gh owner/repo#number  Open a GitHub PR in Quak Review
   quak review owner/repo#number     Alias for quak review gh
   quak review agent <id> [origin]   Open an agent review handoff
-  quak skills install quakreview --harness pi
-                                  Install the Review agent skill
-  quak review skill --harness pi    Short form of the skill installer
+  quak review agent --from-url <url> --id <id> [--client pi]
+                                  Download, validate, install, and open
+  quak review agent --remote HOST --id <id> [--client pi]
+                                  Start Rex forward, download, and open
+  quak review serve --host HOST --id <id>
+                                  Serve one local agent review download
+  quak review feedback --id <id> --to HOST
+                                  Return local agent feedback over Rex
+  quak review skill --harness pi    Install the Review agent skill
   quak version                     Print the CLI version
 
 Integration:
@@ -41,6 +49,15 @@ export function parsePr(value: string) {
   const match = /^([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)#([1-9]\d*)$/.exec(value);
   if (!match) throw new Error("Expected a pull request such as owner/repo#123");
   return { repo: match[1], number: Number(match[2]) };
+}
+
+export function agentReviewUrl(id: string, origin: string) {
+  const url = new URL("quak://review/open");
+  url.searchParams.set("source", "agent");
+  url.searchParams.set("review", id);
+  url.searchParams.set("origin", origin);
+  url.searchParams.set("title", `Agent ${id}`);
+  return url.toString();
 }
 
 export function resolveCommand(argv: string[]): Command {
@@ -59,14 +76,12 @@ export function resolveCommand(argv: string[]): Command {
     if (!extra || origin || rest.length) throw new Error("Usage: quak review gh owner/repo#number");
     return resolveCommand(["review", extra]);
   }
+  if (app === "review" && target === "serve") return { serve: parseServeArgs(argv.slice(2)) };
+  if (app === "review" && target === "feedback") return { feedback: parseFeedbackArgs(argv.slice(2)) };
   if (app === "review" && target === "agent") {
+    if (extra?.startsWith("--")) return { remoteReview: parseRemoteReviewArgs(argv.slice(2)) };
     if (!extra || rest.length) throw new Error("Usage: quak review agent <id> [origin]");
-    const url = new URL("quak://review/open");
-    url.searchParams.set("source", "agent");
-    url.searchParams.set("review", extra);
-    url.searchParams.set("origin", origin ?? "quak");
-    url.searchParams.set("title", `Agent ${extra}`);
-    return { app, url: url.toString() };
+    return { app, url: agentReviewUrl(extra, origin ?? "quak") };
   }
   if (app === "db" && target !== "open") {
     if (!target || target === "help") return { message: HELP };
@@ -144,7 +159,7 @@ export const runDatabase: DatabaseLaunch = (args) => new Promise((resolve, rejec
   child.on("close", (code) => { process.exitCode = code ?? 1; resolve(); });
 });
 
-export async function run(argv: string[], open: Launch = launch, database: DatabaseLaunch = runDatabase) {
+export async function run(argv: string[], open: Launch = launch, database: DatabaseLaunch = runDatabase, fetchReview: RemoteReviewFetch = fetchAgentReview) {
   const command = resolveCommand(argv);
   if ("message" in command) {
     console.log(command.message);
@@ -155,6 +170,17 @@ export async function run(argv: string[], open: Launch = launch, database: Datab
     console.log(runSkill(command.skill));
     return;
   }
+  if ("remoteReview" in command) {
+    const path = await fetchReview(command.remoteReview);
+    console.log(`Installed ${command.remoteReview.id} → ${path}`);
+    await open("review", agentReviewUrl(command.remoteReview.id, command.remoteReview.origin));
+    return;
+  }
+  if ("feedback" in command) {
+    console.log(`Feedback sent → ${await sendReviewFeedback(command.feedback)}`);
+    return;
+  }
+  if ("serve" in command) return serveReview(command.serve);
   await open(command.app, command.url);
 }
 

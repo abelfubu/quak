@@ -1,7 +1,7 @@
 import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import {
   Badge, Button, CommandPalette, ConfirmModal, EmptyState, FilterInput, Icon, QuakLogo, startWindowDrag,
-  Input, Modal, Select, Spinner, Textarea, ContextTabs, IconButton, Kbd, type CommandPaletteItem,
+  Input, Modal, Select, Spinner, Textarea, ContextTabs, IconButton, Kbd, ProductLabel, type CommandPaletteItem,
 } from "@quak/ui";
 import { ReviewFileTree } from "@quak/review-ui";
 import { commentAnchorIncludes, type ReviewComment, type ReviewEvent, type ReviewSession } from "@quak/review-core";
@@ -481,7 +481,7 @@ export default function App() {
   return (
     <main class="review-app">
       <header class="review-header" onMouseDown={startWindowDrag}>
-        <div class="review-brand"><QuakLogo class="review-wordmark" /><Icon name="pullRequest" size={18} /><span>review</span></div>
+        <div class="review-brand"><QuakLogo class="review-wordmark" /><ProductLabel>review</ProductLabel></div>
         <ContextTabs
           class="review-tabs"
           label="Open reviews"

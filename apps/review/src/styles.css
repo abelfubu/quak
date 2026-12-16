@@ -8,7 +8,6 @@ button:disabled { cursor: default; }
 .review-header { height: 40px; min-height: 40px; display: flex; align-items: center; gap: 12px; padding: 0 12px 0 84px; background: var(--surface-container-lowest); border-bottom: 1px solid var(--outline-variant); user-select: none; }
 .review-brand { display: flex; align-items: center; gap: 8px; min-width: 148px; }
 .review-brand .review-wordmark { width: auto; height: 24px; color: var(--on-surface); pointer-events: none; }
-.review-brand > span { font: 500 13px/18px var(--font-ui); color: var(--on-surface); }
 .review-brand > .icon { color: var(--on-surface-variant); }
 .review-tabs { align-self: center; flex: 1; }
 .review-source-strip { height: 42px; min-height: 42px; display: flex; align-items: center; gap: 10px; padding: 0 16px; border-bottom: 1px solid var(--outline-variant); background: var(--surface-container-lowest); }
