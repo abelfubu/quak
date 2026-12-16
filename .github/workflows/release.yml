@@ -69,6 +69,7 @@ jobs:
           GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
         run: |
           test -n "$GH_TOKEN" || { echo "Set HOMEBREW_TAP_TOKEN with contents:write access to abelfubu/homebrew-tap"; exit 1; }
+          gh auth setup-git
           node --experimental-strip-types scripts/sync-homebrew-tap.ts --version "$VERSION" --publish
       - name: Upload final checksums
         env:

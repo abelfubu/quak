@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -131,6 +131,7 @@ function download(releaseRepository: string, version: string, target: string) {
 function publishTap(checksums: string, version: string) {
   const target = join(ROOT, ".dist", "homebrew-tap");
   mkdirSync(dirname(target), { recursive: true });
+  rmSync(target, { recursive: true, force: true });
   execFileSync("gh", ["repo", "clone", TAP_REPOSITORY, target], { stdio: "inherit" });
   mkdirSync(join(target, "Casks"), { recursive: true });
   mkdirSync(join(target, "Formula"), { recursive: true });
