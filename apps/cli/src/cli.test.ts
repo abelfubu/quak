@@ -26,6 +26,11 @@ describe("quak CLI", () => {
     expect(resolveCommand(["review", "agent", "task-1"])).toEqual({ app: "review", url: "quak://review/open?source=agent&review=task-1&origin=quak&title=Agent+task-1" });
   });
 
+  it("resolves unified skill installation commands", () => {
+    expect(resolveCommand(["review", "skill", "--harness", "pi"])).toEqual({ skill: { name: "quakreview", harnesses: ["pi"], all: false, remove: false, print: false, skillsDir: undefined } });
+    expect(resolveCommand(["skills", "install", "quakgh", "--all"])).toMatchObject({ skill: { name: "quakgh", all: true } });
+  });
+
   it("uses Rex client targeting when running inside Rex", () => {
     expect(shouldUseRex({})).toBe(false);
     expect(shouldUseRex({ REX_BLOCK: "block:1" })).toBe(true);

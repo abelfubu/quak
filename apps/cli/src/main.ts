@@ -2,6 +2,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { parseSkillArgs, runSkill, type SkillOptions, type SkillName } from "./skills.js";
 
 export const VERSION = "0.1.0-beta.2";
 export const APPS = {
@@ -10,7 +11,7 @@ export const APPS = {
   review: { bundle: "com.quak.review", name: "Quak Review", path: "/Applications/Quak Review.app" },
 } as const;
 export type AppName = keyof typeof APPS;
-export type Command = { app: AppName; url?: string } | { database: string[] } | { message: string };
+export type Command = { app: AppName; url?: string } | { database: string[] } | { skill: SkillOptions } | { message: string };
 
 export const HELP = `quak ${VERSION}
 
@@ -24,6 +25,9 @@ Usage:
   quak review gh owner/repo#number  Open a GitHub PR in Quak Review
   quak review owner/repo#number     Alias for quak review gh
   quak review agent <id> [origin]   Open an agent review handoff
+  quak skills install quakreview --harness pi
+                                  Install the Review agent skill
+  quak review skill --harness pi    Short form of the skill installer
   quak version                     Print the CLI version
 
 Integration:
@@ -46,8 +50,10 @@ export function resolveCommand(argv: string[]): Command {
     if (target) throw new Error("quak version takes no arguments");
     return { message: VERSION };
   }
+  if (command === "skills") return { skill: parseSkillArgs(argv.slice(1)) };
   if (!(command in APPS)) throw new Error(`Unknown command: ${command}. Run quak help.`);
   const app = command as AppName;
+  if (target === "skill") return { skill: parseSkillArgs(argv.slice(2), `quak${app}` as SkillName) };
   if (target === "help" || target === "--help" || target === "-h") return { message: HELP };
   if (app === "review" && target === "gh") {
     if (!extra || origin || rest.length) throw new Error("Usage: quak review gh owner/repo#number");
@@ -145,6 +151,10 @@ export async function run(argv: string[], open: Launch = launch, database: Datab
     return;
   }
   if ("database" in command) return database(command.database);
+  if ("skill" in command) {
+    console.log(runSkill(command.skill));
+    return;
+  }
   await open(command.app, command.url);
 }
 

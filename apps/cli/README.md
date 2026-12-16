@@ -18,6 +18,19 @@ Use `quak db query -c CONNECTION -q SQL`. The wrapper inserts `-q` for positiona
 
 For the full query contract, use `quakdb --help` and `quakdb skills` (when supported by the installed `quakdb`). The desktop app opens saved queries for review; deep links never execute SQL automatically.
 
+## Agent skill installation
+
+The package bundles `quakdb`, `quakgh`, and `quakreview` skills:
+
+```bash
+quak review skill --harness pi
+quak gh skill --harness claude
+quak skills install quakreview --all
+quak skills install quakdb --skills-dir /path/to/skills
+```
+
+The default harness is Pi. Skills are installed under `~/.local/share/quak/skills` and linked into the selected harness. Existing unmanaged files are never overwritten. Use `--print` to inspect a skill and `--remove` to remove managed links.
+
 ## GitHub integration
 
 ```bash

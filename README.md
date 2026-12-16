@@ -51,12 +51,16 @@ See [apps/cli/README.md](apps/cli/README.md) for the terminal launcher.
 - [skills/quakgh](skills/quakgh/SKILL.md) — GitHub PR inspection, native inbox selection, review handoff, and mutation safety.
 - [skills/quakreview](skills/quakreview/SKILL.md) — GitHub reviews, local agent artifacts, and returned feedback.
 
-`quakdb integration` installs the database skill. To expose the other repository skills to Pi, link them without replacing existing installations:
+`quakdb integration` remains available for the database CLI. The unified installer supports all three skills and never overwrites an unmanaged skill:
 
 ```bash
-ln -s "$PWD/skills/quakgh" "$HOME/.pi/agent/skills/quakgh"
-ln -s "$PWD/skills/quakreview" "$HOME/.pi/agent/skills/quakreview"
+quak review skill --harness pi
+quak gh skill --harness claude
+quak skills install quakreview --all
+quak skills install quakdb --skills-dir /path/to/skills
 ```
+
+The default harness is Pi. Use `--print` to inspect a skill without writing files and `--remove` to remove managed links.
 
 ## Install the beta
 
