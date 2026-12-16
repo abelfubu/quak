@@ -18,6 +18,8 @@ if (check) {
     const cask = readFileSync(join(ROOT, `packaging/homebrew/Casks/${app}.rb`), "utf8");
     if (!cask.includes(`version "${version}"`)) throw new Error(`${app} does not match ${version}; run scripts/set-version.ts`);
   }
+  const formula = readFileSync(join(ROOT, "packaging/homebrew/Formula/quak.rb"), "utf8");
+  if (!formula.includes(`version "${version}"`) || !formula.includes(`releases/download/v${version}/quak"`)) throw new Error("quak formula version or download URL does not match the release");
   console.log(`Release version ${version} is aligned.`);
 } else {
   packageJson.version = version;
@@ -29,7 +31,7 @@ if (check) {
     writeFileSync(path, cask);
   }
   const formulaPath = join(ROOT, "packaging/homebrew/Formula/quak.rb");
-  const formula = readFileSync(formulaPath, "utf8").replace(/version "[^"]+"/, `version "${version}"`).replace(/sha256 "[a-f0-9]{64}"/, `sha256 "${"0".repeat(64)}"`);
+  const formula = readFileSync(formulaPath, "utf8").replace(/version "[^"]+"/, `version "${version}"`).replace(/sha256 "[a-f0-9]{64}"/, `sha256 "${"0".repeat(64)}"`).replace(/releases\/download\/v[^/]+\/quak"/, `releases/download/v${version}/quak"`);
   writeFileSync(formulaPath, formula);
   console.log(`Prepared ${version}. Commit this version before tagging.`);
 }

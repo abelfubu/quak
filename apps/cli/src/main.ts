@@ -6,7 +6,7 @@ import { parseSkillArgs, runSkill, type SkillOptions, type SkillName } from "./s
 import { fetchAgentReview, parseFeedbackArgs, parseRemoteReviewArgs, sendReviewFeedback, type FeedbackOptions, type RemoteReviewFetch, type RemoteReviewOptions } from "./remote.js";
 import { parseServeArgs, serveReview, type ServeOptions } from "./serve.js";
 
-export const VERSION = "0.1.0-beta.2";
+export const VERSION = "0.1.0-beta.3";
 export const APPS = {
   db: { bundle: "com.abelfubu.quak-db", name: "Quak DB", path: "/Applications/Quak DB.app" },
   gh: { bundle: "com.quak.gh", name: "Quak GH", path: "/Applications/Quak GH.app" },
