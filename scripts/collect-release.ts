@@ -28,9 +28,9 @@ for (const [name, directory] of apps) {
 const cli = join(ROOT, "apps/cli/dist/main.js");
 if (!existsSync(cli)) throw new Error("Build @quak/cli before collecting release assets");
 if (!readFileSync(cli, "utf8").startsWith("#!/usr/bin/env node")) throw new Error("CLI launcher lost its shebang");
-const cliTarget = join(target, "quak-cli.tar.gz");
+const cliTarget = join(target, `quak-cli-${version}.tar.gz`);
 execFileSync("tar", ["-czf", cliTarget, "-C", join(ROOT, "apps/cli/dist"), "."]);
-checksums += `${createHash("sha256").update(readFileSync(cliTarget)).digest("hex")}  quak-cli.tar.gz\n`;
+checksums += `${createHash("sha256").update(readFileSync(cliTarget)).digest("hex")}  quak-cli-${version}.tar.gz\n`;
 const quakdb = join(ROOT, "apps/db/src-tauri/target/release/quakdb");
 if (!existsSync(quakdb)) throw new Error("Build the quakdb binary before collecting release assets");
 const quakdbTarget = join(target, "quakdb");

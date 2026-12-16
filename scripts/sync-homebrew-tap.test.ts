@@ -25,7 +25,7 @@ test("casks have pinned versions, arm64, and Homebrew-managed upgrades", () => {
 });
 test("CLI formula pins the release asset and declares Node", () => {
   const formula = renderFormula("0.1.0-beta.1", "b".repeat(64));
-  assert.match(formula, /url .*\/v0\.1\.0-beta\.1\/quak-cli\.tar\.gz"/);
+  assert.match(formula, /url .*\/v0\.1\.0-beta\.1\/quak-cli-0\.1\.0-beta\.1\.tar\.gz"/);
   assert.match(formula, /license "MIT"/);
   assert.match(formula, /resource "quakdb"/);
   assert.match(formula, /bin.install "quakdb"/);
