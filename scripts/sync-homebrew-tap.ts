@@ -42,6 +42,10 @@ export function renderCask(app: (typeof APPS)[number], version: string, sha: str
   depends_on macos: :monterey
 
   app "${app.bundle}"
+
+  postflight_steps do
+    run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{appdir}}/${app.bundle}"], must_succeed: false
+  end
 end
 `;
 }
@@ -49,7 +53,7 @@ export function renderFormula(version: string, sha: string, quakdbSha = sha, rep
   return `class Quak < Formula
   desc "Command-line launcher for the Quak macOS apps"
   homepage "https://github.com/${repository}"
-  url "https://github.com/${repository}/releases/download/v${version}/quak"
+  url "https://github.com/${repository}/releases/download/v${version}/quak-cli.tar.gz"
   version "${version}"
   sha256 "${sha}"
   license "MIT"
@@ -63,7 +67,12 @@ export function renderFormula(version: string, sha: string, quakdbSha = sha, rep
   end
 
   def install
-    bin.install "quak"
+    libexec.install Dir["*"]
+    (bin/"quak").write <<~EOS
+      #!/bin/sh
+      exec "#{formula_opt_bin("node")}/node" "#{libexec}/main.js" "$@"
+    EOS
+    chmod 0755, bin/"quak"
     resource("quakdb").stage { bin.install "quakdb" }
   end
 
@@ -93,13 +102,13 @@ export function syncExistingCasks(releaseDir: string) {
     writeFileSync(join(CASKS, `${app.cask}.rb`), renderCask(app, version, sha256));
     checksums += `${sha256}  ${asset(app.file, version)}\n`;
   }
-  const cli = join(releaseDir, "quak");
+  const cli = join(releaseDir, "quak-cli.tar.gz");
   const cliSha = sha(cli);
   const quakdb = join(releaseDir, "quakdb");
   const quakdbSha = sha(quakdb);
   mkdirSync(FORMULAS, { recursive: true });
   writeFileSync(join(FORMULAS, "quak.rb"), renderFormula(version, cliSha, quakdbSha));
-  checksums += `${cliSha}  quak\n${quakdbSha}  quakdb\n`;
+  checksums += `${cliSha}  quak-cli.tar.gz\n${quakdbSha}  quakdb\n`;
   return checksums;
 }
 function packageAudit() {
@@ -123,9 +132,9 @@ function publicAsset(releaseRepository: string, version: string, name: string) {
   if (response !== "200") throw new Error(`Missing or inaccessible release asset: ${name}`);
 }
 function download(releaseRepository: string, version: string, target: string) {
-  execFileSync("gh", ["release", "download", `v${version}`, "--repo", releaseRepository, "--pattern", "*_aarch64.dmg", "--pattern", "quak", "--pattern", "quakdb", "--dir", target, "--clobber"], { stdio: "inherit" });
+  execFileSync("gh", ["release", "download", `v${version}`, "--repo", releaseRepository, "--pattern", "*_aarch64.dmg", "--pattern", "quak-cli.tar.gz", "--pattern", "quakdb", "--dir", target, "--clobber"], { stdio: "inherit" });
   for (const app of APPS) publicAsset(releaseRepository, version, asset(app.file, version));
-  publicAsset(releaseRepository, version, "quak");
+  publicAsset(releaseRepository, version, "quak-cli.tar.gz");
   publicAsset(releaseRepository, version, "quakdb");
 }
 function publishTap(checksums: string, version: string) {

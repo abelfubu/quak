@@ -20,16 +20,18 @@ test("casks have pinned versions, arm64, and Homebrew-managed upgrades", () => {
     assert.match(cask, new RegExp(`app "${app.bundle}"`));
     assert.match(cask, new RegExp(`name "${app.name}"`));
     assert.match(cask, /abelfubu\/quak\/releases\/download/);
+    assert.match(cask, /postflight_steps do/);
   }
 });
 test("CLI formula pins the release asset and declares Node", () => {
   const formula = renderFormula("0.1.0-beta.1", "b".repeat(64));
-  assert.match(formula, /url .*\/v0\.1\.0-beta\.1\/quak"/);
+  assert.match(formula, /url .*\/v0\.1\.0-beta\.1\/quak-cli\.tar\.gz"/);
   assert.match(formula, /license "MIT"/);
   assert.match(formula, /resource "quakdb"/);
   assert.match(formula, /bin.install "quakdb"/);
   assert.match(formula, /depends_on "node"/);
-  assert.match(formula, /bin.install "quak"/);
+  assert.match(formula, /libexec.install Dir\["\*"\]/);
+  assert.match(formula, /libexec}\/main\.js/);
   assert.match(formula, /assert_match version.to_s/);
   assert.match(readFileSync(join(FORMULAS, "quak.rb"), "utf8"), /class Quak < Formula/);
 });

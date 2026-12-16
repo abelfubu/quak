@@ -1,5 +1,5 @@
 cask "quak-review" do
-  version "0.1.0-beta.3"
+  version "0.1.0-beta.4"
   sha256 "0000000000000000000000000000000000000000000000000000000000000000"
 
   url "https://github.com/abelfubu/quak/releases/download/v#{version}/quak-review_#{version}_aarch64.dmg"
@@ -11,4 +11,8 @@ cask "quak-review" do
   depends_on macos: :monterey
 
   app "Quak Review.app"
+
+  postflight_steps do
+    run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{appdir}}/Quak Review.app"], must_succeed: false
+  end
 end

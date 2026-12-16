@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { copyFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
@@ -27,10 +28,9 @@ for (const [name, directory] of apps) {
 const cli = join(ROOT, "apps/cli/dist/main.js");
 if (!existsSync(cli)) throw new Error("Build @quak/cli before collecting release assets");
 if (!readFileSync(cli, "utf8").startsWith("#!/usr/bin/env node")) throw new Error("CLI launcher lost its shebang");
-const cliTarget = join(target, "quak");
-copyFileSync(cli, cliTarget);
-chmodSync(cliTarget, 0o755);
-checksums += `${createHash("sha256").update(readFileSync(cliTarget)).digest("hex")}  quak\n`;
+const cliTarget = join(target, "quak-cli.tar.gz");
+execFileSync("tar", ["-czf", cliTarget, "-C", join(ROOT, "apps/cli/dist"), "."]);
+checksums += `${createHash("sha256").update(readFileSync(cliTarget)).digest("hex")}  quak-cli.tar.gz\n`;
 const quakdb = join(ROOT, "apps/db/src-tauri/target/release/quakdb");
 if (!existsSync(quakdb)) throw new Error("Build the quakdb binary before collecting release assets");
 const quakdbTarget = join(target, "quakdb");
