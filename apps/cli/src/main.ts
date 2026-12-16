@@ -3,7 +3,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-export const VERSION = "0.1.0-beta.1";
+export const VERSION = "0.1.0-beta.2";
 export const APPS = {
   db: { bundle: "com.abelfubu.quak-db", name: "Quak DB", path: "/Applications/Quak DB.app" },
   gh: { bundle: "com.quak.gh", name: "Quak GH", path: "/Applications/Quak GH.app" },
