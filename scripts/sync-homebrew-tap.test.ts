@@ -6,10 +6,12 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { APPS, CASKS, FORMULAS, TAP_REPOSITORY, parseArgs, renderCask, renderFormula, syncExistingCasks } from "./sync-homebrew-tap.ts";
 
+const RELEASE_VERSION = JSON.parse(readFileSync(new URL("../apps/cli/package.json", import.meta.url), "utf8")).version;
+
 test("casks have pinned versions, arm64, and Homebrew-managed upgrades", () => {
   for (const app of APPS) {
     const cask = readFileSync(join(CASKS, `${app.cask}.rb`), "utf8");
-    assert.match(cask, /version "0\.1\.0-beta\.1"/);
+    assert.ok(cask.includes(`version "${RELEASE_VERSION}"`));
     assert.match(cask, /sha256 "[a-f0-9]{64}"/);
     assert.doesNotMatch(cask, /auto_updates/);
     assert.match(cask, /depends_on arch: :arm64/);
