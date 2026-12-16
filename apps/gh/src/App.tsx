@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
-import { Button, CommandPalette, ConfirmModal, ContextTabs, Icon, IconButton, Input, Kbd, MarkdownRenderer, Modal, MultiSelectDialog, QuakLogo, ToastHost, type CommandPaletteItem } from "@quak/ui";
+import { Button, CommandPalette, ConfirmModal, ContextTabs, Icon, IconButton, Input, Kbd, MarkdownRenderer, Modal, MultiSelectDialog, QuakLogo, startWindowDrag, ToastHost, type CommandPaletteItem } from "@quak/ui";
 import type { PullRequest, ReviewConfig, ReviewSection, SearchResult } from "./types";
 import { ApprovalDialog, DEFAULT_APPROVAL_MESSAGE } from "./ApprovalDialog";
 import { ReviewDialog } from "./ReviewDialog";
@@ -743,7 +743,7 @@ export default function App() {
         <button type="button" aria-label="Sync pull requests" title="Sync" onClick={() => void load()}><Icon name="refresh" size={16} /></button>
         <button type="button" aria-label="Keyboard shortcuts" title="Shortcuts" onClick={() => setHelpOpen(true)}>?</button>
       </nav>
-      <header class="gh-topbar" data-tauri-drag-region>
+      <header class="gh-topbar" onMouseDown={startWindowDrag}>
         <div class="gh-brand">
           <QuakLogo class="gh-wordmark" label="quak" />
           <span class="gh-product">gh inbox</span>

@@ -258,9 +258,14 @@ test("loads a review, renders the mockup, and supports review shortcuts", async 
   await expect(rightFeedback).toBeVisible();
   await expect(page.locator(".diff-inline-feedback.left")).toHaveCount(0);
   await page.getByRole("button", { name: "Go to comment", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Go to comment", exact: true }).locator(".kbd")).toContainText("C");
   await expect(page.getByLabel("Review inspector")).toBeVisible();
   await expect(page.locator(".review-comment")).toBeFocused();
   await page.getByRole("button", { name: "Review pending (1)", exact: true }).click();
+  await expect(page.getByLabel("Pending review")).toBeFocused();
+  await page.keyboard.press("Shift+C");
+  await expect(page.locator(".review-comment")).toBeFocused();
+  await page.keyboard.press("Shift+P");
   await expect(page.getByLabel("Pending review")).toBeFocused();
   await expect(rightFeedback).toHaveCSS("border-radius", "0px");
   await expect(rightFeedback).toHaveCSS("margin-top", "0px");

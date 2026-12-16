@@ -28,6 +28,7 @@ test("a long file tree scrolls inside the workspace without moving the footer", 
     });
   });
   await page.goto("/");
+  expect(await page.getByRole("img", { name: "quak", exact: true }).evaluate((element) => element.getBoundingClientRect().height)).toBe(24);
   await page.getByRole("textbox", { name: "Pull request", exact: true }).fill("owner/repo#1");
   await page.locator(".review-open-form").getByRole("button", { name: "Open review" }).click();
   await expect(page.locator(".review-statusbar")).toBeVisible();

@@ -1,5 +1,5 @@
 import { createMemo, Show } from "solid-js";
-import { QuakLogo } from "@quak/ui";
+import { QuakLogo, startWindowDrag } from "@quak/ui";
 import { useConnections } from "../../stores/connections";
 import { useExplorer } from "../../stores/explorer";
 import "./TopBar.css";
@@ -17,7 +17,7 @@ export function TopBar() {
   );
 
   return (
-    <header class="topbar" data-tauri-drag-region>
+    <header class="topbar" onMouseDown={startWindowDrag}>
       <div class="topbar-brand">
         <QuakLogo class="topbar-logo" label="quak db" />
       </div>

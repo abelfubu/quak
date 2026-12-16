@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import {
-  Badge, Button, CommandPalette, ConfirmModal, EmptyState, FilterInput, Icon, QuakLogo,
+  Badge, Button, CommandPalette, ConfirmModal, EmptyState, FilterInput, Icon, QuakLogo, startWindowDrag,
   Input, Modal, Select, Spinner, Textarea, ContextTabs, IconButton, Kbd, type CommandPaletteItem,
 } from "@quak/ui";
 import { ReviewFileTree } from "@quak/review-ui";
@@ -20,7 +20,7 @@ const HELP = [
   ["gg / G", "Go to first / last diff line"], ["v", "Start / stop visual selection"],
   ["h / l", "Switch old / new diff side"], ["Shift+H / Shift+L", "Previous / next review tab"], ["x", "Toggle viewed"], ["s", "Split / unified"],
   ["f", "Toggle file tree"], ["t", "Flat / folder file list"], ["i", "Toggle inspector"],
-  ["c", "Comment on selected line or range"], ["e", "Edit pending comment"], ["r", "Reply to focused thread"],
+  ["c", "Comment on selected line or range"], ["Shift+C", "Go to comment"], ["Shift+P", "Review pending comments"], ["Shift+Enter", "Submit review"], ["e", "Edit pending comment"], ["r", "Reply to focused thread"],
   ["Shift+Backspace", "Delete pending comment"], ["Escape", "Cancel comment / clear selection"],
   ["Ctrl+J / Ctrl+K", "Scroll diff"], ["Enter", "Open file and focus diff"], ["Shift+J / Shift+K", "Next / previous file"], ["r / Shift+R", "Reply to thread / refresh review"], ["Cmd+W", "Close review tab"], ["Cmd+,", "Appearance settings"], ["Cmd+P", "Command palette"],
 ];
@@ -126,8 +126,8 @@ export default function App() {
     { id: "files", scope: "layout", icon: "list", title: "Toggle file tree", meta: "Layout", keys: "f", run: () => { setFilePane((value) => !value); } },
     { id: "flat-files", scope: "layout", icon: "file", title: "Toggle flat file list", meta: "Layout", keys: "t", run: () => { setFlatFiles((value) => !value); } },
     { id: "inspector", scope: "layout", icon: "view", title: "Toggle inspector", meta: "Layout", keys: "i", run: () => toggleInspector() },
-    { id: "go-comment", scope: "review", icon: "comment", title: "Go to comment", meta: "Review", disabled: fileComments().length === 0, run: () => goToComment() },
-    { id: "review-pending", scope: "review", icon: "check", title: "Review pending comments", meta: "Review", disabled: pendingCount() === 0, run: () => reviewPendingComments() },
+    { id: "go-comment", scope: "review", icon: "comment", title: "Go to comment", meta: "Review", keys: "Shift+C", disabled: fileComments().length === 0, run: () => goToComment() },
+    { id: "review-pending", scope: "review", icon: "check", title: "Review pending comments", meta: "Review", keys: "Shift+P", disabled: pendingCount() === 0, run: () => reviewPendingComments() },
     { id: "refresh", scope: "review", icon: "refresh", title: "Refresh active review", meta: "Review", keys: "r / Shift+R", disabled: active()?.status !== "ready" || active()?.refreshing, run: () => { void ws.refreshActive(); } },
     { id: "split", scope: "diff", icon: "columns", title: "Switch split / unified diff", meta: "Diff", keys: "s", run: toggleDiffMode },
     { id: "whitespace", scope: "diff", icon: "code", title: "Toggle whitespace changes", meta: "Diff", run: ws.toggleWhitespace },
@@ -385,6 +385,8 @@ export default function App() {
       navigateDiff(key === "j" || key === "arrowdown" ? 1 : -1, event.shiftKey || visualMode());
       return;
     }
+    if (event.shiftKey && key === "c") { event.preventDefault(); goToComment(); return; }
+    if (event.shiftKey && key === "p") { event.preventDefault(); reviewPendingComments(); return; }
     if (key === "escape") {
       if (active()?.commentTarget) cancelComment();
       else if (active()?.selectedLine || visualMode()) { setVisualMode(false); ws.clearLineSelection(); }
@@ -478,7 +480,7 @@ export default function App() {
 
   return (
     <main class="review-app">
-      <header class="review-header" data-tauri-drag-region>
+      <header class="review-header" onMouseDown={startWindowDrag}>
         <div class="review-brand"><QuakLogo class="review-wordmark" /><Icon name="pullRequest" size={18} /><span>review</span></div>
         <ContextTabs
           class="review-tabs"
@@ -509,9 +511,9 @@ export default function App() {
               <Show when={tab().refreshError}><span class="review-refresh-error" role="alert">{tab().refreshError}</span></Show>
               <span class="review-changes">{tab().session ? `+${tab().session!.files.reduce((n, file) => n + file.additions, 0)} -${tab().session!.files.reduce((n, file) => n + file.deletions, 0)}` : ""}</span>
               <Show when={tab().lastSubmissionUrl}><span class="review-submitted" title={tab().lastSubmissionUrl}><Icon name="check" size={12} /> Submitted</span></Show>
-              <Button variant="ghost" size="sm" onClick={goToComment} disabled={fileComments().length === 0}><Icon name="comment" size={13} /> Go to comment</Button>
-              <Button variant="ghost" size="sm" onClick={reviewPendingComments} disabled={pendingCount() === 0}><Icon name="list" size={13} /> Review pending ({pendingCount()})</Button>
-              <Button variant="secondary" size="sm" onClick={openSubmitReview} disabled={tab().status !== "ready" || tab().submitting}>{tab().submitting ? "Submitting…" : `Submit review (${pendingCount()})`} <kbd>Shift+Return</kbd></Button>
+              <Button variant="ghost" size="sm" aria-label="Go to comment" onClick={goToComment} disabled={fileComments().length === 0}><Icon name="comment" size={13} /> Go to comment <Kbd keys="Shift+C" size="sm" /></Button>
+              <Button variant="ghost" size="sm" aria-label={`Review pending (${pendingCount()})`} onClick={reviewPendingComments} disabled={pendingCount() === 0}><Icon name="list" size={13} /> Review pending ({pendingCount()}) <Kbd keys="Shift+P" size="sm" /></Button>
+              <Button variant="secondary" size="sm" onClick={openSubmitReview} disabled={tab().status !== "ready" || tab().submitting}>{tab().submitting ? "Submitting…" : `Submit review (${pendingCount()})`} <Kbd keys="Shift+Enter" size="sm" /></Button>
             </div>
             <Show when={tab().status === "loading"}><div class="review-loading"><Spinner label="Loading review…" /></div></Show>
             <Show when={tab().status === "error"}><div class="review-empty"><EmptyState title="Review failed to load" description={tab().error ?? "Unknown error"} icon="warning" /></div></Show>
