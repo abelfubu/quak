@@ -45,11 +45,13 @@ See `agent-handoff.example.json` for a complete artifact. Its main fields are:
 - `capabilities`: agent metadata; the provider forces comment-only submission
 - `patches`: an object mapping each file path to its unified diff
 
-Open the artifact with:
+Open the artifact with the unified CLI:
 
 ```bash
-open 'quak://review/open?source=agent&review=my-review&origin=my-agent&title=Fix%20review%20flow'
+quak review agent my-review my-agent
 ```
+
+Inside Rex this automatically uses `rex open` on the client computer. Use `QUAK_REX_CLIENT=CLIENT quak review agent my-review my-agent` to select a client. The artifact must already exist on that client; opening the URL does not transfer it.
 
 `title` is optional. Without it, the tab uses the artifact's `title`. GitHub tabs show `#PR · title`.
 

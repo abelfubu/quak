@@ -89,13 +89,14 @@ The script requires the public `abelfubu/quak` repository. It preserves the exis
 ```bash
 quak gh
 quak gh nomoapp/nomo-server-app#11481
-quak review nomoapp/nomo-server-app#11481
+quak review gh nomoapp/nomo-server-app#11481
+quak review nomoapp/nomo-server-app#11481  # alias
 quak review agent task-id
-quak db local
+quak db open local
 quak version
 ```
 
-The apps must be installed separately. Invalid PR references fail before launching an app.
+The apps must be installed separately. Invalid PR references fail before launching an app. Inside Rex (`REX_BLOCK`, `REX_SESSION`, `REX_CLIENT`, or `QUAK_REX_CLIENT`), GUI commands use `rex open` on the client computer; set `QUAK_REX_CLIENT` to select a client. See `apps/cli/README.md` and `skills/quakreview/SKILL.md` for agent handoff examples.
 
 ## Unsigned installation
 

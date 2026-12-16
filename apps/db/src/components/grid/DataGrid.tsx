@@ -34,9 +34,12 @@ export function DataGrid(props: DataGridProps) {
   // Update only the previous and current selections. Per-cell reactive
   // selectors would re-run rows × columns times for every j/k/h/l press.
   createEffect(() => {
+    const rows = props.rows;
+    const columns = props.columns;
     const row = props.activeRow;
     const col = props.activeCol;
     const editing = Boolean(props.editing);
+    if (!rows.length || !columns.length) return;
     const cell = root?.querySelector<HTMLElement>(`[data-cell="${row}:${col}"]`);
     if (!root || !cell) return;
 

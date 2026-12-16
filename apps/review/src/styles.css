@@ -44,7 +44,8 @@ button:disabled { cursor: default; }
 .diff-file-actions { display: flex; flex-wrap: nowrap; align-items: center; gap: 4px; flex: 0 0 auto; white-space: nowrap; }
 .diff-file-actions .btn { min-width: 0; padding-inline: 8px; border-color: transparent; background: transparent; box-shadow: none; color: var(--on-surface-variant); }
 .diff-file-actions .btn:hover { background: var(--surface-container-low); color: var(--on-surface); }
-.diff-file-actions .btn.btn-primary { background: var(--surface-container-low); color: var(--on-surface); }
+.diff-file-actions .btn.btn-primary { background: var(--surface-container-low) !important; color: var(--on-surface) !important; }
+.diff-file-actions .btn.btn-primary:hover:not(:disabled) { background: var(--surface-container) !important; color: var(--on-surface) !important; }
 .diff-file-actions kbd { margin-left: 4px; font: 9px/14px var(--font-mono); opacity: .65; }
 .diff-column-labels { position: sticky; top: 40px; z-index: 3; display: grid; grid-template-columns: 1fr 1fr; padding: 0 12px; height: 24px; align-items: center; background: var(--surface-container-low); color: var(--on-surface-variant); font: 9px/12px var(--font-mono); }
 .diff-column-labels > span { height: 100%; display: flex; align-items: center; border-top: 2px solid transparent; }

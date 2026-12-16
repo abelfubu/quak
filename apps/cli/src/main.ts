@@ -5,9 +5,9 @@ import { fileURLToPath } from "node:url";
 
 export const VERSION = "0.1.0-beta.1";
 export const APPS = {
-  db: { bundle: "com.quak.db", name: "quak db", path: "/Applications/quak-db.app" },
-  gh: { bundle: "com.quak.gh", name: "quak gh", path: "/Applications/quak-gh.app" },
-  review: { bundle: "com.quak.review", name: "quak review", path: "/Applications/quak-review.app" },
+  db: { bundle: "com.abelfubu.quak-db", name: "Quak DB", path: "/Applications/Quak DB.app" },
+  gh: { bundle: "com.quak.gh", name: "Quak GH", path: "/Applications/Quak GH.app" },
+  review: { bundle: "com.quak.review", name: "Quak Review", path: "/Applications/Quak Review.app" },
 } as const;
 export type AppName = keyof typeof APPS;
 export type Command = { app: AppName; url?: string } | { database: string[] } | { message: string };
@@ -17,14 +17,21 @@ export const HELP = `quak ${VERSION}
 Usage:
   quak db open [connection]           Open quak db in a macOS graphical session
   quak db connections list           List saved database connections (headless)
-  quak db query -c CONNECTION SQL    Run SQL through the headless quakdb CLI
+  quak db query -c CONNECTION -q SQL  Run SQL through the headless quakdb CLI
+                                      (positional SQL is also accepted)
   quak db tables -c CONNECTION       List tables (headless)
-  quak gh [owner/repo#number]       Open quak gh, optionally selecting a PR
-  quak review [owner/repo#number]   Open a GitHub PR in quak review
+  quak gh [owner/repo#number]       Open Quak GH, optionally selecting a PR
+  quak review gh owner/repo#number  Open a GitHub PR in Quak Review
+  quak review owner/repo#number     Alias for quak review gh
   quak review agent <id> [origin]   Open an agent review handoff
   quak version                     Print the CLI version
 
-The apps must be installed separately. quak gh and quak review require gh auth login.`;
+Integration:
+  Inside Rex, launch commands use rex open on the client automatically.
+  Set REX_CLIENT or QUAK_REX_CLIENT to select a specific Rex client.
+  Agent artifacts live at ~/.quak/reviews/<id>.json on the review machine.
+
+The apps must be installed separately. Quak GH and Quak Review require gh auth login.`;
 
 export function parsePr(value: string) {
   const match = /^([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)#([1-9]\d*)$/.exec(value);
@@ -41,6 +48,11 @@ export function resolveCommand(argv: string[]): Command {
   }
   if (!(command in APPS)) throw new Error(`Unknown command: ${command}. Run quak help.`);
   const app = command as AppName;
+  if (target === "help" || target === "--help" || target === "-h") return { message: HELP };
+  if (app === "review" && target === "gh") {
+    if (!extra || origin || rest.length) throw new Error("Usage: quak review gh owner/repo#number");
+    return resolveCommand(["review", extra]);
+  }
   if (app === "review" && target === "agent") {
     if (!extra || rest.length) throw new Error("Usage: quak review agent <id> [origin]");
     const url = new URL("quak://review/open");
@@ -52,7 +64,15 @@ export function resolveCommand(argv: string[]): Command {
   }
   if (app === "db" && target !== "open") {
     if (!target || target === "help") return { message: HELP };
-    return { database: argv.slice(1) };
+    const database = argv.slice(1);
+    if (database[0] === "query" && !database.some((arg) => arg === "-q" || arg === "--query")) {
+      const connection = database.findIndex((arg) => arg === "-c" || arg === "--connection");
+      const sql = connection + 2;
+      if (connection >= 0 && database[sql] && !database[sql].startsWith("-")) {
+        database.splice(sql, 0, "-q");
+      }
+    }
+    return { database };
   }
   if (app === "db" && target === "open") {
     if (rest.length) throw new Error("Too many arguments for quak db open");
@@ -75,9 +95,30 @@ export function resolveCommand(argv: string[]): Command {
 }
 
 export type Launch = (app: AppName, url?: string) => Promise<void>;
+
+export function rexClient(env: NodeJS.ProcessEnv = process.env) {
+  return env.QUAK_REX_CLIENT || env.REX_CLIENT || undefined;
+}
+
+export function shouldUseRex(env: NodeJS.ProcessEnv = process.env) {
+  return Boolean(rexClient(env) || env.REX_BLOCK || env.REX_SESSION);
+}
+
+export function rexArgs(app: AppName, url: string | undefined, env: NodeJS.ProcessEnv = process.env) {
+  const client = rexClient(env);
+  return [...(client ? ["-C", client] : []), "open", url ?? APPS[app].path];
+}
+
 export const launch: Launch = async (app, url) => {
-  if (process.platform !== "darwin") throw new Error("The quak app launcher currently supports macOS only");
   const config = APPS[app];
+  if (shouldUseRex()) {
+    const byRex = spawnSync("rex", rexArgs(app, url), { stdio: "ignore" });
+    if (byRex.status === 0) return;
+    if (process.platform !== "darwin") {
+      throw new Error(`Rex could not open ${config.name} on the client`);
+    }
+  }
+  if (process.platform !== "darwin") throw new Error("The quak app launcher currently supports macOS or Rex");
   const args = url ? [url] : [];
   const byBundle = spawnSync("open", ["-b", config.bundle, ...args], { stdio: "ignore" });
   const byPath = byBundle.status !== 0 && existsSync(config.path)

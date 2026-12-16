@@ -15,21 +15,21 @@ Use the authenticated `gh` CLI for GitHub data and mutations. Use quak gh for in
    gh pr view owner/repo#123 --json number,title,url,state,isDraft,author,headRefName,baseRefName
    ```
 
-2. Select it in quak gh on macOS:
+2. Select it in Quak GH with the unified CLI:
 
    ```bash
-   open -b com.quak.gh 'quak://review/owner/repo/123'
+   quak gh owner/repo#123
    ```
 
-   This URL selects a PR in **quak gh**. It does not open the review editor and never mutates GitHub.
+   This selects a PR in **Quak GH**. It does not open the review editor and never mutates GitHub.
 
-3. Open the same PR in quak review when review work is requested:
+3. Open the same PR in Quak Review when review work is requested:
 
    ```bash
-   open -b com.quak.review 'quak://review/open?source=github&repo=owner%2Frepo&pr=123'
+   quak review gh owner/repo#123
    ```
 
-Use an explicit bundle ID because the apps share the `quak://` scheme. For a remote agent, use an established Rex client handoff such as `rex -C CLIENT open 'URL'`; the PR must be accessible to the client's authenticated `gh` account.
+Use `QUAK_REX_CLIENT=CLIENT` before either command when running in Rex and the client must be selected. Inside a Rex session the CLI automatically uses `rex open`; outside Rex it uses explicit macOS bundle IDs.
 
 The handoff is complete when the intended app is targeted and the exact PR is identified. Report launch failures instead of claiming that the app opened.
 

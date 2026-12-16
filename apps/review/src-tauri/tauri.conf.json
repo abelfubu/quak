@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "quak review",
+  "productName": "Quak Review",
   "version": "0.1.0",
   "identifier": "com.quak.review",
   "build": {
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "quak review",
+        "title": "Quak Review",
         "width": 1440,
         "height": 900,
         "minWidth": 1280,

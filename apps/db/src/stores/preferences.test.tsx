@@ -8,7 +8,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 const mockedInvoke = vi.mocked(invoke);
 
 type SuiteSettings = {
-  global: { theme: "system" | "light" | "dark"; colorTheme: "github"; primaryColor: string | null; relativeLineNumbers: boolean; escapeClearsVisual: boolean };
+  global: { theme: "system" | "light" | "dark"; colorTheme: "github"; primaryColor: string | null; relativeLineNumbers: boolean; escapeClearsVisual: boolean; vimNavigation?: boolean };
   db: { rowLimit: number; vimNavigation: boolean };
 };
 
@@ -88,10 +88,12 @@ describe("YAML-backed preferences", () => {
 
   it("writes suite settings without localStorage preference writes", async () => {
     const prefs = await createPrefs();
-    prefs.update({ relativeRows: true, rowLimit: 500, theme: "light" });
+    prefs.update({ relativeRows: true, rowLimit: 500, theme: "light", vimNavigation: false });
     await expect.poll(() => settings.global.relativeLineNumbers).toBe(true);
     await expect.poll(() => settings.global.theme).toBe("light");
     await expect.poll(() => settings.db.rowLimit).toBe(500);
+    await expect.poll(() => settings.global.vimNavigation).toBe(false);
+    await expect.poll(() => settings.db.vimNavigation).toBe(false);
     expect(localStorage.getItem("quak-db.preferences.v1")).toBeNull();
     expect(localStorage.getItem("quak-db.theme.v1")).toBeNull();
     expect(document.documentElement.dataset.theme).toBe("light");

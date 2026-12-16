@@ -111,6 +111,42 @@ test("typing SQL then Cmd+Enter invokes run_query with the SQL and shows results
   await expect(page.locator(".query-results-header")).toContainText("3 rows");
 });
 
+test("query results keep keyboard navigation after Monaco execution", async ({ page }) => {
+  const grid = await runSql(page, "SELECT * FROM users;");
+  await expect(grid).toBeFocused();
+  await expect(grid.locator("tbody tr").nth(0)).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("j");
+  await expect(grid.locator("tbody tr").nth(1)).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("l");
+  await expect(grid.locator("[data-cell='1:1']")).toHaveClass(/data-grid-cell-active/);
+  await page.keyboard.press("k");
+  await expect(grid.locator("tbody tr").nth(0)).toHaveAttribute("aria-selected", "true");
+  await expect(grid).toBeFocused();
+});
+
+test("query results restore the active cell when a query returns new rows", async ({ page }) => {
+  const grid = await runSql(page, "SELECT * FROM users;");
+  await page.keyboard.press("j");
+  await expect(grid.locator("tbody tr").nth(1)).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Meta+1");
+  await page.keyboard.press("Meta+Enter");
+  await expect(grid).toBeFocused();
+  await expect(grid.locator("tbody tr").nth(1)).toHaveAttribute("aria-selected", "true");
+  await expect(grid.locator("[data-cell='1:0']")).toHaveClass(/data-grid-cell-active/);
+});
+
+test("query results support arrow navigation after Monaco execution", async ({ page }) => {
+  const grid = await runSql(page, "SELECT * FROM users;");
+  await expect(grid).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(grid.locator("tbody tr").nth(1)).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("ArrowRight");
+  await expect(grid.locator("[data-cell='1:1']")).toHaveClass(/data-grid-cell-active/);
+  await page.keyboard.press("ArrowUp");
+  await expect(grid.locator("tbody tr").nth(0)).toHaveAttribute("aria-selected", "true");
+  await expect(grid).toBeFocused();
+});
+
 test("Cmd+K opens Monaco completion inside the editor", async ({ page }) => {
   await enterVimInsert(page);
   // A trailing space starts a new token; otherwise Monaco filters columns by "users".

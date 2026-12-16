@@ -15,7 +15,8 @@ test("casks have pinned versions, arm64, and Homebrew-managed upgrades", () => {
     assert.match(cask, /depends_on arch: :arm64/);
     assert.match(cask, /depends_on macos: :monterey/);
     assert.doesNotMatch(cask, /license "MIT"/);
-    assert.match(cask, new RegExp(`app "${app.cask}\\.app"`));
+    assert.match(cask, new RegExp(`app "${app.bundle}"`));
+    assert.match(cask, new RegExp(`name "${app.name}"`));
     assert.match(cask, /abelfubu\/quak\/releases\/download/);
   }
 });
@@ -38,7 +39,7 @@ test("sync rejects invalid versions and hashes", () => {
 test("render uses the canonical release repository and quoted fields", () => {
   const cask = renderCask(APPS[2], "0.1.0-beta.1", "a".repeat(64));
   assert.match(cask, /quak-review_#\{version\}_aarch64\.dmg/);
-  assert.match(cask, /quak-review\.app/);
+  assert.match(cask, /Quak Review\.app/);
   assert.doesNotMatch(cask, /zap trash/);
 });
 assert.equal(TAP_REPOSITORY, "abelfubu/homebrew-tap");

@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "quak-db",
+  "productName": "Quak DB",
   "version": "0.1.0",
   "identifier": "com.abelfubu.quak-db",
   "build": {
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "quak-db",
+        "title": "Quak DB",
         "width": 1440,
         "height": 900,
         "minWidth": 1280,

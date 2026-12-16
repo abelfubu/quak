@@ -1,11 +1,14 @@
 import { createEffect, createSignal, onCleanup, onMount, Show } from "solid-js";
 import type * as Monaco from "monaco-editor";
+import "monaco-editor/esm/vs/editor/contrib/wordOperations/browser/wordOperations.js";
 import type { SqlCompletionItem } from "../../lib/sqlCompletion";
 import { statementAtCursor } from "../../lib/sqlStatements";
+import { normalizeMonacoColor } from "../../lib/monacoTheme";
 import type { VimAdapterInstance } from "monaco-vim";
 import { Spinner } from "@quak/ui";
 import { useCommands } from "../../lib/commands/registry";
 import { useKeybinds } from "../../lib/keybinds/manager";
+import { usePreferences } from "../../stores/preferences";
 import { normalizeStroke, parseKeys, type VimMode } from "../../lib/keybinds/engine";
 import "./SqlEditor.css";
 
@@ -41,11 +44,15 @@ export function SqlEditor(props: SqlEditorProps) {
   let vim: VimAdapterInstance | undefined;
   let vimApi: { Vim: { handleKey: (adapter: VimAdapterInstance, key: string) => void } } | undefined;
   let completion: { dispose: () => void } | undefined;
+  let nativeSelectionKeys: Array<{ dispose: () => void }> = [];
+  let syncNativeSelectionKeys: ((vimEnabled: boolean) => void) | undefined;
   let observer: MutationObserver | undefined;
   let vimObserver: MutationObserver | undefined;
+  let startVim: (() => void) | undefined;
   let syncing = false;
   const commands = useCommands();
   const keys = useKeybinds();
+  const preferences = usePreferences();
   const [ready, setReady] = createSignal(false);
   const [error, setError] = createSignal("");
 
@@ -56,6 +63,16 @@ export function SqlEditor(props: SqlEditorProps) {
 
   function enterInsertMode() {
     if (vim && vimApi && !isVimInsert()) vimApi.Vim.handleKey(vim, "i");
+  }
+
+  function stopVim() {
+    vimObserver?.disconnect();
+    vimObserver = undefined;
+    vim?.dispose();
+    vim = undefined;
+    vimApi = undefined;
+    vimStatus?.replaceChildren();
+    props.onModeChange("normal");
   }
 
   async function mount() {
@@ -80,7 +97,7 @@ export function SqlEditor(props: SqlEditorProps) {
       const theme = () => {
         const styles = getComputedStyle(document.documentElement);
         const token = (name: string, fallback: string) =>
-          styles.getPropertyValue(name).trim() || fallback;
+          normalizeMonacoColor(styles.getPropertyValue(name), fallback);
         monaco.editor.defineTheme("quak", {
           base: document.documentElement.dataset.theme === "light" ? "vs" : "vs-dark",
           inherit: true,
@@ -138,6 +155,24 @@ export function SqlEditor(props: SqlEditorProps) {
         tabSize: 2,
         insertSpaces: true,
       });
+      // Native macOS word selection belongs to non-Vim editing. Do not
+      // compete with monaco-vim's visual-mode selection implementation.
+      syncNativeSelectionKeys = (vimEnabled: boolean) => {
+        nativeSelectionKeys.forEach((binding) => binding.dispose());
+        nativeSelectionKeys = [];
+        if (vimEnabled) return;
+        nativeSelectionKeys = [
+          monaco.editor.addKeybindingRule({
+            keybinding: monaco.KeyMod.Alt | monaco.KeyMod.Shift | monaco.KeyCode.LeftArrow,
+            command: "cursorWordLeftSelect",
+          }),
+          monaco.editor.addKeybindingRule({
+            keybinding: monaco.KeyMod.Alt | monaco.KeyMod.Shift | monaco.KeyCode.RightArrow,
+            command: "cursorWordRightSelect",
+          }),
+        ];
+      };
+      syncNativeSelectionKeys(preferences.state.vimNavigation);
       editor = instance;
 
       completion = monaco.languages.registerCompletionItemProvider("sql", {
@@ -205,6 +240,7 @@ export function SqlEditor(props: SqlEditorProps) {
           props.onEscape?.();
           return;
         }
+        if (!preferences.state.vimNavigation && !browserEvent.metaKey && !browserEvent.ctrlKey && !browserEvent.altKey && browserEvent.key !== "Escape") return;
         const stroke = normalizeStroke(browserEvent);
         if (!stroke) return;
         const mode = keys.mode();
@@ -227,7 +263,7 @@ export function SqlEditor(props: SqlEditorProps) {
       instance.onDidFocusEditorText(() => {
         if (props.compact) {
           enterInsertMode();
-          props.onModeChange("insert");
+          props.onModeChange(preferences.state.vimNavigation ? "insert" : "normal");
         }
         props.onFocus();
       });
@@ -241,7 +277,8 @@ export function SqlEditor(props: SqlEditorProps) {
         props.onCursor(event.position.lineNumber, event.position.column),
       );
 
-      if (vimStatus) {
+      startVim = () => {
+        if (!vimStatus || vim) return;
         vim = initVimMode(instance, vimStatus);
         vimApi = VimMode as unknown as NonNullable<typeof vimApi>;
         const publishMode = () => {
@@ -257,7 +294,8 @@ export function SqlEditor(props: SqlEditorProps) {
         vimObserver = new MutationObserver(publishMode);
         vimObserver.observe(vimStatus, { childList: true, characterData: true, subtree: true });
         publishMode();
-      }
+      };
+      if (preferences.state.vimNavigation) startVim();
       setReady(true);
       props.ref?.({
         focus: () => editor?.focus(),
@@ -287,6 +325,14 @@ export function SqlEditor(props: SqlEditorProps) {
   }
 
   createEffect(() => {
+    const enabled = preferences.state.vimNavigation;
+    if (!ready()) return;
+    syncNativeSelectionKeys?.(enabled);
+    if (enabled) startVim?.();
+    else stopVim();
+  });
+
+  createEffect(() => {
     const value = props.value;
     if (ready() && editor && editor.getValue() !== value) {
       syncing = true;
@@ -302,7 +348,11 @@ export function SqlEditor(props: SqlEditorProps) {
     observer?.disconnect();
     vimObserver?.disconnect();
     vim?.dispose();
+    startVim = undefined;
     completion?.dispose();
+    nativeSelectionKeys.forEach((binding) => binding.dispose());
+    nativeSelectionKeys = [];
+    syncNativeSelectionKeys = undefined;
     editor?.dispose();
   });
 

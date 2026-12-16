@@ -65,12 +65,12 @@ The default statement timeout is 10 seconds. Use `--timeout MS` for a different 
 
 ## Agent-to-GUI handoff
 
-A local agent on macOS can open a saved query in the native app without executing it:
+Use the unified CLI to open a saved query in the native app without executing it:
 
 ```sh
-open 'quak://db/open?connection=local&query=SAVED_QUERY_ID'
+quak db open local
 ```
 
-A remote agent can use `rex -C CLIENT open 'quak://db/open?...'`. Forward the database port first when it is reachable only from the remote host. The connection must exist on the client. In quak db, focus a saved query in the SQL sidebar and press `yl` to copy its complete link. Connection-only links use `quak://db/open?connection=local`.
+For a saved query deep link, focus it in the SQL sidebar and press `yl` to copy its complete link. Connection-only links use `quak://db/open?connection=local`. The app opens SQL for review but never runs it automatically. Deep links reject SQL text, passwords, execution flags, and cross-connection query access.
 
-The app opens SQL for review but never runs it automatically. Deep links reject SQL text, passwords, execution flags, and cross-connection query access.
+Inside a Rex session, `quak db open CONNECTION` automatically uses `rex open` on the client computer. Set `QUAK_REX_CLIENT=CLIENT` or `REX_CLIENT=CLIENT` when several clients are connected. The connection must exist on the client. Forward the database port first when it is reachable only from the remote host.

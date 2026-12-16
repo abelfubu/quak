@@ -9,13 +9,16 @@ Use quak review for keyboard-first GitHub and agent reviews. Keep source and fee
 
 ## Open a GitHub review
 
-On macOS, target the review app explicitly:
+On macOS, use the unified CLI:
 
 ```bash
-open -b com.quak.review 'quak://review/open?source=github&repo=owner%2Frepo&pr=123'
+quak review gh owner/repo#123
+# Backwards-compatible form: quak review owner/repo#123
 ```
 
-The app loads the PR through the client's authenticated `gh` CLI. No artifact is necessary. The handoff is complete when the process remains running and the review tab appears; a successful `open` exit alone is not proof.
+The app loads the PR through the client's authenticated `gh` CLI. No artifact is necessary. The handoff is complete when the process remains running and the review tab appears; a successful launch exit alone is not proof.
+
+If several Quak apps are installed, the CLI uses an explicit bundle ID locally. Inside Rex it uses `rex open` on the client; use `QUAK_REX_CLIENT=CLIENT quak review gh owner/repo#123` when a client must be selected.
 
 ## Create an agent review
 
@@ -30,12 +33,22 @@ Read `../../apps/review/agent-handoff.example.json` and `../../apps/review/READM
 
    ```bash
    python3 -m json.tool ~/.quak/reviews/REVIEW_ID.json >/dev/null
-   open -b com.quak.review 'quak://review/open?source=agent&review=REVIEW_ID&origin=AGENT_NAME&title=TITLE'
+   quak review agent REVIEW_ID AGENT_NAME
    ```
 
 The Rust backend reads only the review directory. A deep link cannot select an arbitrary path. Set `QUAK_REVIEW_DIR` only for isolated tests.
 
-For a remote agent, transfer the artifact to the client through an established secure channel before using `rex -C CLIENT open 'URL'`. A URL by itself does not transfer the diff.
+For a remote agent, transfer the artifact to the client through an established secure channel before using `QUAK_REX_CLIENT=CLIENT quak review agent REVIEW_ID AGENT_NAME`. A URL by itself does not transfer the diff. `rex open` opens a URL on the client; it does not create the artifact in `~/.quak/reviews`.
+
+## Rex integration
+
+When `REX_BLOCK`, `REX_SESSION`, `REX_CLIENT`, or `QUAK_REX_CLIENT` is set, `quak review ...` automatically uses `rex open` on the client computer. The explicit equivalent is:
+
+```bash
+rex -C CLIENT open 'quak://review/open?source=github&repo=owner%2Frepo&number=123'
+```
+
+Use `rex client ls` to find client labels or IDs. Do not use `rex cp` as a substitute for placing an agent artifact on the client; arrange that file transfer separately.
 
 ## Read returned feedback
 

@@ -25,6 +25,7 @@ pub struct GlobalSettings {
     pub primary_color: Option<String>,
     pub relative_line_numbers: bool,
     pub escape_clears_visual: bool,
+    pub vim_navigation: bool,
     #[serde(flatten)]
     pub extra: Mapping,
 }
@@ -37,6 +38,7 @@ impl Default for GlobalSettings {
             primary_color: None,
             relative_line_numbers: false,
             escape_clears_visual: true,
+            vim_navigation: true,
             extra: Mapping::new(),
         }
     }
@@ -125,9 +127,20 @@ pub fn load_suite_settings() -> Result<SuiteSettings, String> {
         .lock()
         .map_err(|_| "config lock poisoned".to_string())?;
     let store = default_store()?;
+    load_suite_settings_at(&store)
+}
+
+fn load_suite_settings_at(store: &SuiteStore) -> Result<SuiteSettings, String> {
+    let global_existed = store.global_path().exists();
     let (_, db) = store.ensure()?;
+    let mut global = store.read_global()?.unwrap_or_default();
+    // Migrate the original DB-local preference without overriding an explicit
+    // suite-wide value on subsequent launches.
+    if !global_existed || !store.global_has_key("vimNavigation")? {
+        global.vim_navigation = db.preferences.vim_navigation;
+    }
     Ok(SuiteSettings {
-        global: store.read_global()?.unwrap_or_default(),
+        global,
         db: db.preferences,
     })
 }
@@ -190,12 +203,13 @@ pub fn save_suite_settings(settings: SuiteSettings) -> Result<SuiteSettings, Str
         valid_color(settings.global.primary_color.as_deref()).map(str::to_string);
     global.relative_line_numbers = settings.global.relative_line_numbers;
     global.escape_clears_visual = settings.global.escape_clears_visual;
+    global.vim_navigation = settings.global.vim_navigation;
     db.preferences.row_limit = if valid_row_limit(settings.db.row_limit) {
         settings.db.row_limit
     } else {
         250
     };
-    db.preferences.vim_navigation = settings.db.vim_navigation;
+    db.preferences.vim_navigation = settings.global.vim_navigation;
     store.write_global(&global)?;
     store.write_db(&db)?;
     Ok(SuiteSettings {
@@ -259,6 +273,13 @@ impl SuiteStore {
         })
     }
 
+    fn global_has_key(&self, key: &str) -> Result<bool, String> {
+        let value: Option<Value> = read_yaml(&self.global_path())?;
+        Ok(value
+            .and_then(|value| value.as_mapping().map(|mapping| mapping.contains_key(&Value::String(key.into()))))
+            .unwrap_or(false))
+    }
+
     fn write_db(&self, value: &DbFile) -> Result<(), String> {
         let mut value = value.clone();
         remove_extra_fields(
@@ -279,6 +300,7 @@ impl SuiteStore {
                 "primaryColor",
                 "relativeLineNumbers",
                 "escapeClearsVisual",
+                "vimNavigation",
             ],
         );
         write_yaml(&self.global_path(), &value)
@@ -411,6 +433,23 @@ mod tests {
             read_only: false,
             env_tag: None,
         }
+    }
+
+    #[test]
+    fn vim_navigation_is_global_and_migrates_legacy_db_preferences() {
+        let root = TempDir::new("vim-global");
+        let store = store(&root.0);
+        std::fs::write(
+            store.db_path(),
+            "version: 1\npreferences:\n  vimNavigation: false\n",
+        )
+        .unwrap();
+        std::fs::write(store.global_path(), "theme: system\n").unwrap();
+        let settings = load_suite_settings_at(&store).unwrap();
+        assert!(!settings.global.vim_navigation);
+        store.write_global(&settings.global).unwrap();
+        let raw = std::fs::read_to_string(store.global_path()).unwrap();
+        assert!(raw.contains("vimNavigation: false"));
     }
 
     #[test]

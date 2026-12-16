@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { parsePr, resolveCommand, run, VERSION } from "./main.js";
+import { parsePr, resolveCommand, rexArgs, run, shouldUseRex, VERSION } from "./main.js";
 
 
 describe("quak CLI", () => {
@@ -13,6 +13,8 @@ describe("quak CLI", () => {
     expect(parsePr("owner/repo#123")).toEqual({ repo: "owner/repo", number: 123 });
     expect(resolveCommand(["gh", "owner/repo#123"])).toEqual({ app: "gh", url: "quak://gh/open?repo=owner%2Frepo&number=123" });
     expect(resolveCommand(["review", "owner/repo#123"])).toEqual({ app: "review", url: "quak://review/open?repo=owner%2Frepo&number=123&source=github" });
+    expect(resolveCommand(["review", "gh", "owner/repo#123"])).toEqual({ app: "review", url: "quak://review/open?repo=owner%2Frepo&number=123&source=github" });
+    expect(resolveCommand(["review", "help"])).toHaveProperty("message");
     for (const value of ["123", "owner/repo", "owner/repo#0", "https://github.com/owner/repo/pull/1"]) {
       expect(() => parsePr(value)).toThrow("owner/repo#123");
     }
@@ -22,6 +24,14 @@ describe("quak CLI", () => {
     expect(resolveCommand(["db", "open", "local dev"])).toEqual({ app: "db", url: "quak://db/open?connection=local+dev" });
     expect(resolveCommand(["db", "connections", "list"])).toEqual({ database: ["connections", "list"] });
     expect(resolveCommand(["review", "agent", "task-1"])).toEqual({ app: "review", url: "quak://review/open?source=agent&review=task-1&origin=quak&title=Agent+task-1" });
+  });
+
+  it("uses Rex client targeting when running inside Rex", () => {
+    expect(shouldUseRex({})).toBe(false);
+    expect(shouldUseRex({ REX_BLOCK: "block:1" })).toBe(true);
+    expect(rexArgs("review", "quak://review/open?source=agent&review=task-1", { REX_BLOCK: "block:1" })).toEqual(["open", "quak://review/open?source=agent&review=task-1"]);
+    expect(rexArgs("gh", undefined, { REX_CLIENT: "work-mac" })).toEqual(["-C", "work-mac", "open", "/Applications/Quak GH.app"]);
+    expect(rexArgs("review", "quak://review/open", { QUAK_REX_CLIENT: "home-mac" })).toEqual(["-C", "home-mac", "open", "quak://review/open"]);
   });
 
   it("prints help/version and rejects extra arguments", async () => {
@@ -34,7 +44,9 @@ describe("quak CLI", () => {
     expect(open).toHaveBeenCalledWith("review", "quak://review/open?repo=owner%2Frepo&number=1&source=github");
     const database = vi.fn().mockResolvedValue(undefined);
     await run(["db", "query", "-c", "local", "SELECT 1"], open, database);
-    expect(database).toHaveBeenCalledWith(["query", "-c", "local", "SELECT 1"]);
+    expect(database).toHaveBeenCalledWith(["query", "-c", "local", "-q", "SELECT 1"]);
+    await run(["db", "query", "-c", "local", "-q", "SELECT 1"], open, database);
+    expect(database).toHaveBeenLastCalledWith(["query", "-c", "local", "-q", "SELECT 1"]);
     expect(open).not.toHaveBeenCalledWith("db");
   });
 });

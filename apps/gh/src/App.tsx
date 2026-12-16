@@ -208,7 +208,7 @@ export default function App() {
     try {
       const review = await invoke<ReviewConfig>("load_review_config");
       const queries = review.sections.flatMap((section) => section.queries.map((query) => [section.id, section.label, query] as [string, string, string]));
-      const result = await invoke<SearchResult>("search_prs", { queries, forceRefresh: !background });
+      const result = await invoke<SearchResult>("search_prs", { queries, forceRefresh: true });
       setConfig(review);
       const nextSection = review.sections.find((section) => section.id === sectionId()) ?? review.sections[0] ?? DEFAULT_SECTION;
       setSectionId(nextSection.id);
@@ -676,6 +676,10 @@ export default function App() {
     previewBody.scrollTop = Math.max(0, Math.min(max, previewBody.scrollTop + direction * 48));
   }
 
+  const refreshOnFocus = () => {
+    if (document.visibilityState === "visible") void load(false, true);
+  };
+
   onMount(() => {
     void load(false);
     window.addEventListener("keydown", onPreviewKey, true);
@@ -701,6 +705,8 @@ export default function App() {
         scheduleRefresh();
       }, 60_000);
     };
+    window.addEventListener("focus", refreshOnFocus);
+    document.addEventListener("visibilitychange", refreshOnFocus);
     scheduleRefresh();
     clockTimer = window.setInterval(() => setClockTick((value) => value + 1), 1000);
   });
@@ -711,6 +717,8 @@ export default function App() {
     if (refreshTimer !== undefined) window.clearTimeout(refreshTimer);
     if (clockTimer !== undefined) window.clearInterval(clockTimer);
     document.removeEventListener("keydown", onKeyDown);
+    window.removeEventListener("focus", refreshOnFocus);
+    document.removeEventListener("visibilitychange", refreshOnFocus);
     window.removeEventListener("quak:gh-open", deepLinkEvent);
     unlistenDeepLink?.();
   });

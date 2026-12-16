@@ -166,6 +166,12 @@ test("loads a review, renders the mockup, and supports review shortcuts", async 
   await expect(settingsDialog).toBeVisible();
   await settingsDialog.getByRole("button", { name: "Light", exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  const lightAction = await page.locator(".diff-file-actions .btn-primary").evaluate((element) => {
+    const style = getComputedStyle(element);
+    return { color: style.color, background: style.backgroundColor, primary: getComputedStyle(document.documentElement).getPropertyValue("--primary") };
+  });
+  expect(lightAction.color).not.toBe("rgb(255, 255, 255)");
+  expect(lightAction.background).not.toBe(lightAction.primary);
   await expect.poll(() => page.evaluate(() => (window as any).__reviewAppearanceSave?.theme)).toBe("light");
   await settingsDialog.getByLabel("Accent color", { exact: true }).evaluate((input: HTMLInputElement) => {
     input.value = "#3b82f6";

@@ -77,6 +77,7 @@ interface SuiteSettings {
     primaryColor: string | null;
     relativeLineNumbers: boolean;
     escapeClearsVisual: boolean;
+    vimNavigation?: boolean;
   };
   db: { rowLimit: number; vimNavigation: boolean };
 }
@@ -89,6 +90,7 @@ function toSuiteSettings(state: PreferencesState): SuiteSettings {
       primaryColor: state.primaryColor,
       relativeLineNumbers: state.relativeRows,
       escapeClearsVisual: state.escapeCancels,
+      vimNavigation: state.vimNavigation,
     },
     db: { rowLimit: state.rowLimit, vimNavigation: state.vimNavigation },
   };
@@ -102,7 +104,7 @@ function fromSuiteSettings(settings: SuiteSettings): PreferencesState {
     relativeRows: settings.global.relativeLineNumbers,
     escapeCancels: settings.global.escapeClearsVisual,
     rowLimit: settings.db.rowLimit,
-    vimNavigation: settings.db.vimNavigation,
+    vimNavigation: settings.global.vimNavigation ?? settings.db.vimNavigation,
   });
 }
 
