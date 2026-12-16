@@ -1,8 +1,8 @@
 class Quak < Formula
   desc "Command-line launcher for the Quak macOS apps"
   homepage "https://github.com/abelfubu/quak"
-  url "https://github.com/abelfubu/quak/releases/download/v0.1.0-beta.4/quak-cli.tar.gz"
-  version "0.1.0-beta.4"
+  url "https://github.com/abelfubu/quak/releases/download/v0.1.0-beta.5/quak-cli.tar.gz"
+  version "0.1.0-beta.5"
   sha256 "0000000000000000000000000000000000000000000000000000000000000000"
   license "MIT"
 
@@ -10,7 +10,7 @@ class Quak < Formula
   depends_on "node"
 
   resource "quakdb" do
-    url "https://github.com/abelfubu/quak/releases/download/v0.1.0-beta.4/quakdb"
+    url "https://github.com/abelfubu/quak/releases/download/v0.1.0-beta.5/quakdb"
     sha256 "0000000000000000000000000000000000000000000000000000000000000000"
   end
 

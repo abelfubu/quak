@@ -53,6 +53,22 @@ jobs:
         run: pnpm --filter @quak/review exec tauri build --bundles dmg
       - name: Build quakdb headless CLI
         run: cargo build --release --manifest-path apps/db/src-tauri/Cargo.toml --bin quakdb
+      - name: Verify ad hoc app signatures
+        shell: bash
+        run: |
+          set -euo pipefail
+          for app in "Quak DB" "Quak GH" "Quak Review"; do
+            case "$app" in
+              "Quak DB") directory="apps/db" ;;
+              "Quak GH") directory="apps/gh" ;;
+              "Quak Review") directory="apps/review" ;;
+            esac
+            dmg=$(find "$directory/src-tauri/target/release/bundle/dmg" -name '*.dmg' -print -quit)
+            mount=$(mktemp -d)
+            hdiutil attach "$dmg" -nobrowse -readonly -mountpoint "$mount" >/dev/null
+            codesign --verify --deep --strict "$mount/$app.app"
+            hdiutil detach "$mount" >/dev/null
+          done
       - name: Collect normalized release assets
         run: node --experimental-strip-types scripts/collect-release.ts "$VERSION"
       - name: Create GitHub prerelease
