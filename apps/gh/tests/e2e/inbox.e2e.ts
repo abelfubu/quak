@@ -22,6 +22,10 @@ test("loads YAML sections, grouped PRs, navigation, filtering, and preview", asy
   await expect(page.locator(".gh-pr-row[aria-selected=true]")).toContainText("Add the shared command palette");
   await expect(page.locator(".gh-pr-row[aria-selected=true] .gh-pr-title")).toHaveCSS("padding-left", "0px");
   await expect(page.locator(".gh-pr-row[aria-selected=true]")).toHaveCSS("display", "grid");
+ await expect(page.locator(".gh-pr-row[aria-selected=true]")).toHaveCSS("border-radius", "0px");
+ await expect(page.locator(".gh-pr-row[aria-selected=true]")).toHaveCSS("box-shadow", "none");
+ await expect(page.locator(".gh-repo-group").first()).toHaveCSS("overflow", "hidden");
+ await expect(page.locator(".gh-pr-row[aria-selected=true]")).toHaveCSS("border-color", /rgb\(/);
   await expect(page.locator(".gh-topbar")).toHaveCSS("height", "40px");
   const previewWidth = await page.locator(".gh-preview").evaluate((element) => element.getBoundingClientRect().width);
   const appWidth = await page.locator(".gh-app").evaluate((element) => element.getBoundingClientRect().width);
