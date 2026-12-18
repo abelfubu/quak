@@ -16,7 +16,8 @@
     "review": "pnpm --filter @quak/review run tauri",
     "cli": "pnpm --filter @quak/cli run build && node apps/cli/dist/main.js",
     "homebrew:check": "node scripts/sync-homebrew-tap.ts --check",
-    "homebrew:sync": "node scripts/sync-homebrew-tap.ts"
+    "homebrew:sync": "node scripts/sync-homebrew-tap.ts",
+    "native:install": "node scripts/install-native.ts"
   },
   "devDependencies": {
     "turbo": "2.11.14"

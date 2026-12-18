@@ -84,6 +84,33 @@ pnpm homebrew:sync --version 0.1.0-beta.1 --publish
 
 The script requires the public `abelfubu/quak` repository. It preserves the existing tap README and unrelated packages. Canonical metadata lives in `packaging/homebrew/Casks`, `packaging/homebrew/Formula`, and `packaging/homebrew/SHA256SUMS`.
 
+## Verified local native installs
+
+Use the installer while developing on Apple Silicon. It builds the app, checks the complete ad-hoc signature, stops the actual executable (`quak-db`, `quak-gh`, or `quak-review`), stages the replacement, and verifies the launched process:
+
+```bash
+pnpm native:install review
+pnpm native:install db
+pnpm native:install gh
+pnpm native:install all
+```
+
+Use `--no-launch` to install without opening the app. The command prints the bundle version and source commit. Do not use `pkill` with the display name (`Quak Review`); the executable name is `quak-review`.
+
+For a clean-machine beta check, use a fresh Apple Silicon user account or VM with no existing quak processes or bundles. Install from the published tap, then run:
+
+```bash
+brew update
+brew reinstall --cask quak-db quak-gh quak-review
+brew reinstall abelfubu/tap/quak
+codesign --verify --deep --strict "/Applications/Quak DB.app"
+codesign --verify --deep --strict "/Applications/Quak GH.app"
+codesign --verify --deep --strict "/Applications/Quak Review.app"
+quak version
+```
+
+Record macOS version, installation source, Gatekeeper result, and the first-launch result. Do not treat a local launch as proof that a clean-machine install works.
+
 ## CLI
 
 ```bash
