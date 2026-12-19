@@ -54,7 +54,6 @@ export function renderFormula(version: string, sha: string, quakdbSha = sha, rep
   desc "Command-line launcher for the Quak macOS apps"
   homepage "https://github.com/${repository}"
   url "https://github.com/${repository}/releases/download/v${version}/quak-cli-${version}.tar.gz"
-  version "${version}"
   sha256 "${sha}"
   license "MIT"
 
@@ -111,17 +110,21 @@ export function syncExistingCasks(releaseDir: string) {
   checksums += `${cliSha}  quak-cli-${version}.tar.gz\n${quakdbSha}  quakdb\n`;
   return checksums;
 }
-function packageAudit() {
+function packageAudit(allowStaleTap = false) {
   const casks = APPS.map((app) => join(CASKS, `${app.cask}.rb`));
   const formula = join(FORMULAS, "quak.rb");
   execFileSync("brew", ["style", ...casks, formula], { stdio: "inherit" });
   const taps = execFileSync("brew", ["tap"], { encoding: "utf8" });
-  if (taps.split(/\r?\n/).includes("abelfubu/tap")) {
-    for (const app of APPS) execFileSync("brew", ["audit", "--cask", app.cask, "--tap=abelfubu/tap"], { stdio: "inherit" });
-    execFileSync("brew", ["audit", "--formula", "quak", "--tap=abelfubu/tap"], { stdio: "inherit" });
-  } else {
+  if (!taps.split(/\r?\n/).includes("abelfubu/tap")) {
     console.log("brew audit deferred until abelfubu/tap is tapped; local Ruby style checks passed.");
+    return;
   }
+  if (allowStaleTap) {
+    console.log("Deferring tap audit until the new packages are published and brew update runs.");
+    return;
+  }
+  for (const app of APPS) execFileSync("brew", ["audit", "--cask", app.cask, "--tap=abelfubu/tap"], { stdio: "inherit" });
+  execFileSync("brew", ["audit", "--formula", "quak", "--tap=abelfubu/tap"], { stdio: "inherit" });
 }
 function validateRelease(releaseRepository: string) {
   const ownerRepository = execFileSync("gh", ["repo", "view", "--json", "nameWithOwner,isPrivate", "--jq", ".nameWithOwner + \" \" + (.isPrivate | tostring)"], { encoding: "utf8" }).trim();
@@ -172,11 +175,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   } else {
     checksums = syncExistingCasks(join(ROOT, ".dist", "release"));
   }
-  packageAudit();
+  packageAudit(options.publish === true);
   writeFileSync(join(HOMEBREW, "SHA256SUMS"), checksums);
   if (options.publish) {
     const version = /version "([^"]+)"/.exec(read(join(CASKS, "quak-review.rb")))![1];
     publishTap(checksums, version);
+    execFileSync("brew", ["update"], { stdio: "inherit" });
+    packageAudit();
   }
   console.log("Homebrew packages are ready.");
 }

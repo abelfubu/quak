@@ -22,7 +22,7 @@ if (check) {
     if (!cask.includes(`version "${version}"`)) throw new Error(`${app} does not match ${version}; run scripts/set-version.ts`);
   }
   const formula = readFileSync(join(ROOT, "packaging/homebrew/Formula/quak.rb"), "utf8");
-  if (!formula.includes(`version "${version}"`) || !formula.includes(`releases/download/v${version}/quak-cli-${version}.tar.gz"`) || !formula.includes(`releases/download/v${version}/quakdb"`)) throw new Error("quak formula version or download URL does not match the release");
+  if (!formula.includes(`releases/download/v${version}/quak-cli-${version}.tar.gz"`) || !formula.includes(`releases/download/v${version}/quakdb"`)) throw new Error("quak formula download URL does not match the release");
   console.log(`Release version ${version} is aligned.`);
 } else {
   packageJson.version = version;
