@@ -209,6 +209,9 @@ importers:
 
   apps/db:
     dependencies:
+      '@quak/editor':
+        specifier: workspace:*
+        version: link:../../packages/editor
       '@quak/keybinds':
         specifier: workspace:*
         version: link:../../packages/keybinds
@@ -345,6 +348,34 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@26.6.12)(jsdom@31.2.0)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1))
 
+  packages/editor:
+    dependencies:
+      '@quak/ui':
+        specifier: workspace:*
+        version: link:../ui
+      monaco-editor:
+        specifier: ^0.58.0
+        version: 0.58.0
+      monaco-vim:
+        specifier: ^0.4.4
+        version: 0.4.4(monaco-editor@0.58.0)
+    devDependencies:
+      solid-js:
+        specifier: ^1.9.3
+        version: 1.9.20
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+      vite:
+        specifier: ^8.0.16
+        version: 8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1)
+      vite-plugin-solid:
+        specifier: ^2.11.12
+        version: 2.11.17(solid-js@1.9.20)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1))
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@26.6.12)(jsdom@31.2.0)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1))
+
   packages/keybinds:
     devDependencies:
       typescript:
@@ -371,6 +402,9 @@ importers:
       '@quak/ui':
         specifier: workspace:*
         version: link:../ui
+      '@quak/workspace':
+        specifier: workspace:*
+        version: link:../workspace
     devDependencies:
       '@solidjs/testing-library':
         specifier: ^0.8.10
@@ -426,6 +460,34 @@ importers:
       shiki:
         specifier: ^4.6.1
         version: 4.6.1
+    devDependencies:
+      '@solidjs/testing-library':
+        specifier: ^0.8.10
+        version: 0.8.10(solid-js@1.9.20)
+      jsdom:
+        specifier: ^31.0.1
+        version: 31.2.0
+      solid-js:
+        specifier: ^1.9.3
+        version: 1.9.20
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+      vite:
+        specifier: ^8.0.16
+        version: 8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1)
+      vite-plugin-solid:
+        specifier: ^2.11.12
+        version: 2.11.17(solid-js@1.9.20)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1))
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@26.6.12)(jsdom@31.2.0)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1))
+
+  packages/workspace:
+    dependencies:
+      '@quak/ui':
+        specifier: workspace:*
+        version: link:../ui
     devDependencies:
       '@solidjs/testing-library':
         specifier: ^0.8.10

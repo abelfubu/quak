@@ -1,0 +1,8 @@
+.quak-code-editor-shell { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--surface-container-lowest); }
+.quak-code-editor { flex: 1; min-height: 0; }
+.quak-code-editor-compact { height: 100%; min-height: 0; }
+.quak-code-editor-compact .quak-code-editor { height: 100%; }
+.quak-code-editor-placeholder { position: absolute; left: 8px; top: 50%; transform: translateY(-50%); color: var(--outline); font: var(--text-mono-xs); pointer-events: none; }
+.quak-code-editor-loading, .quak-code-editor-error { flex: 1; display: flex; align-items: center; justify-content: center; gap: var(--gutter-sm); margin: 0; padding: var(--gutter-lg); color: var(--on-surface-variant); font: var(--text-body-sm); }
+.quak-code-editor-error { color: var(--error); white-space: pre-wrap; }
+.quak-code-editor-vim-source { display: none !important; }

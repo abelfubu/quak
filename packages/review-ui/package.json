@@ -8,6 +8,7 @@
   "scripts": { "typecheck": "tsc --noEmit", "test": "vitest run" },
   "dependencies": {
     "@quak/review-core": "workspace:*",
+    "@quak/workspace": "workspace:*",
     "@quak/ui": "workspace:*"
   },
   "peerDependencies": { "solid-js": "^1.9.3" },

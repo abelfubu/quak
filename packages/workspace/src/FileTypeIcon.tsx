@@ -77,5 +77,5 @@ export function fileTypeFor(path: string): FileType {
 
 export function FileTypeIcon(props: { path: string }): JSX.Element {
   const type = () => fileTypeFor(props.path);
-  return <img class={`review-file-type-icon review-file-type-${type()}`} data-file-type={type()} data-file-path={props.path} src={ICON_URLS[type()]} width="14" height="14" alt="" aria-hidden="true" draggable={false} />;
+  return <img class={`workspace-file-type-icon review-file-type-icon review-file-type-${type()}`} data-file-type={type()} data-file-path={props.path} src={ICON_URLS[type()]} width="14" height="14" alt="" aria-hidden="true" draggable={false} />;
 }
