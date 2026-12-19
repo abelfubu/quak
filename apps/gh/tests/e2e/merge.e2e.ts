@@ -10,6 +10,8 @@ test("m confirms a repository-policy merge and refreshes after success", async (
   const dialog = page.getByRole("dialog", { name: /Merge #/ });
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText("preferred available merge strategy");
+ await expect(dialog.getByRole("button", { name: /^Merge/ })).toBeEnabled();
+ await expect(dialog.getByRole("button", { name: /^Merge/ })).toHaveClass(/btn-primary/);
   expect((await invokeCalls(page, "merge_pr")).length).toBe(0);
   await page.keyboard.press("x");
   await expect(dialog).toHaveCount(0);

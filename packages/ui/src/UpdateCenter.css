@@ -1,0 +1,13 @@
+.quak-update-settings { display: grid; gap: 10px; padding-top: 12px; border-top: 1px solid var(--outline-variant); }
+.quak-update-heading { display: flex; justify-content: space-between; gap: 12px; font: 12px var(--font-ui); }
+.quak-update-heading span { color: var(--on-surface-variant); font: 10px var(--font-mono); }
+.quak-build-info { color: var(--on-surface-variant); font: 10px var(--font-mono); }
+.quak-update-details { display: grid; gap: 8px; color: var(--on-surface); font: 11px var(--font-ui); }
+.quak-update-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.quak-update-actions a { text-decoration: none; }
+.quak-update-notes summary { cursor: pointer; color: var(--on-surface-variant); }
+.quak-update-notes pre { max-height: 180px; overflow: auto; white-space: pre-wrap; font: 10px/1.5 var(--font-mono); color: var(--on-surface-variant); }
+.quak-update-success { color: var(--success); font: 11px var(--font-ui); }
+.quak-update-error { color: var(--danger); font: 11px var(--font-ui); }
+.quak-update-notice { position: fixed; right: 16px; bottom: 16px; z-index: 100; width: min(360px, calc(100vw - 32px)); padding: 12px; border: 1px solid var(--outline); border-radius: 6px; background: var(--surface-container-lowest); box-shadow: 0 8px 30px rgb(0 0 0 / 25%); }
+.quak-update-dismiss { position: absolute; top: 4px; right: 6px; border: 0; background: transparent; color: var(--on-surface-variant); font-size: 18px; line-height: 20px; }

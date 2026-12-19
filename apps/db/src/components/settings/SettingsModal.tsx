@@ -15,6 +15,7 @@ import {
   SearchInput,
   Select,
   Switch,
+  UpdateSettings,
 } from "@quak/ui";
 import { useCommands, type Command } from "../../lib/commands/registry";
 import { normalizeStroke } from "../../lib/keybinds/engine";
@@ -49,6 +50,7 @@ const META: Record<Category, { title: string; subtitle: string }> = {
 export interface SettingsModalProps {
   open: boolean;
   onClose: () => void;
+  currentVersion?: string;
 }
 
 export function SettingsModal(props: SettingsModalProps) {
@@ -374,6 +376,7 @@ export function SettingsModal(props: SettingsModalProps) {
                   resolved={prefs.resolved()}
                   onChange={(patch) => prefs.update(patch)}
                 />
+                <UpdateSettings currentVersion={props.currentVersion ?? "0.1.0-beta.0"} />
               </Show>
 
               <Show when={category() === "grid"}>

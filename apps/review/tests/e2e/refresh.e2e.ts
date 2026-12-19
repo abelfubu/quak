@@ -24,6 +24,7 @@ test("marks a pending comment stale after refresh and prevents submission", asyn
     });
   });
   await page.goto("/");
+  await page.keyboard.press("Control+o");
   await page.getByRole("textbox", { name: "Pull request", exact: true }).fill("owner/repo#1");
   await page.locator(".review-open-form").getByRole("button", { name: "Open review" }).click();
   await expect(page.locator(".diff-code").filter({ hasText: "target" }).first()).toBeVisible();

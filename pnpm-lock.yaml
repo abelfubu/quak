@@ -411,6 +411,9 @@ importers:
       '@shikijs/themes':
         specifier: ^4.6.1
         version: 4.6.1
+      '@tauri-apps/api':
+        specifier: ^2.13.0
+        version: 2.13.0
       dompurify:
         specifier: ^3.5.0
         version: 3.5.1

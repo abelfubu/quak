@@ -84,6 +84,20 @@ pnpm homebrew:sync --version 0.1.0-beta.1 --publish
 
 The script requires the public `abelfubu/quak` repository. It preserves the existing tap README and unrelated packages. Canonical metadata lives in `packaging/homebrew/Casks`, `packaging/homebrew/Formula`, and `packaging/homebrew/SHA256SUMS`.
 
+## Verify a clean installation
+
+On a clean macOS machine, install from the tap and run the non-destructive verifier:
+
+```bash
+brew update
+brew install --cask abelfubu/tap/quak-db abelfubu/tap/quak-gh abelfubu/tap/quak-review
+bash scripts/verify-installed-apps.sh
+```
+
+The verifier checks that each app exists, has no nested bundle, passes `codesign --verify --deep --strict`, and has no quarantine attribute. It does not modify the apps or disable Gatekeeper.
+
+Settings → Updates shows the version, source commit, and whether the build is development or production.
+
 ## Verified local native installs
 
 Use the installer while developing on Apple Silicon. It builds the app, checks the complete ad-hoc signature, stops the actual executable (`quak-db`, `quak-gh`, or `quak-review`), stages the replacement, and verifies the launched process:
@@ -110,6 +124,14 @@ quak version
 ```
 
 Record macOS version, installation source, Gatekeeper result, and the first-launch result. Do not treat a local launch as proof that a clean-machine install works.
+
+## Application update checks
+
+The three native apps check the public GitHub release list on startup when **Settings → Updates → Check for updates automatically** is enabled. The preference is stored per app. Prereleases are included because the suite is currently distributed as beta releases.
+
+An available update shows the version, release notes, **Download update**, and **Copy Homebrew command**. The notification can be dismissed for the current session. The apps never download, install, or replace a running app automatically.
+
+The settings dialog also has **Check now**, which works without the automatic preference. GitHub API failures do not block application startup.
 
 ## CLI
 

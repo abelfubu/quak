@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render } from "@solidjs/testing-library";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ColorTheme } from "@quak/ui";
 import { invoke } from "@tauri-apps/api/core";
 import { PreferencesProvider, usePreferences, type Preferences } from "./preferences";
 
@@ -8,7 +9,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 const mockedInvoke = vi.mocked(invoke);
 
 type SuiteSettings = {
-  global: { theme: "system" | "light" | "dark"; colorTheme: "github"; primaryColor: string | null; relativeLineNumbers: boolean; escapeClearsVisual: boolean; vimNavigation?: boolean };
+  global: { theme: "system" | "light" | "dark"; colorTheme: ColorTheme; primaryColor: string | null; relativeLineNumbers: boolean; escapeClearsVisual: boolean; vimNavigation?: boolean };
   db: { rowLimit: number; vimNavigation: boolean };
 };
 
@@ -61,11 +62,12 @@ describe("YAML-backed preferences", () => {
 
   it("loads shared and database settings", async () => {
     settings = {
-      global: { theme: "light", colorTheme: "github", primaryColor: "#3B82F6", relativeLineNumbers: true, escapeClearsVisual: false },
+      global: { theme: "light", colorTheme: "catppuccin", primaryColor: "#3B82F6", relativeLineNumbers: true, escapeClearsVisual: false },
       db: { rowLimit: 1000, vimNavigation: false },
     };
     const prefs = await createPrefs();
     expect(prefs.state.theme).toBe("light");
+    expect(prefs.state.colorTheme).toBe("catppuccin");
     expect(prefs.state.primaryColor).toBe("#3b82f6");
     expect(prefs.state.relativeRows).toBe(true);
     expect(prefs.state.escapeCancels).toBe(false);

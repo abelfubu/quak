@@ -40,6 +40,7 @@ test("shares patch requests across concurrent selections and caches visited file
     });
   });
   await page.goto("/");
+  await page.keyboard.press("Control+o");
   await page.getByRole("textbox", { name: "Pull request", exact: true }).fill("owner/repo#1");
   await page.locator(".review-open-form").getByRole("button", { name: "Open review" }).click();
   await expect.poll(() => page.evaluate(() => (window as any).__patchCalls.length)).toBe(1);

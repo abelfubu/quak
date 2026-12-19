@@ -38,6 +38,7 @@ test("groups GitHub threads and preserves reply drafts until posting succeeds", 
     });
   });
   await page.goto("/");
+  await page.keyboard.press("Control+o");
   await page.getByRole("textbox", { name: "Pull request", exact: true }).fill("owner/repo#1");
   await page.locator(".review-open-form").getByRole("button", { name: "Open review" }).click();
   await expect(page.locator("[data-thread-id=thread-1]")).toBeVisible();

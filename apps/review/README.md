@@ -18,6 +18,8 @@ Refreshing compares the old and new patches for files with pending comments or a
 
 Open tabs, the active tab, selected files, split/unified mode, whitespace preference, file-list layout, and expanded folders persist in `localStorage` under `quak.review.workspace.v1`. Reloading restores review references and reloads their source. PR mutations and submitted comments are not stored as a new source of truth. Pending comments remain isolated in `quak.review.comments.v1`. In-progress comment editors are isolated per review in `quak.review.drafts.v1`, including the anchor, body, and editing target; switching tabs cannot leak drafts between reviews.
 
+The file sidebar can be resized from its right edge. Drag the separator, or focus it and use Left/Right (Shift for larger steps), Home/End, or double-click to reset to 340 px. The width is stored in the same workspace and restored after restart.
+
 Large diffs use measured virtual rows instead of mounting every line. Navigation and `gg` / `G` use logical row IDs, so off-screen lines receive focus when revealed. The renderer measures expanded comment rows and preserves focus after saving an inline comment.
 
 ## Appearance

@@ -28,8 +28,26 @@ test("a long file tree scrolls inside the workspace without moving the footer", 
     });
   });
   await page.goto("/");
-  expect(await page.getByRole("img", { name: "quak", exact: true }).evaluate((element) => element.getBoundingClientRect().height)).toBe(24);
+  expect(await page.locator(".review-brand").getByRole("img", { name: "quak", exact: true }).evaluate((element) => element.getBoundingClientRect().height)).toBe(24);
   await expect(page.locator(".review-brand .quak-product-label")).toHaveText("review");
+  await expect(page.getByText("No reviews open!")).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Open GitHub pull request" })).toHaveCount(0);
+  await expect(page.locator(".review-empty-content > .empty-state")).toHaveCSS("flex", "0 0 auto");
+  const centered = await page.evaluate(() => {
+    const parent = document.querySelector(".review-empty")!.getBoundingClientRect();
+    const content = document.querySelector(".review-empty-content")!.getBoundingClientRect();
+    return Math.abs((parent.top + parent.height / 2) - (content.top + content.height / 2));
+  });
+  expect(centered).toBeLessThan(2);
+  await expect(page.locator(".review-header .kbd")).toContainText("⌘O");
+  await page.keyboard.press("Control+o");
+  await expect(page.getByRole("dialog", { name: "Open GitHub pull request" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Open GitHub pull request" })).toHaveCount(0);
+  await page.keyboard.press("Control+o");
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Open GitHub pull request" })).toHaveCount(0);
+  await page.keyboard.press("Control+o");
   await page.getByRole("textbox", { name: "Pull request", exact: true }).fill("owner/repo#1");
   await page.locator(".review-open-form").getByRole("button", { name: "Open review" }).click();
   await expect(page.locator(".review-statusbar")).toBeVisible();
@@ -71,6 +89,21 @@ test("a long file tree scrolls inside the workspace without moving the footer", 
   expect(initial.sidebarWidth).toBe(340);
   expect(initial.scrollHeight).toBeGreaterThan(initial.clientHeight * 2);
   expect(initial.documentHeight).toBe(initial.viewport);
+
+  const resizer = page.getByRole("separator", { name: "Resize file sidebar" });
+  const handle = await resizer.boundingBox();
+  expect(handle).not.toBeNull();
+  await page.mouse.move(handle!.x + 3, handle!.y + 180);
+  await page.mouse.down();
+  await page.mouse.move(handle!.x + 43, handle!.y + 180);
+  await page.mouse.up();
+  await expect.poll(() => page.locator(".review-files").evaluate((element) => element.getBoundingClientRect().width)).toBe(380);
+  await resizer.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(() => page.locator(".review-files").evaluate((element) => element.getBoundingClientRect().width)).toBe(396);
+  await page.reload();
+  await expect(page.locator(".review-files")).toBeVisible();
+  await expect.poll(() => page.locator(".review-files").evaluate((element) => element.getBoundingClientRect().width)).toBe(396);
 
   await page.locator(".review-file-tree").evaluate((element) => { element.scrollTop = element.scrollHeight; });
   await expect(page.locator(".review-tree-file-flat").last()).toBeInViewport();

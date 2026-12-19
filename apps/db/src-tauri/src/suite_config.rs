@@ -196,9 +196,11 @@ pub fn save_suite_settings(settings: SuiteSettings) -> Result<SuiteSettings, Str
     } else {
         "system".into()
     };
-    // GitHub is the first theme family. Keep validation at this boundary so
-    // additional families can be added without changing file ownership.
-    global.color_theme = "github".into();
+    if !matches!(settings.global.color_theme.as_str(), "github" | "tokyo-night" | "catppuccin" | "gruvbox") {
+        global.color_theme = "github".into();
+    } else {
+        global.color_theme = settings.global.color_theme;
+    }
     global.primary_color =
         valid_color(settings.global.primary_color.as_deref()).map(str::to_string);
     global.relative_line_numbers = settings.global.relative_line_numbers;

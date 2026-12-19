@@ -17,7 +17,8 @@
     "cli": "pnpm --filter @quak/cli run build && node apps/cli/dist/main.js",
     "homebrew:check": "node scripts/sync-homebrew-tap.ts --check",
     "homebrew:sync": "node scripts/sync-homebrew-tap.ts",
-    "native:install": "node scripts/install-native.ts"
+    "native:install": "node scripts/install-native.ts",
+    "verify:install": "bash scripts/verify-installed-apps.sh"
   },
   "devDependencies": {
     "turbo": "2.11.14"

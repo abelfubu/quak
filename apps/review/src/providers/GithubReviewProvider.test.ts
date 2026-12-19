@@ -29,6 +29,32 @@ describe("GithubReviewProvider", () => {
     expect((await provider.loadFileDiff(session, session.files[0])).file.binary).toBe(true);
   });
 
+  it("invalidates cached patches when the same PR is loaded again", async () => {
+    let head = "old";
+    vi.mocked(invoke).mockImplementation(async (command) => {
+      if (command === "load_github_review") {
+        return {
+          repo: "cli/cli", number: 1, title: "Updated PR", body: "", author: "octocat", viewer: "octocat",
+          headRef: "feature", headSha: head, baseRef: "main", url: "",
+          files: [{ path: "src/App.tsx", status: "modified", additions: 1, deletions: 1 }],
+        };
+      }
+      return {
+        files: [{ path: "src/App.tsx", status: "modified", additions: 1, deletions: 1, patch: `@@ -1 +1 @@\n-old\n+${head}` }],
+        nextCursor: null, hasNextPage: false,
+      };
+    });
+    const provider = new GithubReviewProvider();
+    const oldSession = await provider.load(source);
+    expect((await provider.loadFileDiff(oldSession, oldSession.files[0])).patch).toContain("+old");
+
+    head = "new";
+    const newSession = await provider.load(source);
+    expect(newSession.head.sha).toBe("new");
+    expect((await provider.loadFileDiff(newSession, newSession.files[0])).patch).toContain("+new");
+    expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === "load_github_patch_page")).toHaveLength(2);
+  });
+
   it("loads patch pages on demand and caches every scanned file", async () => {
     vi.mocked(invoke).mockImplementation(async (command, args) => {
       if (command === "load_github_review") {

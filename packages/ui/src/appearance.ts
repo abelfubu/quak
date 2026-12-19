@@ -1,6 +1,21 @@
 export type Appearance = "system" | "dark" | "light";
 export type ResolvedAppearance = Exclude<Appearance, "system">;
-export type ColorTheme = "github";
+
+export const COLOR_THEMES = [
+  { id: "github", label: "GitHub", dark: "GitHub Dark", light: "GitHub Light" },
+  { id: "tokyo-night", label: "Tokyo Night", dark: "Tokyo Night", light: "Tokyo Day" },
+  { id: "catppuccin", label: "Catppuccin", dark: "Catppuccin Mocha", light: "Catppuccin Latte" },
+  { id: "gruvbox", label: "Gruvbox", dark: "Gruvbox Dark", light: "Gruvbox Light" },
+] as const;
+export type ColorTheme = (typeof COLOR_THEMES)[number]["id"];
+
+export function isColorTheme(value: unknown): value is ColorTheme {
+  return typeof value === "string" && COLOR_THEMES.some((theme) => theme.id === value);
+}
+
+export function colorThemeLabel(theme: ColorTheme, resolved: ResolvedAppearance): string {
+  return COLOR_THEMES.find((item) => item.id === theme)?.[resolved] ?? theme;
+}
 
 export interface SuiteAppearance {
   appearance: Appearance;

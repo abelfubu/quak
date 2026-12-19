@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 
@@ -35,15 +36,38 @@ export function loadToken(id: string, env: NodeJS.ProcessEnv = process.env, stor
   } catch { return undefined; }
 }
 
-export async function sharedToken(id: string, env: NodeJS.ProcessEnv = process.env) {
-  try {
-    const result = await exec(env.QUAK_REX_BIN ?? "rex", ["secret", "get", `quak/review/${id}`], { timeout: 5_000, env: { ...process.env, ...env } });
-    return result.stdout.trim() || undefined;
-  } catch { return undefined; }
+function rexBase(env: NodeJS.ProcessEnv) {
+  const server = env.REX_SERVER ?? env.QUAK_REX_SERVER;
+  return server ? ["-S", server] : [];
 }
 
-export async function publishToken(id: string, token: string, env: NodeJS.ProcessEnv = process.env) {
-  await exec(env.QUAK_REX_BIN ?? "rex", ["secret", "set", `quak/review/${id}`, token], { timeout: 10_000, env: { ...process.env, ...env } });
+function remoteTokenPath(id: string) {
+  return `~/.quak/reviews/.${id}.token`;
+}
+
+export async function sharedToken(id: string, env: NodeJS.ProcessEnv = process.env, host?: string) {
+  const local = loadToken(id, env);
+  if (local || !host) return local;
+  const directory = mkdtempSync(join(tmpdir(), "quak-token-"));
+  const target = join(directory, "token");
+  try {
+    await exec(env.QUAK_REX_BIN ?? "rex", [...rexBase(env), "cp", `${host}:${remoteTokenPath(id)}`, target], { timeout: 15_000, env: { ...process.env, ...env } });
+    const token = readFileSync(target, "utf8").trim();
+    if (token) saveToken(id, token, env);
+    return token || undefined;
+  } catch { return undefined; }
+  finally { rmSync(directory, { recursive: true, force: true }); }
+}
+
+export async function publishToken(id: string, token: string, env: NodeJS.ProcessEnv = process.env, host?: string) {
+  saveToken(id, token, env);
+  if (!host) return;
+  const directory = mkdtempSync(join(tmpdir(), "quak-token-"));
+  const source = join(directory, "token");
+  try {
+    writeFileSync(source, token, { mode: 0o600 });
+    await exec(env.QUAK_REX_BIN ?? "rex", [...rexBase(env), "cp", source, `${host}:${remoteTokenPath(id)}`], { timeout: 30_000, env: { ...process.env, ...env } });
+  } finally { rmSync(directory, { recursive: true, force: true }); }
 }
 
 export async function rexPassword(env: NodeJS.ProcessEnv = process.env) {
@@ -65,12 +89,10 @@ export async function sendReviewFile(source: string, destination: string, client
   const command = env.QUAK_REX_BIN ?? "rex";
   const server = env.REX_SERVER ?? env.QUAK_REX_SERVER;
   const base = server ? ["-S", server] : [];
-  const password = await rexPassword(env);
-  await exec(command, [...base, "ssh", client, "mkdir -p \"$HOME/.quak/reviews\""], { timeout: 15_000, env: { ...process.env, ...env } });
-  await exec(command, [...base, "cp", "--key", password, source, `${client}:~/.quak/reviews/${destination}`], { timeout: 60_000, env: { ...process.env, ...env } });
+  await exec(command, [...base, "cp", source, `${client}:~/.quak/reviews/${destination}`], { timeout: 60_000, env: { ...process.env, ...env } });
   if (openReview) {
     const id = destination.replace(/\.json$/, "");
-    await exec(command, [...base, "ssh", client, "quak", "review", "agent", id, "quak"], { timeout: 15_000, env: { ...process.env, ...env } });
+    await exec(command, [...base, "-C", client, "open", `quak://review/open?source=agent&review=${encodeURIComponent(id)}&origin=quak`], { timeout: 15_000, env: { ...process.env, ...env } });
   }
   return `${client}:~/.quak/reviews/${destination}`;
 }

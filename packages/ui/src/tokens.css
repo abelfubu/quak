@@ -1,3 +1,5 @@
+@import "./themes.css";
+
 /* Quak db design tokens — source: .ai/design/quak_db_design_system.md
    Dark is the default polarity. Switch with [data-theme="light"] on <html>. */
 

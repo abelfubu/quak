@@ -86,6 +86,7 @@ export class GithubReviewProvider implements ReviewProvider {
   private fileDetails = new Map<string, GithubFile>();
   private patchCursors = new Map<string, string | null>();
   private patchLoads = new Map<string, Promise<void>>();
+  private generations = new Map<string, number>();
 
   async load(source: ReviewSource): Promise<ReviewSession> {
     if (source.kind !== "github") throw new Error("This provider only opens GitHub pull requests");
@@ -94,8 +95,14 @@ export class GithubReviewProvider implements ReviewProvider {
       number: source.pullRequest,
     });
     const id = reviewSessionId(source);
+    const generation = (this.generations.get(id) ?? 0) + 1;
+    this.generations.set(id, generation);
+    this.patches = new Map([...this.patches].filter(([key]) => !key.startsWith(`${id}:`)));
+    this.fileDetails = new Map([...this.fileDetails].filter(([key]) => !key.startsWith(`${id}:`)));
+    this.patchCursors.delete(id);
+    this.patchLoads.delete(id);
     for (const file of review.files) {
-      if (file.patch) this.patches.set(`${id}:${file.path}`, file.patch);
+      if (this.generations.get(id) === generation && file.patch) this.patches.set(`${id}:${file.path}`, file.patch);
     }
     return {
       id,
@@ -133,13 +140,16 @@ export class GithubReviewProvider implements ReviewProvider {
   private async scanPatchPages(session: ReviewSession, file: ReviewFile): Promise<void> {
     if (session.source.kind !== "github") return;
     const target = `${session.id}:${file.path}`;
+    const generation = this.generations.get(session.id) ?? 0;
     let cursor = this.patchCursors.get(session.id) ?? null;
     while (!this.patches.has(target)) {
+      if (this.generations.get(session.id) !== generation) return;
       const page = await invoke<GithubFilePage>("load_github_patch_page", {
         repo: session.source.repo,
         number: session.source.pullRequest,
         cursor,
       });
+      if (this.generations.get(session.id) !== generation) return;
       for (const item of page.files) {
         this.patches.set(`${session.id}:${item.path}`, item.patch ?? null);
         this.fileDetails.set(`${session.id}:${item.path}`, item);

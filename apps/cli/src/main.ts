@@ -5,15 +5,17 @@ import { fileURLToPath } from "node:url";
 import { parseSkillArgs, runSkill, type SkillOptions, type SkillName } from "./skills.js";
 import { fetchAgentReview, parseFeedbackArgs, parseRemoteReviewArgs, sendReviewFeedback, type FeedbackOptions, type RemoteReviewFetch, type RemoteReviewOptions } from "./remote.js";
 import { parseServeArgs, serveReview, type ServeOptions } from "./serve.js";
+import { formatFeedback, parseFeedbackWaitArgs, waitForFeedback, type FeedbackWaitOptions } from "./feedback.js";
+import { parseInspectArgs, readLocalReview, reviewDiff, reviewFiles, reviewSummary, type InspectOptions } from "./inspect.js";
 
-export const VERSION = "0.1.0-beta.5";
+export const VERSION = "0.1.0-beta.6";
 export const APPS = {
   db: { bundle: "com.abelfubu.quak-db", name: "Quak DB", path: "/Applications/Quak DB.app" },
   gh: { bundle: "com.quak.gh", name: "Quak GH", path: "/Applications/Quak GH.app" },
   review: { bundle: "com.quak.review", name: "Quak Review", path: "/Applications/Quak Review.app" },
 } as const;
 export type AppName = keyof typeof APPS;
-export type Command = { app: AppName; url?: string } | { database: string[] } | { skill: SkillOptions } | { remoteReview: RemoteReviewOptions } | { feedback: FeedbackOptions } | { serve: ServeOptions } | { message: string };
+export type Command = { app: AppName; url?: string } | { database: string[] } | { skill: SkillOptions } | { remoteReview: RemoteReviewOptions } | { feedback: FeedbackOptions } | { feedbackWait: FeedbackWaitOptions } | { inspect: { kind: "summary" | "files" | "diff"; options: InspectOptions } } | { serve: ServeOptions } | { message: string };
 
 export const HELP = `quak ${VERSION}
 
@@ -35,6 +37,12 @@ Usage:
                                   Serve one local agent review download
   quak review feedback --id <id> --to HOST
                                   Return local agent feedback over Rex
+  quak review feedback wait --id <id> [--json] [--timeout 30m]
+                                  Wait for structured agent feedback
+  quak review summary --id <id>    Print only review stats and next commands
+  quak review files --id <id>      List changed files without patches
+  quak review diff --id <id> --file PATH
+                                  Print one selected patch only
   quak review skill --harness pi    Install the Review agent skill
   quak version                     Print the CLI version
 
@@ -77,7 +85,11 @@ export function resolveCommand(argv: string[]): Command {
     return resolveCommand(["review", extra]);
   }
   if (app === "review" && target === "serve") return { serve: parseServeArgs(argv.slice(2)) };
+  if (app === "review" && target === "feedback" && extra === "wait") return { feedbackWait: parseFeedbackWaitArgs(argv.slice(3)) };
   if (app === "review" && target === "feedback") return { feedback: parseFeedbackArgs(argv.slice(2)) };
+  if (app === "review" && (target === "summary" || target === "files" || target === "diff")) {
+    return { inspect: { kind: target, options: parseInspectArgs(argv.slice(2), target === "diff") } };
+  }
   if (app === "review" && target === "agent") {
     if (extra?.startsWith("--")) return { remoteReview: parseRemoteReviewArgs(argv.slice(2)) };
     if (!extra || rest.length) throw new Error("Usage: quak review agent <id> [origin]");
@@ -178,6 +190,16 @@ export async function run(argv: string[], open: Launch = launch, database: Datab
   }
   if ("feedback" in command) {
     console.log(`Feedback sent → ${await sendReviewFeedback(command.feedback)}`);
+    return;
+  }
+  if ("feedbackWait" in command) {
+    const artifact = await waitForFeedback(command.feedbackWait);
+    console.log(formatFeedback(artifact, command.feedbackWait.json));
+    return;
+  }
+  if ("inspect" in command) {
+    const artifact = readLocalReview(command.inspect.options.id);
+    console.log(command.inspect.kind === "summary" ? reviewSummary(artifact) : command.inspect.kind === "files" ? reviewFiles(artifact) : reviewDiff(artifact, command.inspect.options.file!));
     return;
   }
   if ("serve" in command) return serveReview(command.serve);

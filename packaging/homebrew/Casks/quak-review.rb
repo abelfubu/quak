@@ -1,6 +1,6 @@
 cask "quak-review" do
-  version "0.1.0-beta.5"
-  sha256 "a1751f8944bbb9f6169b9f42269f95bad2a49411249c16f2d930e4395b12c544"
+  version "0.1.0-beta.6"
+  sha256 "0000000000000000000000000000000000000000000000000000000000000000"
 
   url "https://github.com/abelfubu/quak/releases/download/v#{version}/quak-review_#{version}_aarch64.dmg"
   name "Quak Review"

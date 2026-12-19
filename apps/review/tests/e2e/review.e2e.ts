@@ -35,6 +35,7 @@ test("closes the source dialog and shows loading while a deep link opens a new d
     };
   });
   await page.goto("/");
+  await page.keyboard.press("Control+o");
   await page.getByRole("textbox", { name: "Pull request", exact: true }).fill("cli/cli#122");
   await page.locator(".review-open-form").getByRole("button", { name: "Open review" }).click();
   await expect(page.getByRole("tab", { name: /#122 · Interactive PR 122/ })).toBeVisible();
@@ -117,6 +118,7 @@ test("loads a review, renders the mockup, and supports review shortcuts", async 
   }, { reviewPatch: patch });
 
   await page.goto("/");
+  await page.keyboard.press("Control+o");
   const pullRequestInput = page.getByRole("textbox", { name: "Pull request", exact: true });
   await expect(pullRequestInput).toHaveAttribute("autocomplete", "off");
   await expect(pullRequestInput).toHaveAttribute("autocorrect", "off");
@@ -180,9 +182,10 @@ test("loads a review, renders the mockup, and supports review shortcuts", async 
   await expect.poll(() => page.evaluate(() => (window as any).__reviewAppearanceSave?.primaryColor)).toBe("#3b82f6");
   await page.emulateMedia({ colorScheme: "light" });
   await page.evaluate(() => {
-    (window as any).__REVIEW_REMOTE_APPEARANCE__ = { theme: "system", colorTheme: "github", primaryColor: null };
+    (window as any).__REVIEW_REMOTE_APPEARANCE__ = { theme: "system", colorTheme: "catppuccin", primaryColor: null };
     window.dispatchEvent(new Event("focus"));
   });
+  await expect(page.locator("html")).toHaveAttribute("data-color-theme", "catppuccin");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue("--primary"))).toBe("");
   await page.emulateMedia({ colorScheme: "dark" });
@@ -482,7 +485,8 @@ test("opens an agent handoff and returns comment-only feedback", async ({ page }
     });
   });
   await page.goto("/");
-  await expect(page.getByRole("dialog", { name: "Open GitHub pull request" })).toBeVisible();
+  await expect(page.getByText("No reviews open!")).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Open GitHub pull request" })).toHaveCount(0);
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("quak:deep-link", {
     detail: "quak://review/open?source=agent&review=example&origin=quak-agent",
   })));
@@ -517,7 +521,8 @@ test("opens an agent handoff and returns comment-only feedback", async ({ page }
   await page.keyboard.press("Meta+w");
   await closeDialog.getByRole("button", { name: "Close review", exact: true }).click();
   await expect(page.getByRole("tab", { name: /agent handoff/i })).toHaveCount(0);
-  await expect(page.getByRole("dialog", { name: "Open GitHub pull request" })).toBeVisible();
+  await expect(page.getByText("No reviews open!")).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Open GitHub pull request" })).toHaveCount(0);
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("quak:deep-link", {
     detail: "quak://review/open?source=agent&review=example&origin=quak-agent",
   })));
@@ -551,5 +556,6 @@ test("opens an agent handoff and returns comment-only feedback", async ({ page }
   await page.keyboard.press("Meta+w");
   await expect(page.getByRole("tab", { name: /agent handoff/i })).toHaveCount(0);
   await expect(page.getByRole("dialog", { name: "Close review?" })).toHaveCount(0);
-  await expect(page.getByRole("dialog", { name: "Open GitHub pull request" })).toBeVisible();
+  await expect(page.getByText("No reviews open!")).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Open GitHub pull request" })).toHaveCount(0);
 });

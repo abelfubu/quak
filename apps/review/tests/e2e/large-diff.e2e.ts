@@ -42,6 +42,7 @@ test("keeps keyboard navigation responsive while a 1000-line review loads and af
   });
 
   await page.goto("/");
+  await page.keyboard.press("Control+o");
   const open = async (source: string) => {
     await page.getByRole("textbox", { name: "Pull request", exact: true }).fill(source);
     await page.locator(".review-open-form").getByRole("button", { name: "Open review" }).click();

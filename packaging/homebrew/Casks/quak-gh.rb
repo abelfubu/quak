@@ -1,6 +1,6 @@
 cask "quak-gh" do
-  version "0.1.0-beta.5"
-  sha256 "d5de672643d2846f991e26d03c8c39e41ddda4ed0e403a22e2168ed959f56948"
+  version "0.1.0-beta.6"
+  sha256 "0000000000000000000000000000000000000000000000000000000000000000"
 
   url "https://github.com/abelfubu/quak/releases/download/v#{version}/quak-gh_#{version}_aarch64.dmg"
   name "Quak GH"

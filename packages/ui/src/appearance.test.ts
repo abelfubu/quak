@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
-import { applyAccentColor, applyAppearance, resolveAppearance } from "./appearance";
+import { applyAccentColor, applyAppearance, COLOR_THEMES, colorThemeLabel, isColorTheme, resolveAppearance } from "./appearance";
+import { shikiThemeName } from "./shiki";
 
 afterEach(() => {
   Reflect.deleteProperty(window, "matchMedia");
@@ -31,6 +32,17 @@ describe("suite appearance", () => {
     listener?.();
     expect(document.documentElement.dataset.theme).toBe("dark");
     expect(resolveAppearance("system")).toBe("light");
+  });
+
+  it("registers dark and light variants for every theme family", () => {
+    expect(COLOR_THEMES.map((theme) => theme.id)).toEqual(["github", "tokyo-night", "catppuccin", "gruvbox"]);
+    for (const theme of COLOR_THEMES) {
+      expect(isColorTheme(theme.id)).toBe(true);
+      expect(colorThemeLabel(theme.id, "dark")).toBe(theme.dark);
+      expect(colorThemeLabel(theme.id, "light")).toBe(theme.light);
+      expect(shikiThemeName("dark", theme.id)).not.toBe(shikiThemeName("light", theme.id));
+    }
+    expect(isColorTheme("unknown")).toBe(false);
   });
 
   it("applies and clears the shared accent", () => {

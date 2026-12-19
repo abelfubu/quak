@@ -58,6 +58,16 @@ export interface ReviewTab {
 interface Workspace {
   tabs: ReviewTab[];
   activeId: string | null;
+  fileSidebarWidth: number;
+}
+
+export const DEFAULT_FILE_SIDEBAR_WIDTH = 340;
+export const MIN_FILE_SIDEBAR_WIDTH = 200;
+export const MAX_FILE_SIDEBAR_WIDTH = 560;
+function normalizeFileSidebarWidth(value: unknown) {
+  return typeof value === "number" && Number.isFinite(value)
+    ? Math.max(MIN_FILE_SIDEBAR_WIDTH, Math.min(MAX_FILE_SIDEBAR_WIDTH, Math.round(value)))
+    : DEFAULT_FILE_SIDEBAR_WIDTH;
 }
 
 export const REVIEW_COMMENTS_STORAGE_KEY = "quak.review.comments.v1";
@@ -92,6 +102,7 @@ function clearReplyDraft(reviewId: string, threadId: string) {
 interface PersistedWorkspace {
   version: 1;
   activeId: string | null;
+  fileSidebarWidth?: number;
   tabs: Array<Pick<ReviewTab, "source" | "selectedPath" | "flatFiles" | "mode" | "hideWhitespace" | "inspector" | "replyingThreadId"> & { expanded: string[]; viewed: string[] }>;
 }
 
@@ -176,7 +187,7 @@ export function canManageReviewComment(tab: ReviewTab | undefined, comment: Revi
 }
 
 export function createReviewWorkspace(provider: ReviewProvider) {
-  const [state, setState] = createStore<Workspace>({ tabs: [], activeId: null });
+  const [state, setState] = createStore<Workspace>({ tabs: [], activeId: null, fileSidebarWidth: normalizeFileSidebarWidth(readWorkspace()?.fileSidebarWidth) });
   const active = createMemo(() => state.tabs.find((tab) => tab.id === state.activeId));
   const selectedFile = createMemo(() => active()?.session?.files.find((file) => file.path === active()?.selectedPath));
   const commentTrees = createMemo(() => {
@@ -204,7 +215,7 @@ export function createReviewWorkspace(provider: ReviewProvider) {
   let pendingWorkspace: PersistedWorkspace | null = null;
   createEffect(() => {
     const workspace: PersistedWorkspace = {
-      version: 1, activeId: state.activeId,
+      version: 1, activeId: state.activeId, fileSidebarWidth: state.fileSidebarWidth,
       tabs: state.tabs.filter((tab) => tab.source).map((tab) => ({
         source: tab.source!, selectedPath: tab.selectedPath, flatFiles: tab.flatFiles,
         expanded: [...tab.expanded], viewed: [...tab.viewed],
@@ -221,8 +232,7 @@ export function createReviewWorkspace(provider: ReviewProvider) {
       pendingWorkspace = null;
       if (!latest) return;
       try {
-        if (!latest.tabs.length) localStorage.removeItem(REVIEW_WORKSPACE_STORAGE_KEY);
-        else localStorage.setItem(REVIEW_WORKSPACE_STORAGE_KEY, JSON.stringify(latest));
+        localStorage.setItem(REVIEW_WORKSPACE_STORAGE_KEY, JSON.stringify(latest));
       } catch { /* Storage can be disabled. */ }
     });
   });
@@ -591,6 +601,7 @@ export function createReviewWorkspace(provider: ReviewProvider) {
       }
     },
     setFilter(filter: string) { updateActive({ filter }); },
+    setFileSidebarWidth(width: number) { setState("fileSidebarWidth", normalizeFileSidebarWidth(width)); },
     setFlatFiles(flatFiles: boolean) { updateActive({ flatFiles }); },
     setExpanded(expanded: Set<string>) { updateActive({ expanded }); },
     setMode(mode: DiffMode) { updateActive({ mode }); },

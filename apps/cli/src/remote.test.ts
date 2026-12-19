@@ -47,7 +47,7 @@ describe("remote review handoff", () => {
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("Missing test server address");
     const rex = join(root, "rex");
-    writeFileSync(rex, `#!/bin/sh\nif [ "$1" = "-S" ]; then printf 'http://127.0.0.1:${address.port}/review.json\\n'; exec sleep 30; fi\nexit 0\n`, { mode: 0o755 });
+    writeFileSync(rex, `#!/bin/sh\nif [ "$1" = "-S" ] && [ "$3" = "forward" ]; then printf 'http://127.0.0.1:${address.port}/review.json\\n'; exec sleep 30; fi\nif [ "$1" = "-S" ] && [ "$3" = "cp" ]; then exit 0; fi\nexit 0\n`, { mode: 0o755 });
     try {
       const path = await fetchAgentReview({ id: "remote-1", url: "", origin: "pi", tokenEnv: "QUAK_REVIEW_TOKEN", remote: { host: "work", port: 50304, path: "/review.json" } }, { HOME: root, QUAK_REX_BIN: rex });
       expect(readFileSync(path, "utf8")).toContain("remote-1");

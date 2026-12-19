@@ -2,10 +2,12 @@ import { defineConfig } from "vite";
 import solid from "vite-plugin-solid";
 // @ts-expect-error type error without @types/node package
 import process from "node:process";
+import { quakViteBuildInfo } from "../../scripts/vite-build-info.ts";
 const host = process.env.TAURI_DEV_HOST;
 
 // https://vite.dev/config/
-export default defineConfig(() => ({
+export default defineConfig(({ mode }) => ({
+  define: quakViteBuildInfo(mode),
   plugins: [solid()],
 
   resolve: {

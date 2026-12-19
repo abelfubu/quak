@@ -11,9 +11,12 @@ const packagePath = join(ROOT, "apps/cli/package.json");
 const cliPath = join(ROOT, "apps/cli/src/main.ts");
 const packageJson = JSON.parse(readFileSync(packagePath, "utf8"));
 const cli = readFileSync(cliPath, "utf8");
+const releaseVersionPath = join(ROOT, "packages/ui/src/release-version.ts");
+const releaseVersion = readFileSync(releaseVersionPath, "utf8");
 if (check) {
   if (packageJson.version !== version) throw new Error(`apps/cli/package.json has ${packageJson.version}; run node scripts/set-version.ts ${version}`);
   if (!cli.includes(`export const VERSION = "${version}";`)) throw new Error("CLI VERSION does not match the release");
+  if (!releaseVersion.includes(`QUAK_RELEASE_VERSION = "${version}"`)) throw new Error("Native release version does not match the release");
   for (const app of ["quak-db", "quak-gh", "quak-review"]) {
     const cask = readFileSync(join(ROOT, `packaging/homebrew/Casks/${app}.rb`), "utf8");
     if (!cask.includes(`version "${version}"`)) throw new Error(`${app} does not match ${version}; run scripts/set-version.ts`);
@@ -25,6 +28,7 @@ if (check) {
   packageJson.version = version;
   writeFileSync(packagePath, `${JSON.stringify(packageJson, null, 2)}\n`);
   writeFileSync(cliPath, cli.replace(/export const VERSION = "[^"]+";/, `export const VERSION = "${version}";`));
+  writeFileSync(releaseVersionPath, `export const QUAK_RELEASE_VERSION = "${version}";\n`);
   for (const app of ["quak-db", "quak-gh", "quak-review"]) {
     const path = join(ROOT, `packaging/homebrew/Casks/${app}.rb`);
     const cask = readFileSync(path, "utf8").replace(/version "[^"]+"/, `version "${version}"`).replace(/sha256 "[a-f0-9]{64}"/, `sha256 "${"0".repeat(64)}"`);

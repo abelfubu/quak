@@ -1,38 +1,25 @@
 import { createEffect, createMemo, createSignal, onCleanup, onMount, Show } from "solid-js";
-import type { HighlighterCore } from "shiki/core";
+import { isColorTheme, type ColorTheme } from "./appearance";
+import { highlightCode, type MarkdownTheme } from "./shiki";
 import "./JsonPreview.css";
 
 const MAX_HIGHLIGHT_CHARS = 100_000;
 const MAX_CACHE_ENTRIES = 24;
 const htmlCache = new Map<string, string>();
-let highlighterPromise: Promise<HighlighterCore> | undefined;
-type GithubTheme = "github-dark" | "github-light";
 
-/** Load Shiki and the GitHub themes only when JSON/JSONB is inspected. */
-function getHighlighter() {
-  highlighterPromise ??= (async () => {
-    const [core, engine, grammar, githubDark, githubLight] = await Promise.all([
-      import("shiki/core"),
-      import("shiki/engine/javascript"),
-      import("shiki/langs/json.mjs"),
-      import("@shikijs/themes/github-dark"),
-      import("@shikijs/themes/github-light"),
-    ]);
-    return core.createHighlighterCore({
-      themes: [githubDark.default, githubLight.default],
-      langs: [grammar.default],
-      engine: engine.createJavaScriptRegexEngine(),
-    });
-  })();
-  return highlighterPromise;
+function activeTheme(): { mode: MarkdownTheme; colorTheme: ColorTheme } {
+  const root = document.documentElement;
+  return {
+    mode: root.dataset.theme === "light" ? "light" : "dark",
+    colorTheme: isColorTheme(root.dataset.colorTheme) ? root.dataset.colorTheme : "github",
+  };
 }
 
-async function highlight(source: string, theme: GithubTheme) {
-  const cacheKey = `${theme}:${source}`;
+async function highlight(source: string, mode: MarkdownTheme, colorTheme: ColorTheme) {
+  const cacheKey = `${colorTheme}:${mode}:${source}`;
   const cached = htmlCache.get(cacheKey);
   if (cached) return cached;
-  const highlighter = await getHighlighter();
-  const html = highlighter.codeToHtml(source, { lang: "json", theme });
+  const html = await highlightCode(source, "json", mode, colorTheme);
   if (htmlCache.size >= MAX_CACHE_ENTRIES) htmlCache.delete(htmlCache.keys().next().value!);
   htmlCache.set(cacheKey, html);
   return html;
@@ -45,15 +32,11 @@ export interface JsonPreviewProps {
 /** Read-only JSON renderer. Editing stays in Monaco; grid cells stay plain text. */
 export function JsonPreview(props: JsonPreviewProps) {
   const [html, setHtml] = createSignal("");
-  const [theme, setTheme] = createSignal<GithubTheme>(
-    document.documentElement.dataset.theme === "light" ? "github-light" : "github-dark",
-  );
+  const [theme, setTheme] = createSignal(activeTheme());
   let request = 0;
   onMount(() => {
-    const observer = new MutationObserver(() => {
-      setTheme(document.documentElement.dataset.theme === "light" ? "github-light" : "github-dark");
-    });
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    const observer = new MutationObserver(() => setTheme(activeTheme()));
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-color-theme"] });
     onCleanup(() => observer.disconnect());
   });
   const source = createMemo(() => {
@@ -66,18 +49,14 @@ export function JsonPreview(props: JsonPreviewProps) {
 
   createEffect(() => {
     const text = source();
-    const activeTheme = theme();
+    const active = theme();
+    const cacheKey = `${active.colorTheme}:${active.mode}:${text}`;
     const id = ++request;
-    setHtml(htmlCache.get(`${activeTheme}:${text}`) ?? "");
+    setHtml(htmlCache.get(cacheKey) ?? "");
     if (text.length > MAX_HIGHLIGHT_CHARS) return;
-    void highlight(text, activeTheme)
-      .then((rendered) => {
-        if (id === request) setHtml(rendered);
-      })
-      .catch(() => {
-        // The plain, escaped JSON remains visible if highlighting is unavailable.
-        if (id === request) setHtml("");
-      });
+    void highlight(text, active.mode, active.colorTheme)
+      .then((rendered) => { if (id === request) setHtml(rendered); })
+      .catch(() => { if (id === request) setHtml(""); });
   });
   onCleanup(() => { request += 1; });
 

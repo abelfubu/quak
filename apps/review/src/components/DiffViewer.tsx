@@ -1,5 +1,5 @@
 import { createEffect, createMemo, createResource, createSignal, For, onCleanup, onMount, Show } from "solid-js";
-import { Button, EmptyState, highlightCode, Icon, Spinner, Textarea } from "@quak/ui";
+import { Button, EmptyState, highlightCode, Icon, Spinner, Textarea, type ColorTheme } from "@quak/ui";
 import { commentAnchorIncludes, normalizeCommentAnchor, type ReviewComment, type ReviewCommentReply, type ReviewCommentAnchor, type ReviewSide } from "@quak/review-core";
 import { languageForPath, parseDiff, type DiffCell } from "../lib/diff";
 import { canManageReviewComment, useReviewWorkspace, type ReviewTab } from "../stores/review";
@@ -14,6 +14,7 @@ export interface DiffViewerHandle {
 }
 export interface DiffViewerProps {
   theme: "dark" | "light";
+  colorTheme: ColorTheme;
   visualMode: boolean;
   onSaveComment: () => void;
   onCancelComment: () => void;
@@ -33,7 +34,7 @@ function commentLineLabel(anchor: ReviewCommentAnchor): string {
   return start === normalized.line ? `${side} line ${start}` : `${side} lines ${start}–${normalized.line}`;
 }
 
-function DiffCode(props: { cell?: DiffCell; language: string; theme: "dark" | "light" }) {
+function DiffCode(props: { cell?: DiffCell; language: string; theme: "dark" | "light"; colorTheme: ColorTheme }) {
   const [shouldHighlight, setShouldHighlight] = createSignal(false);
   let element: HTMLDivElement | undefined;
   onMount(() => {
@@ -48,8 +49,8 @@ function DiffCode(props: { cell?: DiffCell; language: string; theme: "dark" | "l
     onCleanup(() => observer.disconnect());
   });
   const [html] = createResource(
-    () => shouldHighlight() && props.cell ? { source: props.cell.text, language: props.language, theme: props.theme } : null,
-    ({ source, language, theme }) => highlightCode(source || " ", language, theme),
+    () => shouldHighlight() && props.cell ? { source: props.cell.text, language: props.language, theme: props.theme, colorTheme: props.colorTheme } : null,
+    ({ source, language, theme, colorTheme }) => highlightCode(source || " ", language, theme, colorTheme),
   );
   return (
     <div ref={element} class={`diff-code diff-${props.cell?.kind ?? "empty"} ${props.cell?.kind ?? "empty"}`}>
@@ -434,13 +435,13 @@ export function DiffViewer(props: DiffViewerProps) {
                       <>
                         <LineNumber cell={row.left} side="LEFT" path={ws.selectedFile()?.path ?? ""} selectedLine={currentSelectedLine()} comments={comments()} />
                         <LineNumber cell={row.right} side="RIGHT" path={ws.selectedFile()?.path ?? ""} selectedLine={currentSelectedLine()} comments={comments()} />
-                        <DiffCode cell={row.right ?? row.left} language={language()} theme={props.theme} />
+                        <DiffCode cell={row.right ?? row.left} language={language()} theme={props.theme} colorTheme={props.colorTheme} />
                       </>
                     }>
                       <LineNumber cell={row.left} side="LEFT" path={ws.selectedFile()?.path ?? ""} selectedLine={currentSelectedLine()} comments={comments()} />
-                      <DiffCode cell={row.left} language={language()} theme={props.theme} />
+                      <DiffCode cell={row.left} language={language()} theme={props.theme} colorTheme={props.colorTheme} />
                       <LineNumber cell={row.right} side="RIGHT" path={ws.selectedFile()?.path ?? ""} selectedLine={currentSelectedLine()} comments={comments()} />
-                      <DiffCode cell={row.right} language={language()} theme={props.theme} />
+                      <DiffCode cell={row.right} language={language()} theme={props.theme} colorTheme={props.colorTheme} />
                     </Show>
                   </div>
                   <For each={mode() === "unified" ? [undefined] : (["LEFT", "RIGHT"] as const)}>

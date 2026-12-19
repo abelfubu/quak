@@ -40,17 +40,20 @@ function authorized(request: IncomingMessage, token: string) {
 
 export async function serveReview(options: ServeOptions, env: NodeJS.ProcessEnv = process.env, store: TokenStore = fileTokenStore) {
   const path = join(env.QUAK_REVIEW_DIR ?? join(env.HOME ?? "", ".quak", "reviews"), `${options.id}.json`);
-  const bytes = readFileSync(path);
-  if (bytes.byteLength > 20 * 1024 * 1024) throw new Error("Review artifact exceeds the 20 MiB size limit");
-  const artifact = JSON.parse(bytes.toString("utf8")) as unknown;
+  const source = readFileSync(path);
+  if (source.byteLength > 20 * 1024 * 1024) throw new Error("Review artifact exceeds the 20 MiB size limit");
+  const artifact = JSON.parse(source.toString("utf8")) as unknown;
   validateAgentArtifact(artifact, options.id);
+  // Whitespace is not useful to an agent or the review UI. Keep the artifact file unchanged,
+  // but send compact JSON through the one-shot transfer.
+  const bytes = Buffer.from(JSON.stringify(artifact));
   let token = options.tokenFile ? readFileSync(options.tokenFile, "utf8").trim() : env[options.tokenEnv]?.trim();
   const generated = !token;
   if (!token) {
     token = loadToken(options.id, env, store) ?? randomBytes(32).toString("base64url");
     saveToken(options.id, token, env, store);
   }
-  if (generated) await publishToken(options.id, token, env);
+  if (generated) await publishToken(options.id, token, env, options.host);
   const server = createServer((request, response: ServerResponse) => {
     if (request.method !== "GET" || request.url?.split("?")[0] !== "/review.json") {
       response.writeHead(404).end("Not found");
@@ -72,7 +75,7 @@ export async function serveReview(options: ServeOptions, env: NodeJS.ProcessEnv 
   if (!address || typeof address === "string") throw new Error("Review server did not bind");
   console.log(`Serving ${options.id} on 127.0.0.1:${address.port}`);
   console.log(`quak review agent --remote ${options.host} --remote-port ${address.port} --id ${options.id} --client ${options.origin}`);
-  console.log("Paired Rex clients discover the token automatically. The server exits after one successful download or five minutes.");
+  console.log("Rex hosts can read the token with rex cp. The server exits after one successful download or five minutes.");
   const expiry = setTimeout(() => server.close(), 5 * 60_000);
   await new Promise<void>((resolve) => server.once("close", () => { clearTimeout(expiry); resolve(); }));
 }

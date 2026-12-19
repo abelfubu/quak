@@ -1,4 +1,4 @@
-import { AppearanceSettings, Modal } from "@quak/ui";
+import { AppearanceSettings, Modal, UpdateSettings } from "@quak/ui";
 import type { ResolvedAppearance } from "@quak/ui";
 import type { GhGlobalSettings } from "./appearance";
 
@@ -8,6 +8,7 @@ export function SettingsModal(props: {
   settings: () => GhGlobalSettings;
   resolved: () => ResolvedAppearance;
   onUpdate: (patch: Partial<GhGlobalSettings>) => void;
+  currentVersion: string;
 }) {
   return (
     <Modal open={props.open} title="Settings" onClose={props.onClose} width={440}>
@@ -17,6 +18,7 @@ export function SettingsModal(props: {
           resolved={props.resolved()}
           onChange={props.onUpdate}
         />
+        <UpdateSettings currentVersion={props.currentVersion} />
         <footer>Saved to ~/.config/quak/global.yml</footer>
       </div>
     </Modal>

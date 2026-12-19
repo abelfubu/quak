@@ -1,0 +1,86 @@
+/* Theme-family palettes. Components consume semantic tokens only. */
+:root[data-color-theme="tokyo-night"][data-theme="dark"] {
+  color-scheme: dark;
+  --theme-primary: #7aa2f7; --theme-on-primary: #1a1b26; --theme-primary-container: #3d59a1;
+  --theme-secondary: #bb9af7; --theme-tertiary: #7dcfff; --theme-error: #f7768e;
+  --theme-background: #1a1b26; --theme-surface-lowest: #16161e; --theme-surface-low: #1f2335;
+  --theme-surface: #1a1b26; --theme-surface-high: #292e42; --theme-surface-highest: #414868;
+  --theme-on-surface: #c0caf5; --theme-on-surface-variant: #a9b1d6;
+  --theme-outline: #565f89; --theme-outline-variant: #292e42;
+  --theme-success: #9ece6a; --theme-warning: #e0af68;
+}
+:root[data-color-theme="tokyo-night"][data-theme="light"] {
+  color-scheme: light;
+  --theme-primary: #2e7de9; --theme-on-primary: #ffffff; --theme-primary-container: #aecff6;
+  --theme-secondary: #9854f1; --theme-tertiary: #007197; --theme-error: #f52a65;
+  --theme-background: #e1e2e7; --theme-surface-lowest: #d0d5e3; --theme-surface-low: #e9e9ed;
+  --theme-surface: #e1e2e7; --theme-surface-high: #c4c8da; --theme-surface-highest: #a8aecb;
+  --theme-on-surface: #343b58; --theme-on-surface-variant: #6172b0;
+  --theme-outline: #6172b0; --theme-outline-variant: #c4c8da;
+  --theme-success: #587539; --theme-warning: #8c6c3e;
+}
+:root[data-color-theme="catppuccin"][data-theme="dark"] {
+  color-scheme: dark;
+  --theme-primary: #89b4fa; --theme-on-primary: #11111b; --theme-primary-container: #51648f;
+  --theme-secondary: #cba6f7; --theme-tertiary: #94e2d5; --theme-error: #f38ba8;
+  --theme-background: #1e1e2e; --theme-surface-lowest: #11111b; --theme-surface-low: #181825;
+  --theme-surface: #1e1e2e; --theme-surface-high: #313244; --theme-surface-highest: #45475a;
+  --theme-on-surface: #cdd6f4; --theme-on-surface-variant: #bac2de;
+  --theme-outline: #9399b2; --theme-outline-variant: #45475a;
+  --theme-success: #a6e3a1; --theme-warning: #f9e2af;
+}
+:root[data-color-theme="catppuccin"][data-theme="light"] {
+  color-scheme: light;
+  --theme-primary: #1e66f5; --theme-on-primary: #ffffff; --theme-primary-container: #b4c8f4;
+  --theme-secondary: #8839ef; --theme-tertiary: #179299; --theme-error: #d20f39;
+  --theme-background: #eff1f5; --theme-surface-lowest: #dce0e8; --theme-surface-low: #e6e9ef;
+  --theme-surface: #eff1f5; --theme-surface-high: #ccd0da; --theme-surface-highest: #bcc0cc;
+  --theme-on-surface: #4c4f58; --theme-on-surface-variant: #5c5f77;
+  --theme-outline: #8c8fa1; --theme-outline-variant: #ccd0da;
+  --theme-success: #40a02b; --theme-warning: #df8e1d;
+}
+:root[data-color-theme="gruvbox"][data-theme="dark"] {
+  color-scheme: dark;
+  --theme-primary: #fe8019; --theme-on-primary: #282828; --theme-primary-container: #af5218;
+  --theme-secondary: #d3869b; --theme-tertiary: #8ec07c; --theme-error: #fb4934;
+  --theme-background: #282828; --theme-surface-lowest: #1d2021; --theme-surface-low: #32302f;
+  --theme-surface: #282828; --theme-surface-high: #3c3836; --theme-surface-highest: #504945;
+  --theme-on-surface: #ebdbb2; --theme-on-surface-variant: #d5c4a1;
+  --theme-outline: #928374; --theme-outline-variant: #504945;
+  --theme-success: #b8bb26; --theme-warning: #fabd2f;
+}
+:root[data-color-theme="gruvbox"][data-theme="light"] {
+  color-scheme: light;
+  --theme-primary: #af3a03; --theme-on-primary: #ffffff; --theme-primary-container: #d6986d;
+  --theme-secondary: #8f3f71; --theme-tertiary: #427b58; --theme-error: #9d0006;
+  --theme-background: #fbf1c7; --theme-surface-lowest: #f2e5bc; --theme-surface-low: #f9f5d7;
+  --theme-surface: #fbf1c7; --theme-surface-high: #ebdbb2; --theme-surface-highest: #d5c4a1;
+  --theme-on-surface: #3c3836; --theme-on-surface-variant: #665c54;
+  --theme-outline: #928374; --theme-outline-variant: #d5c4a1;
+  --theme-success: #79740e; --theme-warning: #b57614;
+}
+
+:root:root[data-color-theme="tokyo-night"],
+:root:root[data-color-theme="catppuccin"],
+:root:root[data-color-theme="gruvbox"] {
+  --primary: var(--theme-primary); --on-primary: var(--theme-on-primary);
+  --primary-container: var(--theme-primary-container); --on-primary-container: var(--theme-on-surface);
+  --secondary: var(--theme-secondary); --on-secondary: var(--theme-surface-lowest);
+  --secondary-container: var(--theme-surface-highest); --on-secondary-container: var(--theme-on-surface);
+  --tertiary: var(--theme-tertiary); --on-tertiary: var(--theme-surface-lowest);
+  --tertiary-container: var(--theme-surface-highest); --on-tertiary-container: var(--theme-on-surface);
+  --error: var(--theme-error); --on-error: var(--theme-surface-lowest);
+  --error-container: var(--theme-surface-highest); --on-error-container: var(--theme-error);
+  --danger: var(--theme-error); --danger-container: var(--theme-surface-highest);
+  --success: var(--theme-success); --on-success: var(--theme-surface-lowest);
+  --warning: var(--theme-warning); --on-warning: var(--theme-surface-lowest);
+  --background: var(--theme-background); --on-background: var(--theme-on-surface);
+  --surface: var(--theme-surface); --surface-dim: var(--theme-surface-lowest); --surface-bright: var(--theme-surface-highest);
+  --surface-container-lowest: var(--theme-surface-lowest); --surface-container-low: var(--theme-surface-low);
+  --surface-container: var(--theme-surface); --surface-container-high: var(--theme-surface-high);
+  --surface-container-highest: var(--theme-surface-highest); --on-surface: var(--theme-on-surface);
+  --surface-variant: var(--theme-surface-highest); --on-surface-variant: var(--theme-on-surface-variant);
+  --outline: var(--theme-outline); --outline-variant: var(--theme-outline-variant);
+  --inverse-surface: var(--theme-on-surface); --inverse-on-surface: var(--theme-surface);
+  --inverse-primary: var(--theme-primary);
+}

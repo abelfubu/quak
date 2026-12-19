@@ -99,6 +99,19 @@ describe("pending line comments", () => {
     expect(store.active()!.selectedLine).toEqual({ path: "src/App.tsx", side: "LEFT", line: 4 });
   });
 
+  it("persists and clamps the file sidebar width", async () => {
+    const store = createReviewWorkspace(provider);
+    expect(store.state.fileSidebarWidth).toBe(340);
+    store.setFileSidebarWidth(412);
+    await vi.waitFor(() => expect(JSON.parse(localStorage.getItem("quak.review.workspace.v1")!).fileSidebarWidth).toBe(412));
+    store.setFileSidebarWidth(10000);
+    expect(store.state.fileSidebarWidth).toBe(560);
+    store.setFileSidebarWidth(1);
+    expect(store.state.fileSidebarWidth).toBe(200);
+    await vi.waitFor(() => expect(JSON.parse(localStorage.getItem(REVIEW_WORKSPACE_STORAGE_KEY)!).fileSidebarWidth).toBe(200));
+    expect(createReviewWorkspace(provider).state.fileSidebarWidth).toBe(200);
+  });
+
   it("ignores malformed storage and does not save an empty draft", async () => {
     localStorage.setItem(REVIEW_COMMENTS_STORAGE_KEY, JSON.stringify({
       [session.id]: [null, { id: "bad" }, { id: "bad-range", body: "x", path: "src/App.tsx", side: "RIGHT", line: 2, startLine: 0, state: "pending" }],

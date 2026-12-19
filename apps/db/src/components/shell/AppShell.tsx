@@ -1,5 +1,6 @@
 import { createEffect, createSignal, on, onCleanup, onMount, Show } from "solid-js";
-import { SplitPane, ToastHost } from "@quak/ui";
+import { SplitPane, ToastHost, UpdateNotice, betaChannelVersion } from "@quak/ui";
+import { getVersion } from "@tauri-apps/api/app";
 import { toast } from "../../lib/toast";
 import { useRegisterCommands } from "../../lib/commands/registry";
 import { useKeybinds } from "../../lib/keybinds/manager";
@@ -32,6 +33,7 @@ export function AppShell() {
   const [paletteOpen, setPaletteOpen] = createSignal(false);
   const [helpOpen, setHelpOpen] = createSignal(false);
   const [settingsOpen, setSettingsOpen] = createSignal(false);
+ const [appVersion, setAppVersion] = createSignal("0.1.0-beta.0");
   let paletteReturnFocus: HTMLElement | null = null;
   let deepLinkQueue = Promise.resolve();
 
@@ -87,6 +89,7 @@ export function AppShell() {
   }
 
   onMount(() => {
+    void getVersion().then((version) => setAppVersion(betaChannelVersion(version))).catch(() => undefined);
     const onLocalDeepLink = (event: Event) => {
       const url = (event as CustomEvent<unknown>).detail;
       if (typeof url === "string") queueDeepLink(url);
@@ -371,7 +374,8 @@ export function AppShell() {
       <ToastHost toaster={toast} />
       <KeybindSheet open={helpOpen()} onClose={() => setHelpOpen(false)} />
       <CommandPalette open={paletteOpen()} onClose={closePalette} />
-  <SettingsModal open={settingsOpen()} onClose={() => setSettingsOpen(false)} />
+  <SettingsModal open={settingsOpen()} onClose={() => setSettingsOpen(false)} currentVersion={appVersion()} />
+ <UpdateNotice currentVersion={appVersion()} />
     </div>
   );
 }

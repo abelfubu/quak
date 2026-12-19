@@ -13,7 +13,7 @@ import {
 } from "solid-js";
 import { createStore } from "solid-js/store";
 import { invoke } from "@tauri-apps/api/core";
-import { applyAccentColor, applyAppearance, resolveAppearance, type Appearance, type ColorTheme } from "@quak/ui";
+import { applyAccentColor, applyAppearance, isColorTheme, resolveAppearance, type Appearance, type ColorTheme } from "@quak/ui";
 
 export type Theme = Appearance;
 
@@ -64,7 +64,7 @@ function sanitize(raw: unknown): PreferencesState {
     escapeCancels: bool(source.escapeCancels, DEFAULTS.escapeCancels),
     relativeRows: bool(source.relativeRows, DEFAULTS.relativeRows),
     theme,
-    colorTheme: "github",
+    colorTheme: isColorTheme(source.colorTheme) ? source.colorTheme : DEFAULTS.colorTheme,
     primaryColor,
     rowLimit,
   };

@@ -168,7 +168,7 @@ async function startRexForward(remote: NonNullable<RemoteReviewOptions["remote"]
 async function downloadAgentReview(options: RemoteReviewOptions, url: string, env: NodeJS.ProcessEnv) {
   const explicitToken = options.tokenFile ? readFileSync(options.tokenFile, "utf8").trim() : env[options.tokenEnv]?.trim();
   if (options.tokenFile && !explicitToken) throw new Error("The remote review token file is empty");
-  const token = explicitToken || await sharedToken(options.id, env);
+  const token = explicitToken || await sharedToken(options.id, env, options.remote?.host);
   const response = await fetch(url, {
     headers: token ? { Authorization: `Bearer ${token}` } : undefined,
     redirect: "error",

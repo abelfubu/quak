@@ -1,7 +1,7 @@
 import { For, Show } from "solid-js";
 import { Button } from "./Button";
 import { Select } from "./Select";
-import type { Appearance, ColorTheme, ResolvedAppearance } from "./appearance";
+import { COLOR_THEMES, colorThemeLabel, type Appearance, type ColorTheme, type ResolvedAppearance } from "./appearance";
 import "./AppearanceSettings.css";
 
 export interface AppearanceSettingsValue {
@@ -44,7 +44,7 @@ export function AppearanceSettings(props: {
           </For>
         </div>
         <Show when={props.value.theme === "system"}>
-          <p>System currently uses GitHub {props.resolved === "dark" ? "Dark" : "Light"}.</p>
+          <p>System currently uses {colorThemeLabel(props.value.colorTheme, props.resolved)}.</p>
         </Show>
       </section>
 
@@ -52,10 +52,10 @@ export function AppearanceSettings(props: {
         <Select
           label="Theme"
           value={props.value.colorTheme}
-          options={[{ value: "github", label: "GitHub" }]}
+          options={COLOR_THEMES.map((theme) => ({ value: theme.id, label: theme.label }))}
           onChange={(value) => props.onChange({ colorTheme: value as ColorTheme })}
         />
-        <p>GitHub Dark and GitHub Light follow Appearance. More theme families can be added later.</p>
+        <p>Each theme family provides a dark and light variant that follows Appearance.</p>
       </section>
 
       <section class="appearance-settings-section appearance-settings-accent">

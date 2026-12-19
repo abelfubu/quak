@@ -47,13 +47,13 @@ The simplest flow is the built-in one-shot server on the remote machine:
 quak review serve --host work --id REVIEW_ID
 ```
 
-It validates the local artifact, binds to loopback, publishes a one-time token through the paired Rex secret store, and exits after one download or five minutes. On the Home client, run the command printed by the server:
+It validates the local artifact, binds to loopback, stores a one-time token locally, copies it to the paired Rex host with `rex cp`, and exits after one download or five minutes. On the Home client, run the command printed by the server:
 
 ```bash
 quak review agent --remote work --remote-port 50304 --id REVIEW_ID --client pi
 ```
 
-The client discovers the shared token, starts a Rex forward, downloads and validates the artifact, installs it atomically, opens Quak Review, and closes the forward. No token needs to be copied between machines.
+The client reads the token with `rex cp`, starts a Rex forward, downloads and validates the artifact, installs it atomically, opens Quak Review, and closes the forward. No token needs to be copied manually between machines.
 
 With a secure tunnel already running, an explicit token also works:
 
@@ -72,6 +72,26 @@ quak review feedback --id REVIEW_ID --to work
 ```
 
 The command validates `~/.quak/reviews/REVIEW_ID.feedback.json`, transfers it through the paired Rex connection, and does not open a review on the remote machine. The remote agent reads the returned file. Both commands require the `quak` CLI on their respective machines.
+
+The remote agent can wait without repeatedly reading or pasting files:
+
+```bash
+quak review feedback wait --id REVIEW_ID --json --timeout 30m
+```
+
+The waiter validates the review ID, event, and comments. It returns one JSON object, or a timeout error. The Home reviewer sends feedback with the command above; `rex cp` writes through a temporary file and rename, so retries are safe.
+
+## Token-efficient review handoff
+
+Send the handoff command, not the diff. Keep the full artifact in `~/.quak/reviews` and inspect it on demand:
+
+```bash
+quak review summary --id REVIEW_ID
+quak review files --id REVIEW_ID
+quak review diff --id REVIEW_ID --file src/example.ts
+```
+
+`summary` returns file counts and additions/deletions. `files` lists paths without patches. `diff` requires one exact file and returns only that patch. The one-shot server also removes JSON whitespace during transfer. These commands never print the complete review by default.
 
 The CLI validates IDs and artifacts, limits downloads to 20 MiB, rejects insecure remote HTTP URLs and redirects, and uses protected token storage.
 

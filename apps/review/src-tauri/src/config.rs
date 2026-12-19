@@ -48,7 +48,9 @@ fn normalize_global(mut file: GlobalFile) -> GlobalFile {
     if !matches!(file.theme.as_str(), "system" | "dark" | "light") {
         file.theme = "system".into();
     }
-    file.color_theme = "github".into();
+    if !matches!(file.color_theme.as_str(), "github" | "tokyo-night" | "catppuccin" | "gruvbox") {
+        file.color_theme = "github".into();
+    }
     file.primary_color = file.primary_color.filter(|color| {
         color.len() == 7
             && color.starts_with('#')
@@ -133,6 +135,16 @@ pub fn save_appearance_settings(settings: AppearanceSettings) -> Result<Appearan
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn accepts_supported_color_families_and_rejects_unknown_values() {
+        for family in ["github", "tokyo-night", "catppuccin", "gruvbox"] {
+            let file = GlobalFile { color_theme: family.into(), ..GlobalFile::default() };
+            assert_eq!(normalize_global(file).color_theme, family);
+        }
+        let file = GlobalFile { color_theme: "unknown".into(), ..GlobalFile::default() };
+        assert_eq!(normalize_global(file).color_theme, "github");
+    }
 
     #[test]
     fn global_appearance_defaults_and_preserves_other_suite_keys() {

@@ -6,6 +6,14 @@ import { parseServeArgs, serveReview } from "./serve.js";
 import { sharedToken } from "./rex.js";
 
 const roots: string[] = [];
+async function fetchWhenReady(url: string, init: RequestInit) {
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 60; attempt += 1) {
+    try { return await fetch(url, init); }
+    catch (error) { lastError = error; await new Promise((resolve) => setTimeout(resolve, 50)); }
+  }
+  throw lastError;
+}
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
 
 describe("review server", () => {
@@ -35,12 +43,12 @@ describe("review server", () => {
     mkdirSync(directory, { recursive: true });
     writeFileSync(join(directory, "remote-2.json"), JSON.stringify({ id: "agent:remote-2", source: { kind: "agent", reviewId: "remote-2" }, files: [{ path: "README.md" }] }));
     const rex = join(root, "rex");
-    writeFileSync(rex, `#!/bin/sh\nif [ "$1" = "secret" ] && [ "$2" = "set" ]; then printf '%s' "$4" > "$QUAK_TEST_TOKEN_FILE"; fi\nif [ "$1" = "secret" ] && [ "$2" = "get" ]; then cat "$QUAK_TEST_TOKEN_FILE"; fi\n`, { mode: 0o755 });
+    writeFileSync(rex, `#!/bin/sh\nif [ "$1" = "cp" ]; then case "$2" in work:*) cat "$QUAK_TEST_TOKEN_FILE" > "$3" ;; *) cat "$2" > "$QUAK_TEST_TOKEN_FILE" ;; esac; fi\n`, { mode: 0o755 });
     const env = { HOME: root, QUAK_REVIEW_DIR: directory, QUAK_REX_BIN: rex, QUAK_TEST_TOKEN_FILE: join(root, "shared-token") };
     const serving = serveReview({ id: "remote-2", host: "work", port: 45679, origin: "pi", tokenEnv: "QUAK_REVIEW_TOKEN" }, env);
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await new Promise((resolve) => setTimeout(resolve, 150));
     const token = await sharedToken("remote-2", env);
-    const response = await fetch("http://127.0.0.1:45679/review.json", { headers: { Authorization: `Bearer ${token}` } });
+    const response = await fetchWhenReady("http://127.0.0.1:45679/review.json", { headers: { Authorization: `Bearer ${token}` } });
     expect(response.status).toBe(200);
     await serving;
   });

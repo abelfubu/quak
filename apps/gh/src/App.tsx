@@ -1,6 +1,7 @@
 import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
-import { Button, CommandPalette, ConfirmModal, ContextTabs, Icon, IconButton, Input, Kbd, MarkdownRenderer, Modal, MultiSelectDialog, ProductLabel, QuakLogo, startWindowDrag, ToastHost, type CommandPaletteItem } from "@quak/ui";
+import { getVersion } from "@tauri-apps/api/app";
+import { Button, CommandPalette, ConfirmModal, ContextTabs, Icon, IconButton, Input, Kbd, MarkdownRenderer, Modal, MultiSelectDialog, ProductLabel, QuakLogo, startWindowDrag, ToastHost, UpdateNotice, betaChannelVersion, type CommandPaletteItem } from "@quak/ui";
 import type { PullRequest, ReviewConfig, ReviewSection, SearchResult } from "./types";
 import { ApprovalDialog, DEFAULT_APPROVAL_MESSAGE } from "./ApprovalDialog";
 import { ReviewDialog } from "./ReviewDialog";
@@ -70,6 +71,7 @@ export default function App() {
   const [paletteScope, setPaletteScope] = createSignal("all");
   const [helpOpen, setHelpOpen] = createSignal(false);
   const [settingsOpen, setSettingsOpen] = createSignal(false);
+ const [appVersion, setAppVersion] = createSignal("0.1.0-beta.0");
   const [approvalPr, setApprovalPr] = createSignal<PullRequest | null>(null);
   const [approving, setApproving] = createSignal(false);
   const [approvalError, setApprovalError] = createSignal("");
@@ -681,6 +683,7 @@ export default function App() {
   };
 
   onMount(() => {
+    void getVersion().then((version) => setAppVersion(betaChannelVersion(version))).catch(() => undefined);
     void load(false);
     window.addEventListener("keydown", onPreviewKey, true);
     document.addEventListener("keydown", onKeyDown);
@@ -840,7 +843,7 @@ export default function App() {
                 </div>
                 <section class="gh-preview-section">
                   <div class="gh-section-heading"><span class="gh-eyebrow">DESCRIPTION</span><span class="gh-md-badge">MD</span></div>
-                  <div class="gh-description-box"><MarkdownRenderer source={pr().body || "_No description provided._"} theme={appearance.resolved()} onLinkClick={openExternalLink} /></div>
+                  <div class="gh-description-box"><MarkdownRenderer source={pr().body || "_No description provided._"} theme={appearance.resolved()} colorTheme={appearance.settings().colorTheme} onLinkClick={openExternalLink} /></div>
                   <Show when={pr().labels.length}><div class="gh-pr-labels"><For each={pr().labels}>{(label) => <span>{label}</span>}</For></div></Show>
                 </section>
                 <section class="gh-preview-section">
@@ -852,7 +855,7 @@ export default function App() {
                   <Show when={pr().changesBy.length}><div class="gh-review-row"><span>Changes requested by</span><strong>{pr().changesBy.join(", ")}</strong></div></Show>
                   <Show when={pr().requestedReviewers.length}><div class="gh-review-row"><span>Reviewers</span><strong>{pr().requestedReviewers.join(", ")}</strong></div></Show>
                 </section>
-                <Show when={pr().comments.length}><section class="gh-preview-section gh-comments"><span class="gh-eyebrow">COMMENTS</span><For each={pr().comments}>{(comment) => <article><MarkdownRenderer source={comment} theme={appearance.resolved()} compact onLinkClick={openExternalLink} /></article>}</For></section></Show>
+                <Show when={pr().comments.length}><section class="gh-preview-section gh-comments"><span class="gh-eyebrow">COMMENTS</span><For each={pr().comments}>{(comment) => <article><MarkdownRenderer source={comment} theme={appearance.resolved()} colorTheme={appearance.settings().colorTheme} compact onLinkClick={openExternalLink} /></article>}</For></section></Show>
               </div>}
             </Show>
           </aside>
@@ -892,7 +895,6 @@ export default function App() {
         open={Boolean(mergePr())}
         title={mergePr() ? `Merge #${mergePr()!.number}?` : "Merge pull request"}
         confirmLabel="Merge"
-        danger
         busy={mergeBusy()}
         onClose={() => { if (!mergeBusy()) setMergePr(null); }}
         onConfirm={confirmMerge}
@@ -932,8 +934,9 @@ export default function App() {
     onClose={() => { reviewerRequest++; setReviewerPr(null); }}
   />
 </Show>
-<SettingsModal open={settingsOpen()} onClose={() => { setSettingsOpen(false); list?.focus(); }} settings={appearance.settings} resolved={appearance.resolved} onUpdate={appearance.update} />
+<SettingsModal open={settingsOpen()} onClose={() => { setSettingsOpen(false); list?.focus(); }} settings={appearance.settings} resolved={appearance.resolved} onUpdate={appearance.update} currentVersion={appVersion()} />
     <ToastHost toaster={toast} />
+    <UpdateNotice currentVersion={appVersion()} />
       <CommandPalette open={paletteOpen()} initialScope={paletteScope()} searchable={paletteScope() !== "action"} vimNavigation={paletteScope() === "action"} width={paletteScope() === "action" ? 340 : 672} onClose={() => setPaletteOpen(false)} items={paletteItems()} scopes={[{ id: "all", label: "All" }, { id: "queue", label: "Queues" }, { id: "pull-request", label: "Pull requests" }, { id: "action", label: "Actions" }]} placeholder="Jump to queue, pull request, or action..." />
       <Modal open={queryOpen()} title="Filter pull requests" onClose={() => { setQueryOpen(false); setMode("NORMAL"); list?.focus(); }} width={480}>
         <Input label="Filter" value={queryDraft()} onInput={(event) => setQueryDraft(event.currentTarget.value)} data-autofocus placeholder="Number, label, branch, reviewer, or text" onKeyDown={(event) => {

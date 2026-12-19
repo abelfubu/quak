@@ -1,17 +1,17 @@
 class Quak < Formula
   desc "Command-line launcher for the Quak macOS apps"
   homepage "https://github.com/abelfubu/quak"
-  url "https://github.com/abelfubu/quak/releases/download/v0.1.0-beta.5/quak-cli-0.1.0-beta.5.tar.gz"
-  version "0.1.0-beta.5"
-  sha256 "c3d9148e1bf6a7c20d377219acfed88505eed48fd4479038fd9d1df4c614b6cc"
+  url "https://github.com/abelfubu/quak/releases/download/v0.1.0-beta.6/quak-cli-0.1.0-beta.6.tar.gz"
+  version "0.1.0-beta.6"
+  sha256 "0000000000000000000000000000000000000000000000000000000000000000"
   license "MIT"
 
   depends_on :macos
   depends_on "node"
 
   resource "quakdb" do
-    url "https://github.com/abelfubu/quak/releases/download/v0.1.0-beta.5/quakdb"
-    sha256 "da52b54ad6269434e8286651e742018ff012c7a0a67848ffd8de14641fad5c31"
+    url "https://github.com/abelfubu/quak/releases/download/v0.1.0-beta.6/quakdb"
+    sha256 "0000000000000000000000000000000000000000000000000000000000000000"
   end
 
   def install

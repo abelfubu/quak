@@ -1,7 +1,7 @@
 import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import {
   Badge, Button, CommandPalette, ConfirmModal, EmptyState, FilterInput, Icon, QuakLogo, startWindowDrag,
-  Input, Modal, Select, Spinner, Textarea, ContextTabs, IconButton, Kbd, ProductLabel, type CommandPaletteItem,
+  Input, Modal, Select, Spinner, Textarea, ContextTabs, IconButton, Kbd, ProductLabel, UpdateNotice, betaChannelVersion, type CommandPaletteItem,
 } from "@quak/ui";
 import { ReviewFileTree } from "@quak/review-ui";
 import { commentAnchorIncludes, type ReviewComment, type ReviewEvent, type ReviewSession } from "@quak/review-core";
@@ -9,6 +9,7 @@ import { DiffViewer, InlineCommentThread, type DiffViewerHandle } from "./compon
 import { ReviewStatusBar } from "./components/ReviewStatusBar";
 import { ReviewSettingsModal } from "./components/ReviewSettingsModal";
 import { createReviewAppearance } from "./appearance";
+import { getVersion } from "@tauri-apps/api/app";
 import { canManageReviewComment, useReviewWorkspace, type ReviewTab } from "./stores/review";
 
 const SCOPES = [
@@ -47,6 +48,7 @@ export default function App() {
   const appearance = createReviewAppearance();
   const ws = useReviewWorkspace();
   const [openDialog, setOpenDialog] = createSignal(false);
+  const [appVersion, setAppVersion] = createSignal("0.1.0-beta.0");
   const [sourceInput, setSourceInput] = createSignal("");
   const [sourceError, setSourceError] = createSignal("");
   const flatFiles = () => active()?.flatFiles ?? false;
@@ -71,6 +73,7 @@ export default function App() {
   let pendingReview: HTMLElement | undefined;
   let agentRefreshTimer: number | undefined;
   let deepLinkQueue = Promise.resolve();
+  let sidebarResize: { pointerId: number; startX: number; startWidth: number } | undefined;
 
   const active = () => ws.active();
   const pendingCount = () => active()?.comments.length ?? 0;
@@ -118,7 +121,35 @@ export default function App() {
   function closeReviewNow(id: string) {
     ws.close(id);
     setCloseReviewId(null);
-    if (ws.state.tabs.length === 0) setOpenDialog(true);
+  }
+
+  function startSidebarResize(event: PointerEvent) {
+    if (event.button !== 0) return;
+    const element = event.currentTarget as HTMLElement;
+    sidebarResize = { pointerId: event.pointerId, startX: event.clientX, startWidth: ws.state.fileSidebarWidth };
+    element.setPointerCapture(event.pointerId);
+    event.preventDefault();
+  }
+  function moveSidebarResize(event: PointerEvent) {
+    if (!sidebarResize || sidebarResize.pointerId !== event.pointerId) return;
+    ws.setFileSidebarWidth(sidebarResize.startWidth + event.clientX - sidebarResize.startX);
+  }
+  function stopSidebarResize(event: PointerEvent) {
+    if (!sidebarResize || sidebarResize.pointerId !== event.pointerId) return;
+    const element = event.currentTarget as HTMLElement;
+    if (element.hasPointerCapture(event.pointerId)) element.releasePointerCapture(event.pointerId);
+    sidebarResize = undefined;
+  }
+  function resizeSidebarWithKeyboard(event: KeyboardEvent) {
+    let width: number | undefined;
+    if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+      width = ws.state.fileSidebarWidth + (event.key === "ArrowRight" ? 1 : -1) * (event.shiftKey ? 48 : 16);
+    } else if (event.key === "Home") width = 200;
+    else if (event.key === "End") width = 560;
+    if (width === undefined) return;
+    event.preventDefault();
+    event.stopPropagation();
+    ws.setFileSidebarWidth(width);
   }
 
   const commands = createMemo<CommandPaletteItem[]>(() => [
@@ -440,8 +471,8 @@ export default function App() {
   }
 
   onMount(() => {
+    void getVersion().then((version) => setAppVersion(betaChannelVersion(version))).catch(() => undefined);
     ws.restore();
-    if (!("__TAURI_INTERNALS__" in window) && ws.state.tabs.length === 0) setOpenDialog(true);
     window.addEventListener("keydown", onKeyDown, true);
     agentRefreshTimer = window.setInterval(() => {
       if (document.visibilityState !== "visible" || active()?.session?.source.kind !== "agent") return;
@@ -462,7 +493,6 @@ export default function App() {
         if (disposed) { unlisten(); return; }
         const initial = await getCurrent();
         if (initial?.length) initial.forEach(queueDeepLink);
-        else if (!disposed && ws.state.tabs.length === 0) setOpenDialog(true);
       })().catch((error: unknown) => {
         setSourceError(`Deep link setup: ${String(error)}`);
         setOpenDialog(true);
@@ -498,10 +528,10 @@ export default function App() {
           onClose={(id) => { setVisualMode(false); requestCloseReview(id); }}
         />
         <IconButton icon="settings" size="sm" label="Appearance settings" onClick={() => setSettingsOpen(true)} />
-        <Button variant="ghost" size="sm" onClick={() => setOpenDialog(true)}><Icon name="plus" size={14} /> Open review <kbd>Cmd+O</kbd></Button>
+        <Button variant="ghost" size="sm" onClick={() => setOpenDialog(true)}><Icon name="plus" size={14} /> Open review <Kbd keys="Cmd+O" size="sm" /></Button>
       </header>
 
-      <Show when={active()} fallback={<div class="review-empty"><EmptyState title="No review open" description="Open a GitHub pull request or use a review deep link." icon="pullRequest" /></div>}>
+      <Show when={active()} fallback={<div class="review-empty"><div class="review-empty-content"><div class="review-empty-logo"><QuakLogo /></div><EmptyState title="No reviews open!" description="Press ⌘O to open a review, or send one from Quak GH or your agent."><Button variant="primary" size="sm" onClick={() => setOpenDialog(true)}>Open review <Kbd keys="Cmd+O" size="sm" /></Button><Button variant="ghost" size="sm" onClick={() => setHelp(true)}>View shortcuts <Kbd keys="?" size="sm" /></Button></EmptyState></div></div>}>
         {(tab) => (
           <>
             <div class="review-source-strip">
@@ -518,7 +548,7 @@ export default function App() {
             <Show when={tab().status === "loading"}><div class="review-loading"><Spinner label="Loading review…" /></div></Show>
             <Show when={tab().status === "error"}><div class="review-empty"><EmptyState title="Review failed to load" description={tab().error ?? "Unknown error"} icon="warning" /></div></Show>
             <Show when={tab().status === "ready" && tab().session}>
-              <div class={`review-workspace ${!filePane() ? "no-files" : ""} ${!tab().inspector ? "no-inspector" : ""}`}>
+              <div class={`review-workspace ${!filePane() ? "no-files" : ""} ${!tab().inspector ? "no-inspector" : ""}`} style={`--review-file-width: ${ws.state.fileSidebarWidth}px`}>
                 <Show when={filePane()}>
                   <aside class="review-files">
                     <div class="review-file-tools">
@@ -527,10 +557,11 @@ export default function App() {
                     </div>
                     <div class="review-files-meta"><span>Reviewed {viewedCount()}/{tab().session?.files.length}</span><span>{viewedCount()}/{tab().session?.files.length} ✓</span></div>
                     <div class="review-file-scroll"><ReviewFileTree viewedPaths={tab().viewed} flat={flatFiles()} reviewId={tab().id} files={tab().session?.files ?? []} filter={tab().filter} selectedPath={tab().selectedPath} expandedIds={tab().expanded} onExpandedChange={(ids) => ws.setExpanded(new Set(ids))} onSelectFile={(file) => selectReviewFile(file.path)} onActivateFile={(file) => activateReviewFile(file.path)} ref={(element) => { tree = element; }} /></div>
+<div class="review-sidebar-resizer" role="separator" aria-label="Resize file sidebar" aria-orientation="vertical" aria-valuemin={200} aria-valuemax={560} aria-valuenow={ws.state.fileSidebarWidth} aria-valuetext={`${ws.state.fileSidebarWidth} pixels`} tabIndex={0} onPointerDown={startSidebarResize} onPointerMove={moveSidebarResize} onPointerUp={stopSidebarResize} onPointerCancel={stopSidebarResize} onKeyDown={resizeSidebarWithKeyboard} onDblClick={() => ws.setFileSidebarWidth(340)} />
                   </aside>
                 </Show>
                 <div class="review-diff-focus" ref={diff} tabIndex={-1} aria-label="Diff viewer">
-                  <DiffViewer theme={appearance.resolved()} visualMode={visualMode()} ref={(handle) => { diffViewer = handle; }} onSaveComment={saveComment} onCancelComment={cancelComment} onEditComment={editCommentAction} onDeleteComment={deleteCommentAction} />
+                  <DiffViewer theme={appearance.resolved()} colorTheme={appearance.settings().colorTheme} visualMode={visualMode()} ref={(handle) => { diffViewer = handle; }} onSaveComment={saveComment} onCancelComment={cancelComment} onEditComment={editCommentAction} onDeleteComment={deleteCommentAction} />
                 </div>
                 <Show when={tab().inspector}>
                   <aside class="review-inspector" aria-label="Review inspector">
@@ -553,7 +584,7 @@ export default function App() {
 
       <ReviewStatusBar mode={vimMode()} pendingChord={pendingChord()} position={reviewPosition()} viewed={viewedCount()} files={active()?.session?.files.length ?? 0} pendingComments={pendingCount()} commenting={Boolean(active()?.commentTarget)} />
 
-      <Modal open={openDialog()} title="Open GitHub pull request" width={420} onClose={() => { if (ws.state.tabs.length) setOpenDialog(false); }}>
+      <Modal open={openDialog()} title="Open GitHub pull request" width={420} onClose={() => setOpenDialog(false)}>
         <form class="review-open-form" onSubmit={(event) => { event.preventDefault(); void openReview(); }}>
           <p>Load a real pull request through the authenticated gh CLI.</p>
           <Input label="Pull request" placeholder="owner/repo#123" value={sourceInput()} onInput={(event) => setSourceInput(event.currentTarget.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); void openReview(); } }} autofocus />
@@ -561,7 +592,7 @@ export default function App() {
           <Button type="submit" variant="primary" disabled={ws.state.tabs.some((tab) => tab.status === "loading")}>Open review</Button>
         </form>
       </Modal>
-      <ReviewSettingsModal open={settingsOpen()} onClose={() => setSettingsOpen(false)} settings={appearance.settings} resolved={appearance.resolved} onUpdate={appearance.update} />
+      <ReviewSettingsModal open={settingsOpen()} onClose={() => setSettingsOpen(false)} settings={appearance.settings} resolved={appearance.resolved} onUpdate={appearance.update} currentVersion={appVersion()} />
       <Modal open={submitOpen()} title={isAgent() ? "Send agent feedback" : "Submit GitHub review"} width={560} onClose={() => { if (!active()?.submitting) setSubmitOpen(false); }}>
         <form class="review-submit-form" onSubmit={(event) => { event.preventDefault(); void submitReview(); }} onKeyDown={(event) => { if ((event.metaKey || event.ctrlKey) && event.key === "Enter") { event.preventDefault(); event.currentTarget.requestSubmit(); } }}>
           <p>{isAgent() ? "Return this feedback to the agent through its local handoff file." : "Publish this review and its pending comments to"} <strong>{sourceLabel(active()?.session)}</strong>.</p>
@@ -596,6 +627,7 @@ export default function App() {
       <Modal open={help()} title="Review keyboard shortcuts" width={520} onClose={() => setHelp(false)}>
         <div class="review-help"><For each={HELP}>{([keys, label]) => <div><kbd>{keys}</kbd><span>{label}</span></div>}</For></div>
       </Modal>
-    </main>
+    <UpdateNotice currentVersion={appVersion()} />
+  </main>
   );
 }
