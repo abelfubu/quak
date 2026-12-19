@@ -24,8 +24,8 @@ describe("ReviewFileTree", () => {
 
   it("uses file-type SVGs for files and keeps directory icons", () => {
     const { container } = render(() => <ReviewFileTree reviewId="review-icons" files={files} />);
-    expect(container.querySelector('[data-file-path="src/App.tsx"]')?.getAttribute("data-file-type")).toBe("typescript");
-    expect(container.querySelector('[data-file-path="README.md"]')?.getAttribute("data-file-type")).toBe("markdown");
+    expect(container.querySelector('[data-file-path="src/App.tsx"]')?.getAttribute("data-file-type")).toBe("react");
+    expect(container.querySelector('[data-file-path="README.md"]')?.getAttribute("data-file-type")).toBe("readme");
     expect(container.querySelectorAll(".tree-icon").length).toBeGreaterThan(0);
   });
 
@@ -71,12 +71,15 @@ describe("ReviewFileTree", () => {
     render(() => <ReviewFileTree reviewId="review-1" files={files} viewedPaths={viewed} />);
     let row = screen.getByText("App.tsx").closest("[role=treeitem]");
     expect(row?.classList.contains("review-tree-viewed")).toBe(true);
-    expect(row?.getAttribute("title")).toContain("Viewed");
+    expect(row?.querySelector(".review-tree-reviewed")?.getAttribute("aria-label")).toBe("Reviewed");
+expect(row?.querySelector("img.review-file-type-icon")).toBeNull();
+expect(row?.getAttribute("title")).toContain("Viewed");
     cleanup();
     render(() => <ReviewFileTree reviewId="review-1" files={files} viewedPaths={viewed} flat />);
     row = screen.getByText("App.tsx").closest("[role=treeitem]");
     expect(row?.classList.contains("review-tree-viewed")).toBe(true);
     expect(row?.classList.contains("review-tree-file-flat")).toBe(true);
+expect(row?.querySelector(".review-tree-reviewed")).not.toBeNull();
   });
 
   it("shows readable filenames and directories in one aligned, sorted flat list", () => {

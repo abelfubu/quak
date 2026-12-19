@@ -173,3 +173,9 @@ button:disabled { cursor: default; }
   .review-workspace.no-inspector { grid-template-columns: var(--review-file-width, 220px) minmax(0, 1fr); }
   .diff-file-actions .btn { padding-inline: 5px; }
 }
+
+.review-comment-editor .field-box-textarea:focus-within,
+.review-reply-editor .field-box-textarea:focus-within {
+  border-color: var(--outline);
+  box-shadow: none;
+}

@@ -52,6 +52,9 @@ test("a long file tree scrolls inside the workspace without moving the footer", 
   await page.locator(".review-open-form").getByRole("button", { name: "Open review" }).click();
   await expect(page.locator(".review-statusbar")).toBeVisible();
   await expect(page.locator(".diff-row")).not.toHaveCount(0);
+  await expect(page.locator(".review-file-type-icon").first()).toBeVisible();
+  expect(await page.locator(".review-file-type-icon").count()).toBeGreaterThan(100);
+  await expect(page.locator('[data-file-path="apps/platform-web/src/view/components/section-0/nested-0/File0.tsx"]')).toHaveAttribute("data-file-type", "react");
   expect(await page.locator(".diff-row").count()).toBeLessThan(60);
  await expect(page.locator(".diff-file-actions")).toHaveCSS("flex-wrap", "nowrap");
  const splitBox = await page.getByRole("button", { name: "Split", exact: true }).boundingBox();
@@ -63,11 +66,15 @@ test("a long file tree scrolls inside the workspace without moving the footer", 
   await page.getByRole("textbox", { name: "Pending comment", exact: true }).pressSequentially("Responsive keyboard input");
   expect(Date.now() - inputStarted).toBeLessThan(4000);
   await page.keyboard.press("Escape");
+  const fileLabel = page.locator(".review-tree-file .tree-label").first();
+  const unviewedLabelX = (await fileLabel.boundingBox())?.x;
   await page.getByRole("button", { name: /^Viewed/ }).click();
   await expect(page.locator(".review-tree-viewed")).toHaveCount(1);
   await expect(page.locator(".review-tree-viewed")).toHaveAttribute("title", /Viewed/);
+  expect((await fileLabel.boundingBox())?.x).toBe(unviewedLabelX);
   await page.getByRole("button", { name: /^Unview/ }).click();
   await expect(page.locator(".review-tree-viewed")).toHaveCount(0);
+  expect((await fileLabel.boundingBox())?.x).toBe(unviewedLabelX);
   await page.getByRole("button", { name: "Show flat file list", exact: true }).click();
   await expect(page.locator(".review-tree-file-flat")).toHaveCount(120);
 

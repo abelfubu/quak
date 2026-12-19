@@ -1,30 +1,64 @@
 import type { JSX } from "solid-js";
 
-export type FileType = "typescript" | "javascript" | "json" | "rust" | "go" | "python" | "markdown" | "css" | "html" | "yaml" | "toml" | "shell" | "sql" | "image" | "lock" | "file";
+export type FileType = "typescript" | "typescript-def" | "react" | "javascript" | "json" | "rust" | "go" | "python" | "markdown" | "readme" | "css" | "html" | "yaml" | "toml" | "shell" | "sql" | "image" | "lock" | "vue" | "svelte" | "docker" | "git" | "npm" | "pnpm" | "xml" | "c" | "cpp" | "java" | "ruby" | "php" | "swift" | "kotlin" | "pdf" | "file";
 
 const EXTENSIONS: Record<string, FileType> = {
-  ts: "typescript", tsx: "typescript", mts: "typescript", cts: "typescript",
-  js: "javascript", jsx: "javascript", mjs: "javascript", cjs: "javascript",
+  ts: "typescript", mts: "typescript", cts: "typescript",
+  js: "javascript", mjs: "javascript", cjs: "javascript",
   json: "json", jsonc: "json", json5: "json",
   rs: "rust", go: "go", py: "python", pyw: "python",
   md: "markdown", mdx: "markdown", markdown: "markdown",
   css: "css", scss: "css", sass: "css", less: "css",
-  html: "html", htm: "html", vue: "html", svelte: "html",
+  html: "html", htm: "html",
   yml: "yaml", yaml: "yaml", toml: "toml",
   sh: "shell", bash: "shell", zsh: "shell", fish: "shell",
   sql: "sql", png: "image", jpg: "image", jpeg: "image", gif: "image", webp: "image", svg: "image", ico: "image",
-  lock: "lock",
+  lock: "lock", xml: "xml", c: "c", h: "c", cpp: "cpp", cc: "cpp", cxx: "cpp", hpp: "cpp",
+  java: "java", rb: "ruby", php: "php", swift: "swift", kt: "kotlin", kts: "kotlin", pdf: "pdf",
 };
 
 const FILENAMES: Record<string, FileType> = {
-  "cargo.toml": "rust", "cargo.lock": "lock", dockerfile: "shell",
-  "package.json": "json", "pnpm-lock.yaml": "lock", "package-lock.json": "lock",
-  ".gitignore": "file", ".gitattributes": "file",
+  "cargo.toml": "rust", "cargo.lock": "lock", dockerfile: "docker",
+  "package.json": "npm", "pnpm-lock.yaml": "pnpm", "package-lock.json": "lock",
+  ".gitignore": "git", ".gitattributes": "git", "readme.md": "readme",
 };
 
-const LABELS: Record<Exclude<FileType, "file" | "image" | "lock">, string> = {
-  typescript: "TS", javascript: "JS", json: "{}", rust: "RS", go: "GO", python: "PY",
-  markdown: "M↓", css: "#", html: "<>", yaml: "Y", toml: "T", shell: "$", sql: "DB",
+/** The icon URL is resolved at build time. No runtime icon requests or icon package. */
+const ICON_URLS: Record<FileType, string> = {
+  typescript: new URL("./icons/typescript.svg", import.meta.url).href,
+  "typescript-def": new URL("./icons/typescript-def.svg", import.meta.url).href,
+  react: new URL("./icons/react_ts.svg", import.meta.url).href,
+  javascript: new URL("./icons/javascript.svg", import.meta.url).href,
+  json: new URL("./icons/json.svg", import.meta.url).href,
+  rust: new URL("./icons/rust.svg", import.meta.url).href,
+  go: new URL("./icons/go.svg", import.meta.url).href,
+  python: new URL("./icons/python.svg", import.meta.url).href,
+  markdown: new URL("./icons/markdown.svg", import.meta.url).href,
+  readme: new URL("./icons/readme.svg", import.meta.url).href,
+  css: new URL("./icons/css.svg", import.meta.url).href,
+  html: new URL("./icons/html.svg", import.meta.url).href,
+  yaml: new URL("./icons/yaml.svg", import.meta.url).href,
+  toml: new URL("./icons/toml.svg", import.meta.url).href,
+  shell: new URL("./icons/console.svg", import.meta.url).href,
+  sql: new URL("./icons/database.svg", import.meta.url).href,
+  image: new URL("./icons/image.svg", import.meta.url).href,
+  lock: new URL("./icons/lock.svg", import.meta.url).href,
+  vue: new URL("./icons/vue.svg", import.meta.url).href,
+  svelte: new URL("./icons/svelte.svg", import.meta.url).href,
+  docker: new URL("./icons/docker.svg", import.meta.url).href,
+  git: new URL("./icons/git.svg", import.meta.url).href,
+  npm: new URL("./icons/npm.svg", import.meta.url).href,
+  pnpm: new URL("./icons/pnpm.svg", import.meta.url).href,
+  xml: new URL("./icons/xml.svg", import.meta.url).href,
+  c: new URL("./icons/c.svg", import.meta.url).href,
+  cpp: new URL("./icons/cpp.svg", import.meta.url).href,
+  java: new URL("./icons/java.svg", import.meta.url).href,
+  ruby: new URL("./icons/ruby.svg", import.meta.url).href,
+  php: new URL("./icons/php.svg", import.meta.url).href,
+  swift: new URL("./icons/swift.svg", import.meta.url).href,
+  kotlin: new URL("./icons/kotlin.svg", import.meta.url).href,
+  pdf: new URL("./icons/pdf.svg", import.meta.url).href,
+  file: new URL("./icons/document.svg", import.meta.url).href,
 };
 
 /** Pure lookup: no imports, requests, or per-file icon modules. */
@@ -32,19 +66,16 @@ export function fileTypeFor(path: string): FileType {
   const filename = path.slice(path.lastIndexOf("/") + 1).toLowerCase();
   const exact = FILENAMES[filename];
   if (exact) return exact;
-  if (filename.endsWith(".d.ts")) return "typescript";
+  if (filename.endsWith(".d.ts")) return "typescript-def";
+  if (filename.endsWith(".tsx")) return "react";
+  if (filename.endsWith(".jsx")) return "react";
+  if (filename.endsWith(".vue")) return "vue";
+  if (filename.endsWith(".svelte")) return "svelte";
   const extension = filename.includes(".") ? filename.slice(filename.lastIndexOf(".") + 1) : "";
   return EXTENSIONS[extension] ?? "file";
 }
 
 export function FileTypeIcon(props: { path: string }): JSX.Element {
   const type = () => fileTypeFor(props.path);
-  const label = () => type() in LABELS ? LABELS[type() as keyof typeof LABELS] : "";
-  return (
-    <svg class={`review-file-type-icon review-file-type-${type()}`} data-file-type={type()} data-file-path={props.path} width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <path d="M9 1.5H3.75A1.25 1.25 0 0 0 2.5 2.75v10.5a1.25 1.25 0 0 0 1.25 1.25h8.5a1.25 1.25 0 0 0 1.25-1.25V6L9 1.5Z" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round" />
-      <path d="M9 1.5V6h4.5" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round" />
-      {type() === "image" ? <><circle cx="5.5" cy="8" r=".8" fill="currentColor" /><path d="m4 12 2.5-2.5 1.7 1.5 1.5-1.5L12 12" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" /></> : type() === "lock" ? <><rect x="5" y="8" width="6" height="4" rx=".7" stroke="currentColor" stroke-width="1" /><path d="M6.5 8V6.5a1.5 1.5 0 0 1 3 0V8" stroke="currentColor" stroke-width="1" /></> : label() ? <text x="8" y="11.3" text-anchor="middle" fill="currentColor" font-family="var(--font-mono, monospace)" font-size={label().length > 2 ? "4.1" : "5"} font-weight="700">{label()}</text> : null}
-    </svg>
-  );
+  return <img class={`review-file-type-icon review-file-type-${type()}`} data-file-type={type()} data-file-path={props.path} src={ICON_URLS[type()]} width="14" height="14" alt="" aria-hidden="true" draggable={false} />;
 }

@@ -14,23 +14,10 @@
 }
 
 .review-file-tree .review-tree-directory > .tree-icon { color: var(--on-surface-variant); }
-.review-file-tree .review-file-type-icon { flex: none; vertical-align: middle; }
-.review-file-tree .review-file-type-typescript { color: #5aa2f7; }
-.review-file-tree .review-file-type-javascript,
-.review-file-tree .review-file-type-json,
-.review-file-tree .review-file-type-toml { color: #d8a657; }
-.review-file-tree .review-file-type-rust,
-.review-file-tree .review-file-type-html { color: #de935f; }
-.review-file-tree .review-file-type-go,
-.review-file-tree .review-file-type-python,
-.review-file-tree .review-file-type-markdown,
-.review-file-tree .review-file-type-css { color: #7da8e8; }
-.review-file-tree .review-file-type-yaml,
-.review-file-tree .review-file-type-image { color: #c6a0f6; }
-.review-file-tree .review-file-type-shell,
-.review-file-tree .review-file-type-sql { color: #a6d189; }
-.review-file-tree .review-file-type-lock { color: var(--on-surface-variant); }
-.review-file-tree .review-file-type-file { color: var(--on-surface-variant); }
+.review-file-tree .review-file-type-icon { display: block; flex: none; width: 14px; height: 14px; object-fit: contain; vertical-align: middle; }
+.review-file-tree .review-tree-viewed > .review-file-type-icon { opacity: 0.65; }
+.review-file-tree .review-tree-reviewed { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 14px; height: 14px; margin-right: 0; color: var(--success); }
+.review-file-tree .review-tree-reviewed svg { display: block; }
 .review-file-tree .review-tree-viewed > .tree-icon { color: var(--success); }
 .review-file-tree .review-tree-viewed > .tree-label { color: var(--on-surface-variant); }
 
