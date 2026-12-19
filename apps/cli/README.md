@@ -31,6 +31,22 @@ quak skills install quakdb --skills-dir /path/to/skills
 
 The default harness is Pi. Skills are installed under `~/.local/share/quak/skills` and linked into the selected harness. Existing unmanaged files are never overwritten. Use `--print` to inspect a skill and `--remove` to remove managed links.
 
+## Create a review from Git
+
+Agents do not need to construct the handoff JSON manually. From the repository being reviewed:
+
+```bash
+quak review create --base v0.1.0-beta.5 --head HEAD --id release-beta5-beta6 --open
+```
+
+The command collects changed-file metadata and unified patches, writes and validates `~/.quak/reviews/<id>.json`, and optionally opens Quak Review. Positional shorthand also works:
+
+```bash
+quak review create v0.1.0-beta.5 release-beta5-beta6 --open
+```
+
+Use `--force` to replace an existing artifact, `--title` to set the review title, and `--origin` to identify the agent. Without `--open`, the command prints the artifact path; open it later with `quak review agent <id>`.
+
 ## Remote agent handoff
 
 With a secure tunnel already running, the CLI can download and open a remote artifact in one step:

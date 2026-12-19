@@ -6,6 +6,7 @@ import { parseSkillArgs, runSkill, type SkillOptions, type SkillName } from "./s
 import { fetchAgentReview, parseFeedbackArgs, parseRemoteReviewArgs, sendReviewFeedback, type FeedbackOptions, type RemoteReviewFetch, type RemoteReviewOptions } from "./remote.js";
 import { parseServeArgs, serveReview, type ServeOptions } from "./serve.js";
 import { formatFeedback, parseFeedbackWaitArgs, waitForFeedback, type FeedbackWaitOptions } from "./feedback.js";
+import { createGitReview, parseCreateReviewArgs, type CreateReviewOptions } from "./git-review.js";
 import { parseInspectArgs, readLocalReview, reviewDiff, reviewFiles, reviewSummary, type InspectOptions } from "./inspect.js";
 
 export const VERSION = "0.1.0-beta.6";
@@ -15,7 +16,7 @@ export const APPS = {
   review: { bundle: "com.quak.review", name: "Quak Review", path: "/Applications/Quak Review.app" },
 } as const;
 export type AppName = keyof typeof APPS;
-export type Command = { app: AppName; url?: string } | { database: string[] } | { skill: SkillOptions } | { remoteReview: RemoteReviewOptions } | { feedback: FeedbackOptions } | { feedbackWait: FeedbackWaitOptions } | { inspect: { kind: "summary" | "files" | "diff"; options: InspectOptions } } | { serve: ServeOptions } | { message: string };
+export type Command = { app: AppName; url?: string } | { database: string[] } | { skill: SkillOptions } | { remoteReview: RemoteReviewOptions } | { createReview: CreateReviewOptions } | { feedback: FeedbackOptions } | { feedbackWait: FeedbackWaitOptions } | { inspect: { kind: "summary" | "files" | "diff"; options: InspectOptions } } | { serve: ServeOptions } | { message: string };
 
 export const HELP = `quak ${VERSION}
 
@@ -28,7 +29,9 @@ Usage:
   quak gh [owner/repo#number]       Open Quak GH, optionally selecting a PR
   quak review gh owner/repo#number  Open a GitHub PR in Quak Review
   quak review owner/repo#number     Alias for quak review gh
-  quak review agent <id> [origin]   Open an agent review handoff
+  quak review create --base REV --id ID [--head REV] [--open] [--force]
+Create and optionally open a review from a Git range
+quak review agent <id> [origin]   Open an agent review handoff
   quak review agent --from-url <url> --id <id> [--client pi]
                                   Download, validate, install, and open
   quak review agent --remote HOST --id <id> [--client pi]
@@ -84,7 +87,8 @@ export function resolveCommand(argv: string[]): Command {
     if (!extra || origin || rest.length) throw new Error("Usage: quak review gh owner/repo#number");
     return resolveCommand(["review", extra]);
   }
-  if (app === "review" && target === "serve") return { serve: parseServeArgs(argv.slice(2)) };
+  if (app === "review" && target === "create") return { createReview: parseCreateReviewArgs(argv.slice(2)) };
+if (app === "review" && target === "serve") return { serve: parseServeArgs(argv.slice(2)) };
   if (app === "review" && target === "feedback" && extra === "wait") return { feedbackWait: parseFeedbackWaitArgs(argv.slice(3)) };
   if (app === "review" && target === "feedback") return { feedback: parseFeedbackArgs(argv.slice(2)) };
   if (app === "review" && (target === "summary" || target === "files" || target === "diff")) {
@@ -182,7 +186,13 @@ export async function run(argv: string[], open: Launch = launch, database: Datab
     console.log(runSkill(command.skill));
     return;
   }
-  if ("remoteReview" in command) {
+  if ("createReview" in command) {
+const result = createGitReview(command.createReview);
+console.log(`Created ${command.createReview.id} → ${result.path} (${result.files} files)`);
+if (command.createReview.open) await open("review", agentReviewUrl(command.createReview.id, command.createReview.origin));
+return;
+}
+if ("remoteReview" in command) {
     const path = await fetchReview(command.remoteReview);
     console.log(`Installed ${command.remoteReview.id} → ${path}`);
     await open("review", agentReviewUrl(command.remoteReview.id, command.remoteReview.origin));

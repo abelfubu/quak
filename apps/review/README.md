@@ -26,6 +26,14 @@ Large diffs use measured virtual rows instead of mounting every line. Navigation
 
 Open **Settings** with the header button, command palette, or `Cmd+,`. Appearance, GitHub theme, and accent color use the same form as the other Quak apps and persist to `~/.config/quak/global.yml`. Focus changes and a two-second poll synchronize changes between running apps. Diff syntax highlighting follows the resolved light or dark appearance.
 
+For a normal Git range, let the CLI create and validate the artifact automatically:
+
+```bash
+quak review create --base main --head HEAD --id fix-login --open
+```
+
+This is equivalent to generating the JSON below, including file metadata and patches. Use `--force` to replace an existing artifact. The manual JSON contract remains useful for custom or remote handoffs.
+
 ## Agent handoff contract
 
 An agent writes one JSON artifact to:

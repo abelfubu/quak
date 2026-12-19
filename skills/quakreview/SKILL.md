@@ -22,7 +22,15 @@ If several Quak apps are installed, the CLI uses an explicit bundle ID locally. 
 
 ## Create an agent review
 
-Read `../../apps/review/agent-handoff.example.json` and `../../apps/review/README.md` for the current schema.
+For a normal Git range, do not manually create JSON. Use:
+
+```bash
+quak review create --base main --head HEAD --id fix-login --open
+```
+
+The command collects changed files and patches, validates the artifact, writes it atomically, and opens Quak Review. Use `--force` to replace an existing artifact. Positional shorthand is `quak review create BASE ID --open`.
+
+For custom handoffs, read `../../apps/review/agent-handoff.example.json` and `../../apps/review/README.md` for the current schema.
 
 1. Choose a unique review ID matching `[A-Za-z0-9._-]+`. Include a repository slug and unique task or timestamp component.
 2. Create `~/.quak/reviews` on the client.
