@@ -22,6 +22,13 @@ describe("ReviewFileTree", () => {
     expect(activate).toHaveBeenCalledWith(files[0]);
   });
 
+  it("uses file-type SVGs for files and keeps directory icons", () => {
+    const { container } = render(() => <ReviewFileTree reviewId="review-icons" files={files} />);
+    expect(container.querySelector('[data-file-path="src/App.tsx"]')?.getAttribute("data-file-type")).toBe("typescript");
+    expect(container.querySelector('[data-file-path="README.md"]')?.getAttribute("data-file-type")).toBe("markdown");
+    expect(container.querySelectorAll(".tree-icon").length).toBeGreaterThan(0);
+  });
+
   it("collapses and expands real directory nodes with h/l", () => {
     render(() => <ReviewFileTree reviewId="review-1" files={files} />);
     const tree = screen.getByRole("tree");

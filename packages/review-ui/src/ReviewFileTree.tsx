@@ -10,6 +10,7 @@ import {
   type ReviewTreeNode,
 } from "@quak/review-core";
 import { Tree, type TreeNode } from "@quak/ui";
+import { FileTypeIcon } from "./FileTypeIcon";
 import "./ReviewFileTree.css";
 
 const STATUS_LABEL = {
@@ -83,6 +84,7 @@ export function ReviewFileTree(props: ReviewFileTreeProps) {
       expanded: node.kind === "directory" && expanded().has(node.id),
       hasChildren: node.kind === "directory",
       icon: node.kind === "directory" ? "folder" : props.viewedPaths?.has(node.path) ? "checkCircle" : "file",
+      iconNode: node.kind === "file" ? <FileTypeIcon path={node.path} /> : undefined,
       meta: node.kind === "directory"
         ? `${node.stats.fileCount} ${node.stats.fileCount === 1 ? "file" : "files"}`
         : `${STATUS_LABEL[node.file.status]}  +${node.file.additions} −${node.file.deletions}`,

@@ -1,4 +1,5 @@
 import { For } from "solid-js";
+import type { JSX } from "solid-js";
 import { cx } from "./cx";
 import { Icon, type IconName } from "./Icon";
 import { Spinner } from "./Spinner";
@@ -9,6 +10,8 @@ export interface TreeNode {
   id: string;
   label: string;
   icon?: IconName;
+  /** Optional custom inline icon, such as a file-type SVG. */
+  iconNode?: JSX.Element;
   depth: number;
   hasChildren: boolean;
   expanded: boolean;
@@ -201,7 +204,7 @@ export function Tree(props: TreeProps) {
                 )
               )}
             </span>
-            {node.icon && <Icon name={node.icon} size={14} class="tree-icon" />}
+            {node.iconNode ?? (node.icon && <Icon name={node.icon} size={14} class="tree-icon" />)}
             {node.key && <Icon name="key" size={11} class="tree-key" />}
             <span class="tree-label">
               <span class="tree-label-text">{node.label}</span>
