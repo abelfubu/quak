@@ -1,6 +1,6 @@
 import type { JSX } from "solid-js";
 
-export type FileType = "typescript" | "typescript-def" | "react" | "javascript" | "json" | "rust" | "go" | "python" | "markdown" | "readme" | "css" | "html" | "yaml" | "toml" | "shell" | "sql" | "image" | "lock" | "vue" | "svelte" | "docker" | "git" | "npm" | "pnpm" | "xml" | "c" | "cpp" | "java" | "ruby" | "php" | "swift" | "kotlin" | "pdf" | "file";
+export type FileType = "typescript" | "typescript-def" | "react" | "javascript" | "json" | "rust" | "go" | "python" | "markdown" | "readme" | "css" | "html" | "yaml" | "toml" | "shell" | "sql" | "http" | "image" | "lock" | "vue" | "svelte" | "docker" | "git" | "npm" | "pnpm" | "xml" | "c" | "cpp" | "java" | "ruby" | "php" | "swift" | "kotlin" | "pdf" | "file";
 
 const EXTENSIONS: Record<string, FileType> = {
   ts: "typescript", mts: "typescript", cts: "typescript",
@@ -12,7 +12,7 @@ const EXTENSIONS: Record<string, FileType> = {
   html: "html", htm: "html",
   yml: "yaml", yaml: "yaml", toml: "toml",
   sh: "shell", bash: "shell", zsh: "shell", fish: "shell",
-  sql: "sql", png: "image", jpg: "image", jpeg: "image", gif: "image", webp: "image", svg: "image", ico: "image",
+  sql: "sql", http: "http", rest: "http", png: "image", jpg: "image", jpeg: "image", gif: "image", webp: "image", svg: "image", ico: "image",
   lock: "lock", xml: "xml", c: "c", h: "c", cpp: "cpp", cc: "cpp", cxx: "cpp", hpp: "cpp",
   java: "java", rb: "ruby", php: "php", swift: "swift", kt: "kotlin", kts: "kotlin", pdf: "pdf",
 };
@@ -41,6 +41,7 @@ const ICON_URLS: Record<FileType, string> = {
   toml: new URL("./icons/toml.svg", import.meta.url).href,
   shell: new URL("./icons/console.svg", import.meta.url).href,
   sql: new URL("./icons/database.svg", import.meta.url).href,
+  http: new URL("./icons/http.svg", import.meta.url).href,
   image: new URL("./icons/image.svg", import.meta.url).href,
   lock: new URL("./icons/lock.svg", import.meta.url).href,
   vue: new URL("./icons/vue.svg", import.meta.url).href,

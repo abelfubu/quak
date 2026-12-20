@@ -1,2 +1,6 @@
 .workspace-file-tree { min-width: 0; }
+.workspace-file-tree .tree-row { min-height: 25px; }
+.workspace-file-tree .tree-row.workspace-file-flat { height: auto; min-height: 44px; padding-block: 5px; }
+.workspace-file-tree .tree-label { font-size: 11px; }
+.workspace-file-tree .workspace-file-type-icon { display: block; flex: none; width: 14px; height: 14px; object-fit: contain; }
 .workspace-file-flat { min-height: 44px; }

@@ -22,6 +22,28 @@ export interface MonacoConfigureContext {
   editor: Monaco.editor.IStandaloneCodeEditor;
 }
 
+interface ClipboardVimRegister {
+  text: string;
+  setText: (text: string, linewise?: boolean) => void;
+  pushText: (text: string, linewise?: boolean) => void;
+  clear: () => void;
+  toString: () => string;
+}
+
+function createClipboardVimRegister(): ClipboardVimRegister {
+  const write = (text: string) => { void navigator.clipboard?.writeText(text).catch(() => undefined); };
+  return {
+    text: "",
+    setText(text, linewise) {
+      this.text = linewise && !text.endsWith("\n") ? `${text}\n` : text;
+      write(this.text);
+    },
+    pushText(text, linewise) { this.setText(this.text + text, linewise); },
+    clear() { this.text = ""; },
+    toString() { return this.text; },
+  };
+}
+
 export interface MonacoEditorProps {
   value: string;
   language?: string;
@@ -35,9 +57,14 @@ export interface MonacoEditorProps {
   /** Return true when the application consumed the key event. */
   onKeyDown?: (event: Monaco.IKeyboardEvent) => boolean | void;
   vimEnabled?: boolean;
+  /** Mirror the unnamed Vim register to the system clipboard for read-only viewers. */
+  vimClipboard?: boolean;
   compact?: boolean;
   autoFocus?: boolean;
   onSubmit?: () => void;
+  /** Navigate application panes before Monaco or Vim consumes Ctrl+H/L. */
+  onPaneNavigate?: (direction: "left" | "right") => void;
+  readOnly?: boolean;
   onEscape?: () => void;
   ariaLabel?: string;
   placeholder?: string;
@@ -54,7 +81,10 @@ export function MonacoEditor(props: MonacoEditorProps) {
   let vimStatus: HTMLDivElement | undefined;
   let editor: Monaco.editor.IStandaloneCodeEditor | undefined;
   let vim: VimAdapterInstance | undefined;
-  let vimApi: { Vim: { handleKey: (adapter: VimAdapterInstance, key: string) => void } } | undefined;
+  let vimApi: { Vim: {
+    handleKey: (adapter: VimAdapterInstance, key: string) => void;
+    getRegisterController?: () => { unnamedRegister: ClipboardVimRegister; registers: Record<string, ClipboardVimRegister> };
+  } } | undefined;
   let nativeSelectionKeys: Array<{ dispose: () => void }> = [];
   let syncNativeSelectionKeys: ((enabled: boolean) => void) | undefined;
   let observer: MutationObserver | undefined;
@@ -163,6 +193,8 @@ export function MonacoEditor(props: MonacoEditorProps) {
         fixedOverflowWidgets: true,
         tabSize: 2,
         insertSpaces: true,
+        readOnly: props.readOnly ?? false,
+        readOnlyMessage: props.readOnly ? { value: "Read-only response. Use Vim motions and y to copy." } : undefined,
       });
 
       syncNativeSelectionKeys = (enabled) => {
@@ -228,6 +260,14 @@ export function MonacoEditor(props: MonacoEditorProps) {
         if (!vimStatus || vim) return;
         vim = initVimMode(instance, vimStatus);
         vimApi = VimMode as unknown as NonNullable<typeof vimApi>;
+        if (props.vimClipboard) {
+          const controller = vimApi.Vim.getRegisterController?.();
+          if (controller) {
+            const register = createClipboardVimRegister();
+            controller.unnamedRegister = register;
+            controller.registers['"'] = register;
+          }
+        }
         const publishVimMode = () => {
           const text = vimStatus?.textContent?.toLowerCase() ?? "";
           publishMode(
@@ -287,8 +327,19 @@ export function MonacoEditor(props: MonacoEditorProps) {
     }
   });
 
-  onMount(() => { void mount(); });
+  function handlePaneKeyDown(event: KeyboardEvent) {
+    if (!event.ctrlKey || event.metaKey || event.altKey || !["h", "l"].includes(event.key.toLowerCase())) return;
+    event.preventDefault();
+    event.stopPropagation();
+    props.onPaneNavigate?.(event.key.toLowerCase() === "h" ? "left" : "right");
+  }
+
+  onMount(() => {
+    container?.addEventListener("keydown", handlePaneKeyDown, true);
+    void mount();
+  });
   onCleanup(() => {
+    container?.removeEventListener("keydown", handlePaneKeyDown, true);
     observer?.disconnect();
     vimObserver?.disconnect();
     vim?.dispose();

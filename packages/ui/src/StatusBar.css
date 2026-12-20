@@ -1,0 +1,9 @@
+.quak-statusbar { height: 32px; min-height: 32px; flex: 0 0 32px; display: flex; align-items: center; gap: 12px; padding: 0 12px 0 0; border-top: 1px solid var(--outline-variant); color: var(--on-surface-variant); background: var(--surface-container-lowest); font: 10px/14px var(--font-mono); }
+.quak-statusbar-mode { align-self: stretch; min-width: 96px; display: inline-flex; align-items: center; justify-content: center; background: var(--primary); color: var(--on-primary); font: 500 11px/14px var(--font-mono); letter-spacing: .08em; }
+.quak-statusbar-mode-insert { background: var(--warning); color: var(--on-warning); }
+.quak-statusbar-mode-visual { background: var(--tertiary); color: var(--on-tertiary); }
+.quak-statusbar-position { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quak-statusbar-feedback { color: var(--primary); }
+.quak-statusbar-spacer { flex: 1; }
+.quak-statusbar-hint { height: 100%; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.quak-statusbar-hint .kbd { flex: none; }

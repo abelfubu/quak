@@ -13,6 +13,8 @@ describe("file type icons", () => {
     expect(fileTypeFor("Cargo.toml")).toBe("rust");
     expect(fileTypeFor("pnpm-lock.yaml")).toBe("pnpm");
     expect(fileTypeFor("assets/logo.svg")).toBe("image");
+    expect(fileTypeFor("requests/health.http")).toBe("http");
+    expect(fileTypeFor("requests/health.rest")).toBe("http");
     expect(fileTypeFor("README.md")).toBe("readme");
     expect(fileTypeFor("LICENSE")).toBe("file");
   });

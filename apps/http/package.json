@@ -1,0 +1,12 @@
+{
+  "name": "@quak/http",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "dev": "vite --host 127.0.0.1 --port 1423 --strictPort", "build": "vite build", "tauri": "tauri", "typecheck": "tsc --noEmit", "test": "vitest run", "test:e2e": "playwright test" },
+  "dependencies": {
+    "@quak/editor": "workspace:*", "@quak/keybinds": "workspace:*", "@quak/theme": "workspace:*", "@quak/ui": "workspace:*", "@quak/workspace": "workspace:*",
+    "@tauri-apps/api": "^2.11.1", "@tauri-apps/plugin-dialog": "^2.6.1", "@tauri-apps/plugin-fs": "^2.4.5", "@tauri-apps/plugin-http": "^2.5.8", "monaco-editor": "^0.58.0", "monaco-vim": "^0.4.4", "solid-js": "^1.9.3"
+  },
+  "devDependencies": { "@playwright/test": "^1.58.2", "@tauri-apps/cli": "^2.10.3", "@types/node": "^25.5.0", "typescript": "~6.0.3", "vite": "^8.0.16", "vite-plugin-solid": "^2.11.12", "vitest": "^5.1.2" }
+}

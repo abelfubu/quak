@@ -1,0 +1,9 @@
+{
+  "local": {
+    "host": "https://api.example.com",
+    "password": "local-development-password"
+  },
+  "production": {
+    "host": "https://api.example.com"
+  }
+}

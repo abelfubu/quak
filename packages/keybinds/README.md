@@ -1,9 +1,17 @@
-# `@quak/keybinds`
+# @quak/keybinds
 
-Pure key-sequence parsing and Vim-aware dispatch. This package has no SolidJS, DOM, Tauri, or application-store dependency.
+Pure keyboard and keybinding primitives: tokenization, matching, scope-aware binding resolution, and lookup tables.
 
-```ts
-import { createEngine, parseKeys } from "@quak/keybinds";
+The visual `KeybindSheet` lives in `@quak/ui` because it is a UI primitive. Applications provide their own command registry and category mapping. `@quak/db` uses this adapter pattern; Quak HTTP can supply its HTTP commands without changing the shared component.
+
+```tsx
+import { KeybindSheet } from "@quak/ui";
+
+<KeybindSheet
+  open={helpOpen()}
+  onClose={() => setHelpOpen(false)}
+  commands={commands}
+  run={runCommand}
+  groups={["Navigation", "Requests", "Global"]}
+/>;
 ```
-
-The application owns scopes, command registration, preferences, and focus. This package only parses bindings and dispatches commands.

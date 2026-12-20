@@ -1,26 +1,29 @@
 {
-  "name": "quak-suite",
-  "private": true,
-  "packageManager": "pnpm@12.29.0",
-  "engines": { "node": ">=22" },
-  "scripts": {
-    "dev": "turbo run dev",
-    "start": "turbo run dev",
-    "build": "turbo run build",
-    "typecheck": "turbo run typecheck",
-    "test": "node --test scripts/*.test.ts && turbo run test",
-    "test:e2e": "turbo run test:e2e",
-    "test:e2e:install": "pnpm --filter @quak/db exec playwright install chromium",
-    "tauri": "pnpm --filter @quak/db run tauri",
-    "gh": "pnpm --filter @quak/gh run tauri",
-    "review": "pnpm --filter @quak/review run tauri",
-    "cli": "pnpm --filter @quak/cli run build && node apps/cli/dist/main.js",
-    "homebrew:check": "node scripts/sync-homebrew-tap.ts --check",
-    "homebrew:sync": "node scripts/sync-homebrew-tap.ts",
-    "native:install": "node scripts/install-native.ts",
-    "verify:install": "bash scripts/verify-installed-apps.sh"
-  },
-  "devDependencies": {
-    "turbo": "2.11.14"
-  }
+	"name": "quak-suite",
+	"private": true,
+	"packageManager": "pnpm@12.29.0",
+	"engines": {
+		"node": ">=22"
+	},
+	"scripts": {
+		"dev": "turbo run dev",
+		"start": "turbo run dev",
+		"build": "turbo run build",
+		"typecheck": "turbo run typecheck",
+		"test": "node --test scripts/*.test.ts && turbo run test",
+		"test:e2e": "turbo run test:e2e",
+		"test:e2e:install": "pnpm --filter @quak/db exec playwright install chromium",
+		"tauri": "pnpm --filter @quak/db run tauri",
+		"gh": "pnpm --filter @quak/gh run tauri",
+		"http": "pnpm --filter @quak/http run tauri",
+		"review": "pnpm --filter @quak/review run tauri",
+		"cli": "pnpm --filter @quak/cli run build && node apps/cli/dist/main.js",
+		"homebrew:check": "node scripts/sync-homebrew-tap.ts --check",
+		"homebrew:sync": "node scripts/sync-homebrew-tap.ts",
+		"native:install": "node scripts/install-native.ts",
+		"verify:install": "bash scripts/verify-installed-apps.sh"
+	},
+	"devDependencies": {
+		"turbo": "2.11.14"
+	}
 }

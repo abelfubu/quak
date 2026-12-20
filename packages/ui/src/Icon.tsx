@@ -217,6 +217,12 @@ const ICONS = {
       <rect x="3" y="14" width="7" height="7" rx="1" />
     </>
   ),
+  globe: () => (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M3 12h18M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18Z" />
+    </>
+  ),
 } satisfies Record<string, () => JSX.Element>;
 
 export type IconName = keyof typeof ICONS;

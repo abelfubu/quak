@@ -1,0 +1,8 @@
+POST {{host}}/v1/auth/login
+Content-Type: application/json
+Authorization: Bearer something
+
+{
+  "email": "developer@example.com",
+  "password": "{{password}}"
+}
