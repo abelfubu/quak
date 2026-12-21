@@ -9,7 +9,7 @@ import { formatFeedback, parseFeedbackWaitArgs, waitForFeedback, type FeedbackWa
 import { createGitReview, parseCreateReviewArgs, type CreateReviewOptions } from "./git-review.js";
 import { parseInspectArgs, readLocalReview, reviewDiff, reviewFiles, reviewSummary, type InspectOptions } from "./inspect.js";
 
-export const VERSION = "0.1.0-beta.6";
+export const VERSION = "0.1.0-beta.8";
 export const APPS = {
   db: { bundle: "com.abelfubu.quak-db", name: "Quak DB", path: "/Applications/Quak DB.app" },
   gh: { bundle: "com.quak.gh", name: "Quak GH", path: "/Applications/Quak GH.app" },
