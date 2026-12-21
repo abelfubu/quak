@@ -20,6 +20,7 @@ pnpm --dir apps/http exec tauri dev
 - Create files and folders.
 - Edit requests with Monaco, HTTP tokens, and optional Vim mode.
 - Send requests with `Cmd/Ctrl+Enter`.
+- Move between request tabs with `Shift+H` / `Shift+L`; move between sidebar, editor, and response panes with `Ctrl+H` / `Ctrl+L`.
 - Inspect status, headers, timing, and highlighted JSON responses.
 - Use the shared command palette, appearance settings, and keybindings sheet.
 
@@ -51,6 +52,14 @@ For separate files:
 
 The environment selector lists these files. Values replace `{{host}}`, `{{token}}`, and other variables in request URLs, headers, and bodies. Unknown variables remain visible instead of being silently removed. Create or edit `.env` and environment JSON files in the project; saving them refreshes the active variable map.
 
+## Settings and appearance
+
+Press `Cmd+,` to open Settings. Native builds load and save the shared `~/.config/quak/global.yml` appearance through the same `load_appearance_settings` and `save_appearance_settings` commands as Quak DB, GH, and Review. Browser development keeps a local fallback.
+
+## Request history
+
+The response header and command palette include **Request history**. The latest 20 responses are stored per project in local application storage. Select an entry to restore its status, headers, timing, and read-only body without resending the request.
+
 ## HTTP IntelliSense
 
 The request editor includes Monaco language providers for HTTP methods, common headers, environment-variable completion, hover documentation, and diagnostics. Unknown `{{variables}}` are marked as warnings. This is built-in IntelliSense, not an external LSP server.
@@ -78,7 +87,7 @@ The parser supports common [humao REST Client](https://marketplace.visualstudio.
 - Project `.env` values and `{{$dotenv TOKEN}}` references.
 - A shared `variables` object in `environments.json`, with per-environment overrides.
 
-Unsupported features include request history, authentication helpers, response saving, and the full httpyak compatibility layer.
+Unsupported features include authentication helpers, response saving, and the full httpyak compatibility layer.
 
 ## Native scopes
 
@@ -93,4 +102,4 @@ pnpm --filter @quak/http build
 pnpm --filter @quak/http test:e2e
 ```
 
-Request history, authentication helpers, response saving, and the full httpyak compatibility layer are not implemented yet.
+Request authentication helpers, response saving, and the full httpyak compatibility layer are not implemented yet.

@@ -10,6 +10,13 @@ button { color: inherit; }
 .http-brand { display: inline-flex; align-items: center; gap: 7px; flex: none; }
 .http-wordmark { height: 24px; width: auto; display: block; }
 .http-header-actions { display: flex; align-items: center; gap: 6px; flex: none; }
+.http-history-list { display: grid; gap: 4px; max-height: 420px; overflow: auto; }
+.http-history-row { display: grid; grid-template-columns: 52px minmax(0, 1fr) 44px 64px; align-items: center; gap: 8px; width: 100%; padding: 9px 10px; border: 1px solid var(--outline-variant); border-radius: 4px; background: var(--surface-container-low); color: var(--on-surface); cursor: pointer; text-align: left; font: 11px var(--font-mono); }
+.http-history-row:hover { border-color: var(--primary); background: var(--surface-container-high); }
+.http-history-method { color: var(--primary); font-weight: 600; }
+.http-history-url { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.http-history-status { color: var(--success); text-align: right; }
+.http-history-time { color: var(--on-surface-variant); text-align: right; }
 .http-env { position: relative; flex: none; }
 .http-env-trigger { display: inline-flex; align-items: center; gap: 6px; min-height: 26px; padding: 0 7px; border: 1px solid var(--outline-variant); border-radius: 4px; background: var(--surface-container-low); color: var(--on-surface); cursor: pointer; font: 10px var(--font-mono); text-transform: capitalize; }
 .http-env-trigger:hover, .http-env-trigger[aria-expanded="true"] { border-color: var(--primary); }

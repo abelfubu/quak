@@ -1,21 +1,20 @@
 import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import { MonacoEditor, type MonacoEditorHandle } from "@quak/editor";
-import { createSyncedAppearance, type AppearanceSettingsValue } from "@quak/theme";
-import { AppearanceSettings, Badge, Button, CommandPalette, ContextTabs, EmptyState, FilterInput, Icon, IconButton, Kbd, Modal, ProductLabel, Spinner, startWindowDrag, StatusBar, type CommandPaletteItem } from "@quak/ui";
+import { createHttpAppearance } from "./appearance";
+import { AppearanceSettings, Badge, Button, CommandPalette, ContextTabs, EmptyState, FilterInput, Icon, IconButton, Kbd, Modal, ProductLabel, QuakLogo, Spinner, startWindowDrag, StatusBar, type CommandPaletteItem } from "@quak/ui";
 import { WorkspaceFileTree, type WorkspaceNode } from "@quak/workspace";
 import { KeybindSheet } from "@quak/ui";
 import { open as openDirectory } from "@tauri-apps/plugin-dialog";
 import { createHttpKeybinds, HTTP_COMMANDS } from "./lib/commands";
 import { executeRequest } from "./lib/client";
+import { readHistory, recordHistory, type HttpHistoryEntry } from "./lib/history";
 import { configureHttpIntellisense } from "./lib/intellisense";
-import { type HttpResponse, parseDotEnv } from "./lib/http";
+import { type HttpResponse, parseDotEnv, requestAtLine } from "./lib/http";
 import { browserFileSystem, createTauriFileSystem, isNative, loadDirectory, nativePath } from "./lib/workspace";
 import type { HttpTab } from "./lib/http";
 
 const DEFAULT_REQUEST = "GET https://api.example.com/health\nAccept: application/json\n";
 const STORAGE = "quak.http.workspace.v1";
-const APPEARANCE_STORAGE = "quak.http.appearance.v1";
-const DEFAULT_APPEARANCE: AppearanceSettingsValue = { theme: "system", colorTheme: "github", primaryColor: null };
 
 async function loadHttpLanguage() {
   const { languages } = await import("monaco-editor/editor/editor.api.js");
@@ -40,13 +39,7 @@ async function loadHttpLanguage() {
 }
 
 export function App() {
-  const appearance = createSyncedAppearance({
-    load: async () => {
-      try { return { ...DEFAULT_APPEARANCE, ...JSON.parse(localStorage.getItem(APPEARANCE_STORAGE) ?? "null") }; }
-      catch { return DEFAULT_APPEARANCE; }
-    },
-    save: async (next) => { localStorage.setItem(APPEARANCE_STORAGE, JSON.stringify(next)); return next; },
-  });
+  const appearance = createHttpAppearance();
   const [root, setRoot] = createSignal("");
   const [nodes, setNodes] = createSignal<WorkspaceNode[]>([]);
   const [tabs, setTabs] = createSignal<HttpTab[]>([]);
@@ -55,6 +48,8 @@ export function App() {
   const [filter, setFilter] = createSignal("");
   const [flat, setFlat] = createSignal(false);
   const [responseTab, setResponseTab] = createSignal("Body");
+ const [history, setHistory] = createSignal<HttpHistoryEntry[]>([]);
+ const [historyOpen, setHistoryOpen] = createSignal(false);
  const [cursorLine, setCursorLine] = createSignal(1);
   const [environment, setEnvironment] = createSignal("local");
   const [environmentOpen, setEnvironmentOpen] = createSignal(false);
@@ -84,7 +79,8 @@ export function App() {
   const paletteItems = createMemo<CommandPaletteItem[]>(() => [
     { id: "open", scope: "action", icon: "folder", title: "Open project", meta: root() || "Choose a folder", keys: "⌘O", run: () => void chooseProject() },
     { id: "new", scope: "action", icon: "file", title: "New HTTP file", meta: "Create a request", keys: "⌘N", run: () => { setNewOpen(true); } },
-    { id: "send", scope: "action", icon: "play", title: "Send request", meta: active()?.path ?? "Open a request first", keys: "⌘↵", disabled: !active(), run: () => void send() },
+    { id: "history", scope: "action", icon: "history", title: "Request history", meta: `${history().length} saved responses`, run: () => { setHistoryOpen(true); } },
+ { id: "send", scope: "action", icon: "play", title: "Send request", meta: active()?.path ?? "Open a request first", keys: "⌘↵", disabled: !active(), run: () => void send() },
     { id: "save", scope: "action", icon: "check", title: "Save request", meta: active()?.path ?? "Open a request first", keys: "⌘S", disabled: !active(), run: () => void save() },
     { id: "help", scope: "action", icon: "info", title: "Show keybindings", meta: "Keyboard reference", keys: "?", run: () => { setHelpOpen(true); } },
     { id: "settings", scope: "action", icon: "settings", title: "Settings", meta: "Appearance and Vim", run: () => { setSettingsOpen(true); } },
@@ -152,6 +148,7 @@ async function loadProject(path: string) {
     try {
       const loaded = await loadDirectory(fs, path);
       setRoot(path); setNodes(loaded); setTabs([]); setActiveId(null); setSelectedId(null);
+      setHistory(readHistory(path));
       await loadEnvironments(path, loaded);
       const first = flatten(loaded).find((node) => node.kind === "file" && /\.(http|rest)$/i.test(node.path));
       if (first) await openFile(first);
@@ -165,7 +162,15 @@ async function loadProject(path: string) {
     if (typeof selected === "string") await loadProject(selected);
   }
 
-  function selectEnvironment(value: string) {
+  function restoreHistory(entry: HttpHistoryEntry) {
+ const tab = active();
+ if (!tab) return;
+ setTabs((current) => current.map((item) => item.id === tab.id ? { ...item, response: entry.response, error: undefined } : item));
+ setResponseTab("Body");
+ setHistoryOpen(false);
+}
+
+function selectEnvironment(value: string) {
  setEnvironment(value);
  setEnvironmentOpen(false);
  setVariables(environments()[value] ?? {});
@@ -207,6 +212,7 @@ async function openFile(node: WorkspaceNode) {
     setLoading(true); setError("");
     try {
       const response = await executeRequest(tab.content, variables(), cursorLine());
+      setHistory(recordHistory(root(), { id: `${Date.now()}-${Math.random().toString(36).slice(2)}`, createdAt: Date.now(), path: tab.path, request: requestAtLine(tab.content, cursorLine(), variables()), response }));
       setTabs((current) => current.map((item) => item.id === tab.id ? { ...item, response, error: undefined } : item));
       setResponseTab("Body");
     } catch (cause) {
@@ -236,7 +242,26 @@ async function openFile(node: WorkspaceNode) {
     if (activeId() === id) setActiveId(remaining.at(-1)?.id ?? null);
   }
 
-  function navigatePane(direction: "left" | "right") {
+  function selectRelativeTab(delta: number) {
+ const items = tabs();
+ if (items.length < 2) return;
+ const index = Math.max(0, items.findIndex((tab) => tab.id === activeId()));
+ const next = items[(index + delta + items.length) % items.length];
+ setActiveId(next.id);
+ setScope("editor");
+ queueMicrotask(() => editorHandle?.focus());
+}
+
+function handleTabKey(event: { browserEvent: KeyboardEvent; preventDefault: () => void; stopPropagation: () => void }) {
+ const key = event.browserEvent.key;
+ if (!event.browserEvent.shiftKey || event.browserEvent.ctrlKey || event.browserEvent.metaKey || event.browserEvent.altKey || (key !== "H" && key !== "L")) return false;
+ event.preventDefault();
+ event.stopPropagation();
+ selectRelativeTab(key === "H" ? -1 : 1);
+ return true;
+}
+
+function navigatePane(direction: "left" | "right") {
     const next = direction === "right"
       ? scope() === "tree" ? "editor" : "response"
       : scope() === "response" ? "editor" : "tree";
@@ -259,6 +284,8 @@ async function openFile(node: WorkspaceNode) {
 
   async function runCommand(id: string) {
     if (id === "palette") setPaletteOpen(true);
+    else if (id === "settings") setSettingsOpen(true);
+    else if (id === "history") setHistoryOpen(true);
     else if (id === "help") setHelpOpen(true);
     else if (id === "save") await save();
     else if (id === "send") await send();
@@ -266,6 +293,8 @@ async function openFile(node: WorkspaceNode) {
     else if (id === "editor") { setScope("editor"); editorHandle?.focus(); }
     else if (id === "response") { setScope("response"); responseRef?.focus(); }
  else if (id === "pane-left") navigatePane("left");
+ else if (id === "tab-prev") selectRelativeTab(-1);
+ else if (id === "tab-next") selectRelativeTab(1);
  else if (id === "pane-right") navigatePane("right");
     else if (id === "new") setNewOpen(true);
     else if (id === "open") await chooseProject();
@@ -276,7 +305,7 @@ async function openFile(node: WorkspaceNode) {
 
   return <div class="http-app">
     <header class="http-header" data-tauri-drag-region onMouseDown={startWindowDrag}>
-      <div class="http-brand"><ProductLabel>http</ProductLabel></div>
+      <div class="http-brand"><QuakLogo class="http-wordmark" /><ProductLabel>http</ProductLabel></div>
       <button class="http-project" onClick={() => void chooseProject()} title="Open project"><Icon name="folder" size={15} />{projectLoading() ? "Loading…" : root() ? root().split("/").pop() : "Open project"}</button>
       <Show when={active()}><span class="http-breadcrumb">{active()!.path}</span></Show>
       <span class="http-header-spacer" />
@@ -304,25 +333,26 @@ async function openFile(node: WorkspaceNode) {
         <ContextTabs class="http-tabs" label="HTTP files" active={activeId()} tabs={tabs().map((tab) => ({ id: tab.id, label: tab.path.split("/").pop() ?? tab.path, icon: "file", dirty: tab.content !== tab.savedContent }))} onChange={setActiveId} onClose={closeTab} showClose />
         <Show when={active()} fallback={<EmptyState title="Open an HTTP file" description="Choose a request from the project tree or create a new one." />}>
           <div class="http-request-toolbar"><Badge variant="primary">{requestMethod(active()!.content)}</Badge><span class="http-request-path">{active()!.path}</span><span class="http-toolbar-spacer" /><Button size="sm" variant="ghost" onClick={() => void save()}><Icon name="check" size={14} />Save <Kbd keys="⌘S" size="sm" /></Button><Button size="sm" onClick={() => void send()} disabled={loading()}><Show when={loading()} fallback={<Icon name="play" size={14} />}><Spinner size={12} /></Show>Send <Kbd keys="⌘↵" size="sm" /></Button></div>
-          <div class="http-monaco" data-cursor-line={cursorLine()}><MonacoEditor value={active()!.content} language="http" languageLoader={loadHttpLanguage} configure={({ monaco, editor }) => { const providers = configureHttpIntellisense(monaco, editor, variables); refreshHttpIntellisense = providers.refresh; return providers; }} vimEnabled={vimEnabled()} onCursor={(line) => setCursorLine(line)} onChange={updateContent} onPaneNavigate={navigatePane} onModeChange={setVimMode} ref={(handle) => { editorHandle = handle; }} /></div>
+          <div class="http-monaco" data-cursor-line={cursorLine()}><MonacoEditor value={active()!.content} language="http" languageLoader={loadHttpLanguage} configure={({ monaco, editor }) => { const providers = configureHttpIntellisense(monaco, editor, variables); refreshHttpIntellisense = providers.refresh; return providers; }} vimEnabled={vimEnabled()} onCursor={(line) => setCursorLine(line)} onChange={updateContent} onKeyDown={handleTabKey} onPaneNavigate={navigatePane} onModeChange={setVimMode} ref={(handle) => { editorHandle = handle; }} /></div>
         </Show>
       </section>
       <section class="http-response-pane" onFocusIn={() => setScope("response")}>
-        <div class="http-response-heading"><span>RESPONSE</span><Show when={active()?.response}><Badge variant={active()!.response!.status < 400 ? "success" : "error"}>{active()!.response!.status} {active()!.response!.statusText}</Badge><span class="http-response-time">{active()!.response!.elapsedMs} ms</span></Show></div>
+        <div class="http-response-heading"><span>RESPONSE</span><span class="http-toolbar-spacer" /><IconButton label="Request history" icon="history" onClick={() => setHistoryOpen(true)} /><Show when={active()?.response}><Badge variant={active()!.response!.status < 400 ? "success" : "error"}>{active()!.response!.status} {active()!.response!.statusText}</Badge><span class="http-response-time">{active()!.response!.elapsedMs} ms</span></Show></div>
         <div class="http-response-actions" role="group" aria-label="Response sections"><For each={["Body", "Headers", "Timing"] as const}>{(tab) => <Button size="sm" variant={responseTab() === tab ? "primary" : "secondary"} onClick={() => setResponseTab(tab)}>{tab}</Button>}</For></div>
         <div class="http-response-content" ref={responseRef} tabindex={-1} aria-label="Response preview">
           <Show when={active()?.response} fallback={<EmptyState title="No response yet" description="Send a request to inspect its response." />}>
-            <Show when={responseTab() === "Body"}><MonacoEditor value={responseText(active()!.response)} language={responseJson(active()!.response) ? "json" : "plaintext"} languageLoader={responseJson(active()!.response) ? () => import("monaco-editor/esm/vs/language/json/monaco.contribution.js") : undefined} vimEnabled={vimEnabled()} vimClipboard={true} readOnly={true} ariaLabel="Response body" onChange={() => {}} onFocus={() => setScope("response")} onPaneNavigate={navigatePane} onModeChange={setVimMode} /></Show>
+            <Show when={responseTab() === "Body"}><MonacoEditor value={responseText(active()!.response)} language={responseJson(active()!.response) ? "json" : "plaintext"} languageLoader={responseJson(active()!.response) ? () => import("monaco-editor/esm/vs/language/json/monaco.contribution.js") : undefined} vimEnabled={vimEnabled()} vimClipboard={true} readOnly={true} ariaLabel="Response body" onChange={() => {}} onFocus={() => setScope("response")} onKeyDown={handleTabKey} onPaneNavigate={navigatePane} onModeChange={setVimMode} /></Show>
             <Show when={responseTab() === "Headers"}><pre class="http-response-text">{Object.entries(active()!.response!.headers).map(([key, value]) => `${key}: ${value}`).join("\n")}</pre></Show>
             <Show when={responseTab() === "Timing"}><div class="http-timing"><strong>Total request time</strong><span>{active()!.response!.elapsedMs} ms</span></div></Show>
           </Show>
         </div>
       </section>
     </main>
-    <StatusBar mode={vimMode()} position={active()?.path ?? "No file"} hints={[{ keys: "⌘↵", label: "send" }, { keys: "⌘S", label: "save" }, { keys: "⌃H/⌃L", label: "panes" }, { keys: "v y", label: "copy" }, { keys: "?", label: "help" }]} right={<span>{environment()}</span>} />
+    <StatusBar mode={vimMode()} position={active()?.path ?? "No file"} hints={[{ keys: "⌘↵", label: "send" }, { keys: "⌘S", label: "save" }, { keys: "⌃H/⌃L", label: "panes" }, { keys: "⇧H/⇧L", label: "tabs" }, { keys: "v y", label: "copy" }, { keys: "⌘,", label: "settings" }, { keys: "?", label: "help" }]} right={<span>{environment()}</span>} />
     <CommandPalette open={paletteOpen()} onClose={() => setPaletteOpen(false)} items={paletteItems()} scopes={[{ id: "all", label: "All" }, { id: "action", label: "Actions" }]} title="Quak HTTP commands" />
     <KeybindSheet open={helpOpen()} onClose={() => setHelpOpen(false)} commands={() => HTTP_COMMANDS.map(({ id, title, group, keys }) => ({ id, title, group, keys }))} run={(id) => runCommand(id)} groups={["Navigation", "Requests", "Editing", "Global"]} />
-    <Modal open={settingsOpen()} onClose={() => setSettingsOpen(false)} title="Settings" width={560}><div class="http-settings"><AppearanceSettings value={appearance.settings()} resolved={appearance.resolved()} onChange={(patch) => appearance.update(patch)} /><label class="http-vim-setting"><input type="checkbox" checked={vimEnabled()} onChange={(event) => setVimEnabled(event.currentTarget.checked)} /> Enable Vim keybindings</label></div></Modal>
+    <Modal open={historyOpen()} onClose={() => setHistoryOpen(false)} title="Request history" width={680}><div class="http-history-list"><Show when={history().length} fallback={<EmptyState title="No responses yet" description="Send a request to save its response here." />}><For each={history()}>{(entry) => <button type="button" class="http-history-row" onClick={() => restoreHistory(entry)}><span class="http-history-method">{entry.request.method}</span><span class="http-history-url">{entry.request.url}</span><span class="http-history-status">{entry.response.status}</span><span class="http-history-time">{entry.response.elapsedMs} ms</span></button>}</For></Show></div></Modal>
+ <Modal open={settingsOpen()} onClose={() => setSettingsOpen(false)} title="Settings" width={560}><div class="http-settings"><AppearanceSettings value={appearance.settings()} resolved={appearance.resolved()} onChange={(patch) => appearance.update(patch)} /><label class="http-vim-setting"><input type="checkbox" checked={vimEnabled()} onChange={(event) => setVimEnabled(event.currentTarget.checked)} /> Enable Vim keybindings</label></div></Modal>
     <Modal open={newOpen()} onClose={() => setNewOpen(false)} title="New project file" width={520}><form class="http-new-form" onSubmit={(event) => { event.preventDefault(); void createFile(); }}><label>File path<input autofocus value={newPath()} onInput={(event) => setNewPath(event.currentTarget.value)} placeholder="requests/example.http" /></label><p>Use a .http or .rest request, .env, or environments/*.json file. Parent folders are created automatically.</p><Button type="submit">Create file</Button></form></Modal>
   </div>;
 }
