@@ -127,9 +127,24 @@ export function SchemaWorkspace(props: SchemaWorkspaceProps) {
   ));
 
   createEffect(on(
+    () => ws.state.activeTabId,
+    (tabId) => {
+      if (tabId === props.tabId) queueMicrotask(() => root?.focus());
+    },
+  ));
+
+  createEffect(on(
     () => ws.state.focusRequest.id,
     () => {
       if (ws.state.activeTabId === props.tabId && ws.state.focusRequest.section === "editor") root?.focus();
+    },
+  ));
+
+  createEffect(on(
+    () => [activeColumn(), section()] as const,
+    ([index, currentSection]) => {
+      if (currentSection !== "columns") return;
+      queueMicrotask(() => root?.querySelector<HTMLElement>(`[data-column-index="${index}"]`)?.scrollIntoView?.({ block: "nearest" }));
     },
   ));
 
@@ -208,6 +223,7 @@ export function SchemaWorkspace(props: SchemaWorkspaceProps) {
                     {(column, index) => (
                       <tr
                         class={index() === activeColumn() ? "schema-row-active" : ""}
+                        data-column-index={index()}
                         onClick={() => selectColumn(index(), true)}
                       >
                         <td class="schema-row-number">{index() + 1}</td>

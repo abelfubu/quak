@@ -85,8 +85,9 @@
 }
 
 .btn-danger {
-  background: var(--error-container);
-  color: var(--on-error-container);
+  background: var(--danger);
+  color: var(--on-error);
+  border-color: var(--danger);
 }
 .btn-danger:hover:not(:disabled) {
   filter: brightness(1.15);

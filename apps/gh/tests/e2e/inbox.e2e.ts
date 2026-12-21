@@ -128,6 +128,38 @@ test("PR rows stack review status in a narrow list", async ({ page }) => {
   await expect(row.locator(".gh-pr-title")).toContainText("Add the shared command palette");
 });
 
+test("Shift+K opens the searchable command palette with Actions selected", async ({ page }) => {
+  await page.goto("/");
+  await page.keyboard.press("Shift+K");
+  const palette = page.getByRole("dialog", { name: "Quick actions" });
+  const search = palette.getByRole("textbox", { name: "Search commands" });
+  await expect(search).toBeVisible();
+  await expect(search).toBeFocused();
+  await expect(palette.getByRole("button", { name: "Actions", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await search.fill("agent review");
+  await expect(palette.getByRole("option")).toHaveCount(1);
+  await expect(palette.getByRole("option")).toContainText("Copy agent review prompt");
+});
+
+test("copies an agent review prompt and keeps quick actions free of repository identifiers", async ({ page }) => {
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto("/");
+  await page.keyboard.press("Shift+Y");
+  await expect(page.locator(".toast-message").filter({ hasText: "Agent review prompt copied" })).toBeVisible();
+  const prompt = await page.evaluate(() => navigator.clipboard.readText());
+  expect(prompt).toContain("quak review gh quak/suite#1");
+  expect(prompt).toContain("Inspect the changed files");
+  expect(prompt).toContain("Do not modify the codebase");
+
+  await page.keyboard.press("K");
+  const actions = page.getByRole("dialog", { name: "Quick actions" });
+  await expect(actions).toBeVisible();
+  await expect(actions).toContainText("Copy agent review prompt");
+  await expect(actions).not.toContainText("quak/suite#1");
+  await expect(actions.getByText("Shift", { exact: true }).first()).toBeVisible();
+  await expect(actions.getByText("V", { exact: true })).toBeVisible();
+});
+
 test("shared command palette filters sections and runs refresh", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator(".gh-pr-row")).toHaveCount(2);

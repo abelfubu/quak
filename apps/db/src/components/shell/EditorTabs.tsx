@@ -7,7 +7,7 @@ function tabIcon(tab: WorkspaceTab) {
 }
 
 /** Tab strip for open documents (query editors, table viewers). */
-export function EditorTabs() {
+export function EditorTabs(props: { onClose?: (id: string) => void }) {
   const ws = useWorkspace();
 
   return (
@@ -23,7 +23,7 @@ export function EditorTabs() {
         }))}
         active={ws.state.activeTabId}
         onChange={ws.setActiveTab}
-        onClose={ws.closeTab}
+        onClose={props.onClose ?? ws.closeTab}
         showClose
       />
       <Tooltip content="New query tab" keys="Cmd+T">

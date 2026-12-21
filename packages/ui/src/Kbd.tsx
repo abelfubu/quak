@@ -20,9 +20,11 @@ const SYMBOLS: Record<string, string> = {
 };
 
 function keyLabel(token: string): string {
-  const symbol = SYMBOLS[token.toLowerCase()];
+  const normalized = token.toLowerCase();
+  if (normalized === "shift") return "Shift";
+  const symbol = SYMBOLS[normalized];
   if (symbol) return symbol;
-  return token.length === 1 ? token.toUpperCase() : token;
+  return token;
 }
 
 /** Split one stroke ("Cmd+K" or "y") into display tokens. */
@@ -41,7 +43,7 @@ export interface KbdProps {
 
 /** Renders a keybind as keycaps: <Kbd keys="Cmd+K" /> → ⌘ K */
 export function Kbd(props: KbdProps) {
-  const strokes = () => parseKeys(props.keys);
+  const strokes = () => props.keys.trim().split(/\s+/).flatMap((part) => part.includes("+") ? [part] : parseKeys(part));
 
   return (
     <span

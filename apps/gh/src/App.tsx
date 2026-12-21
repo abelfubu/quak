@@ -21,6 +21,7 @@ const UI_STORAGE_KEY = "quak.gh.ui.v1";
 const DEFAULT_SEQUENCES: Record<string, string[]> = { first: ["g g"], "next-tab": ["g t"], "previous-tab": ["g T"] };
 
 type StoredUi = { sectionId?: string; foldedGroups?: Record<string, boolean> };
+type GithubAccount = { username: string; hostname: string; active: boolean };
 
 function readStoredUi(): StoredUi {
   try { return JSON.parse(localStorage.getItem(UI_STORAGE_KEY) ?? "{}") as StoredUi; }
@@ -58,6 +59,8 @@ export default function App() {
   const storedUi = readStoredUi();
   const [config, setConfig] = createSignal<ReviewConfig | null>(null);
   const [user, setUser] = createSignal("");
+  const [accounts, setAccounts] = createSignal<GithubAccount[]>([]);
+  const [accountSwitching, setAccountSwitching] = createSignal(false);
   const [prs, setPrs] = createSignal<PullRequest[]>([]);
   const [sectionResults, setSectionResults] = createSignal<SearchResult["sections"]>([]);
   const [sectionId, setSectionId] = createSignal(storedUi.sectionId ?? "mine");
@@ -340,6 +343,39 @@ export default function App() {
     if (!pr) return;
     try { await invoke("open_pr", { url: pr.url }); }
     catch (cause) { toast.error(`Could not open pull request: ${cause instanceof Error ? cause.message : String(cause)}`); }
+  }
+
+  async function copyReviewPrompt() {
+    const pr = selected();
+    if (!pr) return;
+    const prompt = `Review ${pr.repo}#${pr.number}: ${pr.title}\n\nOpen the diff with:\nquak review gh ${pr.repo}#${pr.number}\n\nGitHub URL: ${pr.url}\n\nInspect the changed files for correctness, regressions, security issues, and missing tests. Add actionable inline comments in Quak Review. Do not modify the codebase. Summarize findings and submit the review when finished.`;
+    try {
+      await navigator.clipboard.writeText(prompt);
+      toast.success("Agent review prompt copied");
+    } catch (cause) { toast.error(`Could not copy prompt: ${cause instanceof Error ? cause.message : String(cause)}`); }
+  }
+
+  async function loadAccounts() {
+    try {
+      const next = await invoke<GithubAccount[]>("github_accounts");
+      setAccounts(next);
+      const active = next.find((account) => account.active);
+      if (active) setUser(active.username);
+    } catch { setAccounts([]); }
+  }
+
+  async function switchAccount(username: string) {
+    const account = accounts().find((item) => item.username === username);
+    if (!account || account.active || accountSwitching()) return;
+    setAccountSwitching(true);
+    try {
+      await invoke("github_switch_account", { username: account.username, hostname: account.hostname });
+      setAccounts((current) => current.map((item) => ({ ...item, active: item.username === account.username && item.hostname === account.hostname })));
+      setUser(account.username);
+      await load(false);
+      toast.success(`Switched to @${account.username}`);
+    } catch (cause) { toast.error(`Could not switch GitHub account: ${cause instanceof Error ? cause.message : String(cause)}`); }
+    finally { setAccountSwitching(false); }
   }
 
   async function copySelected() {
@@ -630,7 +666,8 @@ export default function App() {
     else if (key === "/") { event.preventDefault(); setQueryDraft(""); setQueryOpen(true); setMode("INSERT"); }
     else if (key === "x") { event.preventDefault(); setFilter(""); list?.focus(); }
     else if (key === "f") { event.preventDefault(); toggleFold(); }
-    else if (key === "y") { event.preventDefault(); void copySelected(); }
+    else if (key === "Y") { event.preventDefault(); void copyReviewPrompt(); }
+ else if (key === "y") { event.preventDefault(); void copySelected(); }
     else if (key === "Enter") { event.preventDefault(); void openSelected(); }
     else if (key === "Escape") { event.preventDefault(); setSelectedId("__none__"); }
     else if (key === "?") { event.preventDefault(); setHelpOpen(true); }
@@ -651,14 +688,15 @@ export default function App() {
       title: `#${pr.number} ${pr.title}`, meta: `${pr.repo} · ${pr.author}`,
       run: () => { setSelectedId(pr.id); setPreview(true); },
     })),
-    { id: "sync", scope: "action", icon: "refresh", title: "Sync pull requests", meta: "GitHub", keys: "r", run: () => void load() },
-    ...(selected() && selected()!.author !== user() ? [{ id: "approve", scope: "action", icon: "check" as const, title: "Approve selected PR", meta: `${selected()!.repo}#${selected()!.number}`, keys: "a", run: () => requestApproval() }] : []),
- { id: "review", scope: "action", icon: "comment" as const, title: "Submit a review", meta: selected() ? `${selected()!.repo}#${selected()!.number}` : "No selection", keys: "v", disabled: !selected(), run: () => { setReviewError(""); setReviewTarget(selected() ?? null); } },
-    { id: "quak-review", scope: "action", icon: "pullRequest", title: "Open in quak review", meta: selected() ? `${selected()!.repo}#${selected()!.number}` : "No selection", keys: "Shift+V", disabled: !selected(), run: () => void openInReviewApp() },
-    { id: "labels", scope: "action", icon: "tag", title: "Add labels to selected PR", meta: selected() ? `${selected()!.repo}#${selected()!.number}` : "No selection", keys: "Shift+L", run: () => openLabels() },
-    ...(selected()?.isDraft ? [{ id: "ready", scope: "action", icon: "checkCircle" as const, title: "Mark selected PR ready for review", meta: `${selected()!.repo}#${selected()!.number}`, keys: "Shift+R", run: () => requestReady() }] : [{ id: "merge", scope: "action", icon: "checkCircle" as const, title: "Merge selected PR with GitHub", meta: selected() ? `${selected()!.repo}#${selected()!.number}` : "No selection", keys: "m", disabled: !selected(), run: () => requestMerge() }]),
-    { id: "reviewers", scope: "action", icon: "users", title: "Request reviewers", meta: selected() ? `${selected()!.repo}#${selected()!.number}` : "No selection", run: () => openReviewers() },
-    { id: "assign", scope: "action", icon: "user", title: "Assign selected PR to me", meta: selected() ? `${selected()!.repo}#${selected()!.number}` : "No selection", keys: "i", run: () => void assignSelected() },
+    { id: "sync", scope: "action", icon: "refresh", title: "Sync pull requests", meta: "Refresh every queue", keys: "r", run: () => void load() },
+    ...(selected() && selected()!.author !== user() ? [{ id: "approve", scope: "action", icon: "check" as const, title: "Approve selected PR", meta: "Approve with an optional message", keys: "a", run: () => requestApproval() }] : []),
+ { id: "review", scope: "action", icon: "comment" as const, title: "Submit a review", meta: "Comment, approve, or request changes", keys: "v", disabled: !selected(), run: () => { setReviewError(""); setReviewTarget(selected() ?? null); } },
+    { id: "quak-review", scope: "action", icon: "pullRequest", title: "Open in quak review", meta: "Inspect the selected diff", keys: "Shift+V", disabled: !selected(), run: () => void openInReviewApp() },
+    { id: "agent-prompt", scope: "action", icon: "copy", title: "Copy agent review prompt", meta: "Copy instructions and the review command", keys: "Shift+Y", disabled: !selected(), run: () => void copyReviewPrompt() },
+    { id: "labels", scope: "action", icon: "tag", title: "Add labels to selected PR", meta: "Choose one or more labels", keys: "Shift+L", run: () => openLabels() },
+    ...(selected()?.isDraft ? [{ id: "ready", scope: "action", icon: "checkCircle" as const, title: "Mark selected PR ready for review", meta: "Remove draft status", keys: "Shift+R", run: () => requestReady() }] : [{ id: "merge", scope: "action", icon: "checkCircle" as const, title: "Merge selected PR with GitHub", meta: "Merge when all requirements pass", keys: "m", disabled: !selected(), run: () => requestMerge() }]),
+    { id: "reviewers", scope: "action", icon: "users", title: "Request reviewers", meta: "Choose people or teams", run: () => openReviewers() },
+    { id: "assign", scope: "action", icon: "user", title: "Assign selected PR to me", meta: "Add yourself as an assignee", keys: "i", run: () => void assignSelected() },
     { id: "fold", scope: "action", icon: "list", title: "Fold or unfold selected repository", meta: "Inbox", keys: "f", run: toggleFold },
     { id: "preview", scope: "action", icon: "panel-right", title: "Toggle PR preview", meta: "Workspace", keys: "p", run: () => { setPreview((value) => !value); } },
     { id: "open", scope: "action", icon: "external", title: "Open selected PR", meta: "Browser", keys: "o", run: openSelected },
@@ -685,6 +723,7 @@ export default function App() {
   onMount(() => {
     void getVersion().then((version) => setAppVersion(betaChannelVersion(version))).catch(() => undefined);
     void load(false);
+    void loadAccounts();
     window.addEventListener("keydown", onPreviewKey, true);
     document.addEventListener("keydown", onKeyDown);
     window.addEventListener("quak:gh-open", deepLinkEvent);
@@ -751,7 +790,7 @@ export default function App() {
           <QuakLogo class="gh-wordmark" label="quak" />
           <ProductLabel>gh</ProductLabel>
           <span class="gh-divider">/</span>
-          <Show when={user()}><span class="gh-sync-dot" role="status" aria-label="GitHub synced" /><span class="gh-user">@{user()}</span><Show when={organization()}><span class="gh-product">{organization()}</span></Show></Show>
+          <Show when={user()}><span class="gh-sync-dot" role="status" aria-label="GitHub synced" /><Show when={accounts().length > 1} fallback={<span class="gh-user">@{user()}</span>}><select class="gh-account-select" aria-label="GitHub account" value={user()} disabled={accountSwitching()} onChange={(event) => void switchAccount(event.currentTarget.value)}><For each={accounts()}>{(account) => <option value={account.username}>@{account.username}</option>}</For></select></Show><Show when={organization()}><span class="gh-product">{organization()}</span></Show></Show>
         </div>
         <span class="gh-sync-summary" title={syncError() || "GitHub sync summary"}>{syncSummary()}</span>
       </header>
@@ -937,7 +976,7 @@ export default function App() {
 <SettingsModal open={settingsOpen()} onClose={() => { setSettingsOpen(false); list?.focus(); }} settings={appearance.settings} resolved={appearance.resolved} onUpdate={appearance.update} currentVersion={appVersion()} />
     <ToastHost toaster={toast} />
     <UpdateNotice currentVersion={appVersion()} />
-      <CommandPalette open={paletteOpen()} initialScope={paletteScope()} searchable={paletteScope() !== "action"} vimNavigation={paletteScope() === "action"} width={paletteScope() === "action" ? 340 : 672} onClose={() => setPaletteOpen(false)} items={paletteItems()} scopes={[{ id: "all", label: "All" }, { id: "queue", label: "Queues" }, { id: "pull-request", label: "Pull requests" }, { id: "action", label: "Actions" }]} placeholder="Jump to queue, pull request, or action..." />
+      <CommandPalette open={paletteOpen()} initialScope={paletteScope()} searchable width={672} onClose={() => setPaletteOpen(false)} items={paletteItems()} scopes={[{ id: "all", label: "All" }, { id: "queue", label: "Queues" }, { id: "pull-request", label: "Pull requests" }, { id: "action", label: "Actions" }]} placeholder="Jump to queue, pull request, or action..." />
       <Modal open={queryOpen()} title="Filter pull requests" onClose={() => { setQueryOpen(false); setMode("NORMAL"); list?.focus(); }} width={480}>
         <Input label="Filter" value={queryDraft()} onInput={(event) => setQueryDraft(event.currentTarget.value)} data-autofocus placeholder="Number, label, branch, reviewer, or text" onKeyDown={(event) => {
           if (event.key === "Enter") { event.preventDefault(); setFilter(queryDraft()); setQueryOpen(false); setMode("NORMAL"); list?.focus(); }

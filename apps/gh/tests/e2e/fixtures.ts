@@ -69,6 +69,14 @@ export async function installGhMock(page: Page) {
           ],
         };
         if (cmd === "github_user") return "octocat";
+        if (cmd === "github_accounts") return (window as any).__GH_ACCOUNTS__ ?? [{ username: "octocat", hostname: "github.com", active: true }];
+        if (cmd === "github_switch_account") {
+          const accounts = (window as any).__GH_ACCOUNTS__ ?? [];
+          const selected = accounts.find((account: any) => account.username === args.username && account.hostname === args.hostname);
+          if (!selected) throw new Error("GitHub account is not available");
+          (window as any).__GH_ACCOUNTS__ = accounts.map((account: any) => ({ ...account, active: account === selected }));
+          return null;
+        }
         if (cmd === "merge_pr") {
           if ((window as any).__GH_FAIL_MERGE__) throw new Error("Repository policy rejected the merge");
           return "squash";

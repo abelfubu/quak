@@ -48,6 +48,30 @@ test("Cmd+T opens a real Monaco editor where Vim enters and leaves insert mode",
   await expect(page.locator(".monaco-editor .view-lines").first()).toContainText("SELECT 1");
 });
 
+test("closing an unsaved query asks for confirmation before removing the tab", async ({ page }) => {
+  await enterVimInsert(page);
+  await page.keyboard.type("SELECT 42");
+  await expect(page.locator(".context-tab-dirty")).toBeVisible();
+  await page.locator(".context-tab-close").click();
+  const dialog = page.getByRole("dialog", { name: "Close unsaved query?" });
+  await expect(dialog).toBeVisible();
+ await expect(dialog.getByRole("button", { name: /Close without saving/ })).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(page.locator(".context-tab")).toHaveCount(1);
+  await dialog.getByRole("button", { name: /Cancel/ }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator(".context-tab")).toHaveCount(1);
+
+  await page.locator(".context-tab-close").click();
+  await dialog.getByRole("button", { name: /Close without saving/ }).click();
+  await expect(page.locator(".context-tab")).toHaveCount(0);
+});
+
+test("closing a clean query does not show a confirmation", async ({ page }) => {
+  await page.locator(".context-tab-close").click();
+  await expect(page.locator(".context-tab")).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "Close unsaved query?" })).toHaveCount(0);
+});
+
 test("Cmd+Enter runs only the statement under the cursor when there is no selection", async ({ page }) => {
   await enterVimInsert(page);
   await page.keyboard.press("Meta+A");

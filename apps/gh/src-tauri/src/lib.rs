@@ -14,6 +14,8 @@ pub fn run() {
             config::load_appearance_settings,
             config::save_appearance_settings,
             github::github_user,
+            github::github_accounts,
+            github::github_switch_account,
             github::search_prs,
             github::approve_pr,
             github::submit_review,

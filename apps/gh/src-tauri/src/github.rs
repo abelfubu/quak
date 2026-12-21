@@ -897,6 +897,39 @@ pub async fn assign_self(pr: PullRequest) -> Result<(), String> {
         .map(|_| ())
 }
 
+#[derive(Serialize)]
+pub struct GithubAccount {
+    pub username: String,
+    pub hostname: String,
+    pub active: bool,
+}
+
+fn parse_auth_accounts(output: &str) -> Vec<GithubAccount> {
+    let mut accounts = Vec::new();
+    let mut hostname = String::from("github.com");
+    for line in output.lines() {
+        let trimmed = line.trim();
+        if !line.starts_with(char::is_whitespace) && !trimmed.is_empty() {
+            hostname = trimmed.to_string();
+        } else if let Some(username) = trimmed.split(" account ").nth(1).and_then(|value| value.split_whitespace().next()) {
+            accounts.push(GithubAccount { username: username.to_string(), hostname: hostname.clone(), active: false });
+        } else if trimmed == "- Active account: true" {
+            if let Some(account) = accounts.last_mut() { account.active = true; }
+        }
+    }
+    accounts
+}
+
+#[tauri::command]
+pub async fn github_accounts() -> Result<Vec<GithubAccount>, String> {
+    run_gh(&["auth".into(), "status".into()]).await.map(|output| parse_auth_accounts(&output))
+}
+
+#[tauri::command]
+pub async fn github_switch_account(username: String, hostname: String) -> Result<(), String> {
+    run_gh(&["auth".into(), "switch".into(), "--hostname".into(), hostname, "--user".into(), username]).await.map(|_| ())
+}
+
 #[tauri::command]
 pub async fn github_user() -> Result<String, String> {
     run_gh(&["api".into(), "user".into(), "--jq".into(), ".login".into()])
@@ -1644,6 +1677,16 @@ pub async fn review_reply(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parses_multiple_github_accounts_and_active_state() {
+        let accounts = parse_auth_accounts("github.com\n  ✓ Logged in to github.com account work-user (keyring)\n  - Active account: true\n\n  ✓ Logged in to github.com account personal-user (keyring)\n  - Active account: false\n");
+        assert_eq!(accounts.len(), 2);
+        assert_eq!(accounts[0].username, "work-user");
+        assert!(accounts[0].active);
+        assert_eq!(accounts[1].username, "personal-user");
+        assert!(!accounts[1].active);
+    }
 
     #[test]
     fn adds_open_pull_request_qualifiers() {

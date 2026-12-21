@@ -90,6 +90,8 @@
   --error: #ffb4ab;
   --on-error: #690005;
   --error-container: #93000a;
+  --danger: var(--error);
+  --danger-container: var(--error-container);
   --on-error-container: #ffdad6;
   --background: #10141a;
   --on-background: #dfe2eb;

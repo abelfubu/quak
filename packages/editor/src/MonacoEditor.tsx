@@ -2,7 +2,6 @@ import { createEffect, createSignal, onCleanup, onMount, Show } from "solid-js";
 import type * as Monaco from "monaco-editor";
 import "monaco-editor/esm/vs/editor/contrib/wordOperations/browser/wordOperations.js";
 import type { VimAdapterInstance } from "monaco-vim";
-import EditorWorker from "monaco-editor/esm/vs/editor/editor.worker?worker";
 import { cx, Spinner } from "@quak/ui";
 import { normalizeMonacoColor } from "./monacoTheme";
 import "./MonacoEditor.css";
@@ -132,7 +131,7 @@ export function MonacoEditor(props: MonacoEditorProps) {
 
       const global = self as unknown as { MonacoEnvironment?: Monaco.Environment };
       global.MonacoEnvironment = {
-        getWorker: () => new EditorWorker(),
+        getWorker: () => new Worker(new URL("monaco-editor/esm/vs/editor/editor.worker.js", import.meta.url), { type: "module" }),
       };
 
       const theme = () => {

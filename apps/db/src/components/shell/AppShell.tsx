@@ -1,5 +1,5 @@
 import { createEffect, createSignal, on, onCleanup, onMount, Show } from "solid-js";
-import { SplitPane, ToastHost, UpdateNotice, betaChannelVersion } from "@quak/ui";
+import { SplitPane, ToastHost, UpdateNotice, ConfirmModal, betaChannelVersion } from "@quak/ui";
 import { getVersion } from "@tauri-apps/api/app";
 import { toast } from "../../lib/toast";
 import { useRegisterCommands } from "../../lib/commands/registry";
@@ -33,9 +33,22 @@ export function AppShell() {
   const [paletteOpen, setPaletteOpen] = createSignal(false);
   const [helpOpen, setHelpOpen] = createSignal(false);
   const [settingsOpen, setSettingsOpen] = createSignal(false);
+  const [closeTabId, setCloseTabId] = createSignal<string | null>(null);
  const [appVersion, setAppVersion] = createSignal("0.1.0-beta.0");
   let paletteReturnFocus: HTMLElement | null = null;
   let deepLinkQueue = Promise.resolve();
+
+  function requestCloseTab(id: string) {
+    const tab = ws.state.tabs.find((item) => item.id === id);
+    if (tab?.kind === "editor" && tab.dirty) setCloseTabId(id);
+    else ws.closeTab(id);
+  }
+
+  function confirmCloseTab() {
+    const id = closeTabId();
+    setCloseTabId(null);
+    if (id) ws.closeTab(id);
+  }
 
   async function openDeepLink(raw: string) {
     const target = parseDbDeepLink(raw);
@@ -307,7 +320,7 @@ export function AppShell() {
       keys: "Cmd+W",
       modes: ["normal", "insert", "visual"],
       run: () => {
-        if (ws.state.activeTabId) ws.closeTab(ws.state.activeTabId);
+        if (ws.state.activeTabId) requestCloseTab(ws.state.activeTabId);
       },
     },
     {
@@ -358,7 +371,7 @@ export function AppShell() {
                   first={
                     <div class="app-shell-editor">
                       <Show when={ws.state.openedAnything} fallback={<WelcomeBack />}>
-                        <EditorTabs />
+                        <EditorTabs onClose={requestCloseTab} />
                         <EditorArea />
                       </Show>
                     </div>
@@ -375,6 +388,15 @@ export function AppShell() {
       <KeybindSheet open={helpOpen()} onClose={() => setHelpOpen(false)} />
       <CommandPalette open={paletteOpen()} onClose={closePalette} />
   <SettingsModal open={settingsOpen()} onClose={() => setSettingsOpen(false)} currentVersion={appVersion()} />
+ <ConfirmModal
+ open={closeTabId() !== null}
+ title="Close unsaved query?"
+ message="This query has unsaved changes. Close it without saving?"
+ confirmLabel="Close without saving"
+ danger
+ onClose={() => setCloseTabId(null)}
+ onConfirm={confirmCloseTab}
+ />
  <UpdateNotice currentVersion={appVersion()} />
     </div>
   );

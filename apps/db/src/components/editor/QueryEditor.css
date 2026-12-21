@@ -6,6 +6,12 @@
   background: var(--surface);
 }
 
+.query-editor-toolbar .btn-sm {
+  height: 28px;
+  padding-inline: 10px;
+  font: var(--text-label-lg);
+}
+
 .query-editor-toolbar {
   min-height: 44px;
   display: flex;

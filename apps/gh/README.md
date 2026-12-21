@@ -61,6 +61,7 @@ Views are `grouped`, `flat`, or `stacked`. Stacked mode builds same-repository c
 | `p` | Toggle preview |
 | `Enter` | Open selected PR on GitHub |
 | `y` | Copy PR URL |
+| `Shift+Y` | Copy an agent review prompt |
 | `a` | Confirm approval |
 | `m` | Confirm repository-policy merge |
 | `Shift+L` | Add labels |
@@ -70,6 +71,10 @@ Views are `grouped`, `flat`, or `stacked`. Stacked mode builds same-repository c
 | `Cmd+,` | Appearance settings |
 
 The filter matches multiple tokens across repository, title, author, number, labels, branches, comments, and reviewers. Queue and fold state persist. GitHub refreshes every 60 seconds; overlapping refreshes coalesce and failed queues preserve their previous rows. Below 160px, a compact queue rail replaces the full interface.
+
+## GitHub accounts
+
+The account selector in the header lists accounts authenticated with `gh auth login`. Selecting another account runs `gh auth switch` and refreshes the current inbox. Authentication tokens remain in the GitHub CLI credential store.
 
 ## Open a PR in quak review
 
