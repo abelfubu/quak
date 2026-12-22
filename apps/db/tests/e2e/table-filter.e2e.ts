@@ -7,6 +7,8 @@ test("table filter uses compact Monaco, Vim insert mode, and quoted column compl
   await page.getByRole("treeitem", { name: /^orderItems/ }).dblclick();
   const grid = page.getByRole("grid");
   await expect(grid).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Run/ })).toHaveCSS("height", "32px");
+  await expect(page.locator(".table-where-field")).toHaveCSS("height", "32px");
   const selectedTable = page.getByRole("treeitem", { name: /^orderItems/ });
   await expect(selectedTable).toHaveCSS("padding-left", "4px");
   await expect(selectedTable).toHaveCSS("border-radius", "0px");
@@ -21,10 +23,13 @@ test("table filter uses compact Monaco, Vim insert mode, and quoted column compl
   await expect.poll(() => selectedTable.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe(subtleColor);
   await grid.focus();
 
-  await page.keyboard.press("/");
   const filter = page.locator(".table-where-field");
+  const normalRadius = await filter.evaluate((element) => getComputedStyle(element).borderRadius);
+  await page.keyboard.press("/");
   const input = filter.locator("textarea.inputarea");
   await expect(input).toBeFocused();
+  await expect(input).toHaveCSS("outline-style", "none");
+  await expect(filter).toHaveCSS("border-radius", normalRadius);
   await expect(vimStatus(page)).toHaveText("INSERT");
   await expect(filter.locator(".sql-editor-compact")).toBeVisible();
   const editorBox = await filter.locator(".monaco-editor").boundingBox();
@@ -67,13 +72,20 @@ test("sidebar filter keeps the schema and table list at a fixed vertical positio
   await connectToFixtureDb(page);
   const schema = page.locator(".sexplorer-schema");
   const filter = page.getByRole("textbox", { name: "Filter tables..." });
+  const normalRadius = await filter.evaluate((element) => getComputedStyle(element).borderRadius);
   const initialY = (await schema.boundingBox())!.y;
 
   await filter.fill("orderItems");
+  await expect(filter).toHaveCSS("border-radius", normalRadius);
   await expect(page.getByRole("treeitem", { name: /^orderItems/ })).toBeVisible();
   expect((await schema.boundingBox())!.y).toBe(initialY);
 
   await filter.fill("");
   await expect(page.getByRole("treeitem", { name: /^users/ })).toBeVisible();
   expect((await schema.boundingBox())!.y).toBe(initialY);
+
+  const tree = page.getByRole("tree");
+  await tree.focus();
+  await page.keyboard.press("j");
+  await expect(tree.locator("[aria-selected=true]")).toHaveCSS("transition-duration", "0s");
 });

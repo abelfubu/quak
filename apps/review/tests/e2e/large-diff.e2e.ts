@@ -59,7 +59,7 @@ test("keeps keyboard navigation responsive while a 1000-line review loads and af
   expect(focusElapsed).toBeLessThan(2000);
   await page.evaluate(() => (window as unknown as { __resolveLongReview: () => void }).__resolveLongReview());
   await expect(page.locator(".diff-row")).not.toHaveCount(0);
-  expect(await page.locator(".diff-row").count()).toBeLessThan(60);
+  expect(await page.locator(".diff-pane-left .diff-row").count()).toBeLessThan(60);
   await page.keyboard.press("Control+l");
 
   const navigationStart = await page.evaluate(() => performance.now());
@@ -69,10 +69,10 @@ test("keeps keyboard navigation responsive while a 1000-line review loads and af
   }
   const navigationElapsed = await page.evaluate((start) => performance.now() - start, navigationStart);
   expect(navigationElapsed).toBeLessThan(3000);
-  await expect(page.locator(".diff-row.selected")).toHaveClass(/right-active/);
+  await expect(page.locator(".diff-row.selected").first()).toHaveClass(/right-active/);
   const reveal = await page.evaluate(() => {
-    const scroller = document.querySelector(".review-diff-focus")!;
-    const row = document.querySelector(".diff-row.selected")!;
+    const scroller = document.querySelector(".diff-rows")!;
+    const row = document.querySelector(".diff-row.selected[data-side='RIGHT']")!;
     const codes = row.querySelectorAll(".diff-code");
     const side = row.querySelector(".diff-line-number.selected").dataset.side;
     const code = side === "LEFT" ? codes[0] : codes[codes.length - 1];
@@ -101,7 +101,7 @@ test("keeps keyboard navigation responsive while a 1000-line review loads and af
   await page.keyboard.press("s");
   await expect(page.locator(".diff-rows")).toHaveClass(/diff-split/);
   await expect(page.locator(".diff-line-number.selected")).toBeFocused();
-  expect(await page.locator(".diff-row").count()).toBeLessThan(60);
+  expect(await page.locator(".diff-pane-left .diff-row").count()).toBeLessThan(60);
   await page.keyboard.press("c");
   const bottomCommentInput = page.getByRole("textbox", { name: "Pending comment", exact: true });
   await bottomCommentInput.fill("Bottom comment");
@@ -114,7 +114,7 @@ test("keeps keyboard navigation responsive while a 1000-line review loads and af
   await page.keyboard.press("g");
   await expect(page.locator(".diff-line-number.selected")).toHaveAttribute("data-line", "1");
   await expect(page.locator(".diff-line-number.selected")).toBeFocused();
-  expect(await page.locator(".diff-row").count()).toBeLessThan(60);
+  expect(await page.locator(".diff-pane-left .diff-row").count()).toBeLessThan(60);
   await page.keyboard.press("Shift+g");
   await expect(page.locator(".diff-line-number.selected")).toHaveAttribute("data-line", "1000");
   await expect(page.locator(".diff-line-number.selected")).toBeFocused();
@@ -154,7 +154,7 @@ test("keeps keyboard navigation responsive while a 1000-line review loads and af
   await expect.poll(() => page.evaluate(() => typeof (window as any).__resolveLongReview)).toBe("function");
   await page.evaluate(() => (window as any).__resolveLongReview?.());
   await expect(page.locator(".diff-row")).not.toHaveCount(0);
-  expect(await page.locator(".diff-row").count()).toBeLessThan(60);
+  expect(await page.locator(".diff-pane-left .diff-row").count()).toBeLessThan(60);
   const reloadFocusStart = await page.evaluate(() => performance.now());
   for (let index = 0; index < 10; index++) await page.keyboard.press("Control+l");
   const reloadFocusElapsed = await page.evaluate((start) => performance.now() - start, reloadFocusStart);

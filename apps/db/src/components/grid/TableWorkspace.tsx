@@ -437,7 +437,7 @@ export function TableWorkspace(props: TableWorkspaceProps) {
             getCompletions={filterCompletions}
           />
         </div>
-        <Button type="submit" variant="primary" size="sm" disabled={loading()}>
+        <Button type="submit" variant="primary" disabled={loading()}>
           Run <Kbd keys="Cmd+Enter" />
         </Button>
         <Show when={loading()}>

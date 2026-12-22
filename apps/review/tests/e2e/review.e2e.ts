@@ -161,6 +161,9 @@ test("loads a review, renders the mockup, and supports review shortcuts", async 
   expect(await page.locator("body").evaluate((element) => getComputedStyle(element).fontFamily)).toContain("Geist");
   expect(await page.locator(".diff-rows").evaluate((element) => getComputedStyle(element).fontFamily)).toContain("Geist Mono");
   expect(await page.locator(".diff-highlight code").first().evaluate((element) => getComputedStyle(element).fontFamily)).toContain("Geist Mono");
+expect(await page.locator(".review-file-tree .tree-row").first().evaluate((element) => getComputedStyle(element).fontSize)).toBe("13px");
+expect(await page.locator(".review-file-tree .tree-row").first().evaluate((element) => getComputedStyle(element).fontFamily)).toContain("Geist Mono");
+expect(await page.locator(".review-file-tree .tree-row").first().evaluate((element) => getComputedStyle(element).lineHeight)).toBe(await page.locator(".diff-rows").evaluate((element) => getComputedStyle(element).lineHeight));
   expect(await page.evaluate(async () => (await document.fonts.load('12px "Geist"'))[0]?.status)).toBe("loaded");
   expect(await page.evaluate(async () => (await document.fonts.load('12px "Geist Mono"'))[0]?.status)).toBe("loaded");
   await page.keyboard.press("Meta+,");
@@ -209,12 +212,12 @@ test("loads a review, renders the mockup, and supports review shortcuts", async 
   await expect(page.locator(".diff-column-labels .side-active")).toHaveCSS("border-top-color", /rgb/);
   await expect(page.locator(".diff-column-labels")).toHaveCSS("border-bottom-width", "0px");
   await expect(page.locator(".diff-line-number.selected")).toHaveCSS("border-bottom-width", "0px");
-  await expect(page.locator(".diff-row.selected")).toHaveCSS("box-shadow", "none");
+  await expect(page.locator(".diff-row.selected").first()).toHaveCSS("box-shadow", "none");
   await page.keyboard.press("j");
   await expect(page.locator(".diff-line-number.selected")).toHaveAttribute("data-side", "LEFT");
   await page.keyboard.press("l");
   await expect(page.locator(".diff-line-number.selected")).toHaveAttribute("data-side", "RIGHT");
-  await expect(page.locator(".diff-row.selected")).toHaveClass(/right-active/);
+  await expect(page.locator(".diff-row.selected").first()).toHaveClass(/right-active/);
   await page.keyboard.press("h");
   await expect(page.locator(".diff-line-number.selected")).toHaveAttribute("data-side", "LEFT");
   await page.keyboard.press("l");
@@ -226,7 +229,7 @@ test("loads a review, renders the mockup, and supports review shortcuts", async 
   await page.keyboard.press("Control+j");
   const rowPositions = await page.locator(".diff-row").evaluateAll((rows) => rows.slice(0, 2).map((row) => row.getBoundingClientRect().y));
   expect(rowPositions[1]).toBeGreaterThan(rowPositions[0]);
-  await expect.poll(() => page.locator(".review-diff-focus").evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  await expect.poll(() => page.locator(".diff-rows").evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
   await page.keyboard.press("i");
   await expect(page.getByLabel("Review inspector")).toBeVisible();
   await page.keyboard.press("i");
@@ -355,7 +358,7 @@ test("loads a review, renders the mockup, and supports review shortcuts", async 
   await page.keyboard.press("j");
   await page.keyboard.press("Shift+ArrowDown");
   await page.keyboard.press("Shift+ArrowDown");
-  await expect(page.locator(".diff-row.selected")).toHaveCount(3);
+  await expect(page.locator(".diff-pane-left .diff-row.selected")).toHaveCount(3);
   await page.keyboard.press("c");
   await expect(page.locator(".review-comment-anchor")).toHaveText("New lines 1–3");
   await page.getByRole("textbox", { name: "Pending comment", exact: true }).fill("Keyboard range");
@@ -370,9 +373,9 @@ test("loads a review, renders the mockup, and supports review shortcuts", async 
   await page.keyboard.press("Shift+Backspace");
   await expect(page.locator(".review-comment")).toHaveCount(0);
 
-  await page.locator(".diff-row").first().locator(".diff-code").last().click();
+  await page.locator(".diff-pane-right .diff-row").first().locator(".diff-code").click();
   await page.getByRole("button", { name: "Select new line 3", exact: true }).click({ modifiers: ["Shift"] });
-  await expect(page.locator(".diff-row.selected")).toHaveCount(3);
+  await expect(page.locator(".diff-pane-right .diff-row.selected")).toHaveCount(3);
   await page.keyboard.press("c");
   await expect(page.locator(".review-comment-anchor")).toHaveText("New lines 1–3");
   await page.keyboard.press("Escape");
@@ -395,12 +398,12 @@ test("loads a review, renders the mockup, and supports review shortcuts", async 
   await page.keyboard.press("g");
   await expect(page.locator(".review-pending-chord")).toHaveCount(0);
   await expect(page.locator(".diff-row").first()).toHaveClass(/selected/);
-  await expect(page.locator(".diff-row").first().locator("button.diff-line-number").last()).toBeFocused();
+  await expect(page.locator("button.diff-line-number.selected")).toBeFocused();
   await page.keyboard.press("v");
   await expect(page.getByLabel("Vim mode")).toHaveText("VISUAL");
   await page.keyboard.press("j");
   await page.keyboard.press("j");
-  await expect(page.locator(".diff-row.selected")).toHaveCount(3);
+  await expect(page.locator(".diff-pane-left .diff-row.selected")).toHaveCount(3);
   await page.keyboard.press("c");
   await expect(page.locator(".review-comment-anchor")).toHaveText("New lines 1–3");
   await page.keyboard.press("Escape");

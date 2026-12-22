@@ -187,7 +187,7 @@ export default function App() {
     try { await ws.openGithub(match[1], Number(match[2])); setSourceInput(""); if (ws.active()?.status === "ready") { setOpenDialog(false); focusFileTree(); } else setSourceError(ws.active()?.error ?? "Review failed to load"); }
     catch (error) { setSourceError(error instanceof Error ? error.message : String(error)); }
   }
-  function scrollDiff(delta: number) { diff?.scrollBy({ top: delta, behavior: "instant" }); }
+  function scrollDiff(delta: number) { diff?.querySelector<HTMLElement>(".diff-rows")?.scrollBy({ top: delta, behavior: "instant" }); }
   function openSubmitReview() {
     if (isAgent()) setReviewEvent("comment");
     setSubmitOpen(true);

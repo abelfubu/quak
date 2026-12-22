@@ -206,6 +206,60 @@ export function DiffViewer(props: DiffViewerProps) {
   const [viewportHeight, setViewportHeight] = createSignal(0);
   let list: HTMLDivElement | undefined;
   let scroller: HTMLElement | undefined;
+  const panes: Partial<Record<ReviewSide, HTMLDivElement>> = {};
+  const horizontalBars: Partial<Record<ReviewSide, HTMLDivElement>> = {};
+  let syncingHorizontal = false;
+  const syncHorizontalExtents = () => {
+    const left = panes.LEFT;
+    const right = panes.RIGHT;
+    if (!left || !right) return;
+    const leftContent = left.querySelector<HTMLElement>(".diff-pane-content");
+    const rightContent = right.querySelector<HTMLElement>(".diff-pane-content");
+    const width = Math.max(left.scrollWidth, right.scrollWidth);
+    if (leftContent && rightContent && width > 0) {
+      leftContent.style.minWidth = `${width}px`;
+      rightContent.style.minWidth = `${width}px`;
+    }
+    for (const side of ["LEFT", "RIGHT"] as const) {
+      const spacer = horizontalBars[side]?.firstElementChild as HTMLElement | undefined;
+      if (spacer) spacer.style.width = `${panes[side]?.scrollWidth ?? 0}px`;
+    }
+  };
+  const syncHorizontal = (side: ReviewSide, sourceOverride?: HTMLElement) => {
+    if (syncingHorizontal) return;
+    syncHorizontalExtents();
+    const source = sourceOverride ?? panes[side];
+    if (!source) return;
+    syncingHorizontal = true;
+    for (const targetSide of ["LEFT", "RIGHT"] as const) {
+      if (panes[targetSide]) panes[targetSide]!.scrollLeft = source.scrollLeft;
+      if (horizontalBars[targetSide]) horizontalBars[targetSide]!.scrollLeft = source.scrollLeft;
+    }
+    requestAnimationFrame(() => { syncingHorizontal = false; });
+  };
+  const setupPane = (side: ReviewSide, element: HTMLDivElement) => {
+    panes[side] = element;
+    const onScroll = () => syncHorizontal(side);
+    const onWheel = (event: WheelEvent) => {
+      if (!event.shiftKey) return;
+      const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+      if (!delta) return;
+      event.preventDefault();
+      const multiplier = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? element.clientWidth : 1;
+      element.scrollLeft += delta * multiplier;
+      syncHorizontal(side);
+    };
+    element.addEventListener("scroll", onScroll, { passive: true });
+    element.addEventListener("wheel", onWheel, { passive: false });
+    onCleanup(() => { element.removeEventListener("scroll", onScroll); element.removeEventListener("wheel", onWheel); if (panes[side] === element) delete panes[side]; });
+  };
+  const setupHorizontalBar = (side: ReviewSide, element: HTMLDivElement) => {
+    horizontalBars[side] = element;
+    queueMicrotask(syncHorizontalExtents);
+    const onScroll = () => syncHorizontal(side, element);
+    element.addEventListener("scroll", onScroll, { passive: true });
+    onCleanup(() => { element.removeEventListener("scroll", onScroll); if (horizontalBars[side] === element) delete horizontalBars[side]; });
+  };
   createEffect(() => { rows(); setMeasuredHeights({}); });
   const offsets = createMemo(() => rowOffsets(rows().map((row) => measuredHeights()[row.id] ?? (row.kind === "hunk" ? 24 : 26))));
   let previousOffsetHeight = 0;
@@ -218,9 +272,7 @@ export function DiffViewer(props: DiffViewerProps) {
     }
     previousOffsetHeight = nextHeight;
   });
-  const listTop = () => list && scroller
-    ? list.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop
-    : 0;
+  const listTop = () => 0;
   const range = createMemo(() => virtualRowRange(
     offsets(),
     Math.max(0, scrollPosition() - listTop()),
@@ -241,11 +293,15 @@ export function DiffViewer(props: DiffViewerProps) {
     const current = measuredHeights();
     const updates: Record<string, number> = {};
     let changed = false;
+    const grouped = new Map<string, number>();
     for (const element of pendingMeasurements) {
       const id = rowIds.get(element);
       const height = element.getBoundingClientRect().height;
-      if (!id || !height || Math.abs((current[id] ?? 0) - height) < 1) continue;
-      if (updates[id] === undefined && Math.abs((current[id] ?? 0) - height) >= 1) changed = true;
+      if (id && height) grouped.set(id, Math.max(grouped.get(id) ?? 0, height));
+    }
+    for (const [id, height] of grouped) {
+      if (Math.abs((current[id] ?? 0) - height) < 1) continue;
+      if (updates[id] === undefined) changed = true;
       updates[id] = height;
     }
     let compensation = 0;
@@ -326,7 +382,7 @@ export function DiffViewer(props: DiffViewerProps) {
     const generation = ++focusGeneration;
     const focus = (remaining: number) => {
       if (generation !== focusGeneration || !list?.isConnected) return;
-      const row = document.getElementById(id);
+      const row = list?.querySelector<HTMLElement>(`.diff-row[data-row-id="${id}"]${side ? `[data-side="${side}"]` : ""}`) ?? document.getElementById(id);
       const buttons = [...(row?.querySelectorAll<HTMLButtonElement>("button.diff-line-number") ?? [])];
       const button = buttons.find((item) => item.dataset.side === side) ?? buttons.at(-1);
       if (button) {
@@ -342,7 +398,7 @@ export function DiffViewer(props: DiffViewerProps) {
     requestAnimationFrame(() => focus(12));
   };
   onMount(() => {
-    scroller = list?.closest<HTMLElement>(".review-diff-focus") ?? undefined;
+    scroller = list;
     if (!scroller) return;
     let width = scroller.clientWidth;
     const update = () => {
@@ -352,8 +408,19 @@ export function DiffViewer(props: DiffViewerProps) {
       }
       setScrollPosition(scroller!.scrollTop);
       setViewportHeight(scroller!.clientHeight);
+      syncHorizontalExtents();
     };
     scroller.addEventListener("scroll", update, { passive: true });
+    const horizontalWheel = (event: WheelEvent) => {
+      if (!event.shiftKey) return;
+      if (mode() === "split") return;
+      const rawDelta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+      if (!rawDelta) return;
+      event.preventDefault();
+      const multiplier = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? scroller!.clientWidth : 1;
+      scroller!.scrollLeft += rawDelta * multiplier;
+    };
+    scroller.addEventListener("wheel", horizontalWheel, { passive: false });
     const observer = new ResizeObserver(() => {
       update();
       queueMicrotask(reobserveConnectedRows);
@@ -363,15 +430,16 @@ export function DiffViewer(props: DiffViewerProps) {
     props.ref?.({ rows: descriptors, focusRow, revealRow });
     onCleanup(() => {
       scroller?.removeEventListener("scroll", update);
+      scroller?.removeEventListener("wheel", horizontalWheel);
       observer.disconnect();
       props.ref?.(undefined);
     });
   });
   const language = () => languageForPath(ws.selectedFile()?.path ?? "");
-  const selectRow = (row: DiffRow, extend = false) => {
-    const cell = row.right ?? row.left;
+  const selectRow = (row: DiffRow, extend = false, side?: ReviewSide) => {
+    const cell = side === "LEFT" ? row.left : side === "RIGHT" ? row.right : row.right ?? row.left;
     const file = ws.selectedFile();
-    if (cell && file) ws.selectLine({ path: file.path, side: row.right ? "RIGHT" : "LEFT", line: cell.line }, extend);
+    if (cell && file) ws.selectLine({ path: file.path, side: side ?? (row.right ? "RIGHT" : "LEFT"), line: cell.line }, extend);
   };
   const currentSelectedLine = createMemo(() => ws.active()?.selectedLine);
   const commentTarget = createMemo(() => ws.active()?.commentTarget);
@@ -399,6 +467,34 @@ export function DiffViewer(props: DiffViewerProps) {
       return target.path === ws.selectedFile()?.path && cell?.line === target.line;
     })();
   };
+  const splitRow = (row: DiffRow, side: ReviewSide) => {
+    const cell = side === "LEFT" ? row.left : row.right;
+    return (
+      <div class="diff-inline-item" ref={(element) => observeRow(row, element)}>
+        <div class={`diff-row ${row.kind} ${selectedRow(row, currentSelectedLine()) ? `selected ${currentSelectedLine()?.side === "RIGHT" ? "right-active" : "left-active"}` : ""}`} data-row-id={row.id} data-side={side} onClick={(event) => selectRow(row, event.shiftKey, side)}>
+          <LineNumber cell={cell} side={side} path={ws.selectedFile()?.path ?? ""} selectedLine={currentSelectedLine()} comments={comments()} />
+          <DiffCode cell={cell} language={language()} theme={props.theme} colorTheme={props.colorTheme} />
+        </div>
+        <Show when={editorForRow(row, side) || commentsForRow(row, side).length > 0}>
+          <div class={`diff-inline-feedback ${side.toLowerCase()}`}>
+            <Show when={editorForRow(row, side)}><InlineCommentEditor onSave={props.onSaveComment} onCancel={props.onCancelComment} /></Show>
+            <For each={commentsForRow(row, side)}>{(comment) => <InlineCommentThread comment={comment.comment} replies={comment.children} onEdit={props.onEditComment} onDelete={props.onDeleteComment} />}</For>
+          </div>
+        </Show>
+      </div>
+    );
+  };
+  const splitPane = (side: ReviewSide) => (
+    <div class={`diff-pane diff-pane-${side.toLowerCase()}`} ref={(element) => setupPane(side, element)}>
+      <div class="diff-pane-content">
+      <div aria-hidden="true" style={{ height: `${range().top}px`, flex: "none" }} />
+      <For each={visibleRows()}>{(row) => row.kind === "hunk"
+        ? <div class="diff-hunk" ref={(element) => observeRow(row, element)} style={{ "min-height": `${measuredHeights()[row.id] ?? 24}px` }}><Icon name="chevron-down" size={12} /><code>{row.header}</code></div>
+        : splitRow(row, side)}</For>
+      <div aria-hidden="true" style={{ height: `${range().bottom}px`, flex: "none" }} />
+      </div>
+    </div>
+  );
 
   return (
     <section class="review-diff" aria-label="Diff viewer">
@@ -421,48 +517,43 @@ export function DiffViewer(props: DiffViewerProps) {
       <Show when={diff()?.file}>
         <div class="diff-column-labels"><span classList={{ "side-active": ws.active()?.selectedLine?.side === "LEFT" }}>Original · LEFT (h)</span><span classList={{ "side-active": ws.active()?.selectedLine?.side === "RIGHT" }}>{ws.selectedFile()?.path} · RIGHT (l)</span></div>
       </Show>
-      <div class={`diff-rows ${mode() === "unified" ? "unified" : "diff-split"}`} ref={list}>
+      <div class={`diff-rows ${mode() === "unified" ? "unified" : "diff-split has-split-panes"}`} ref={list}>
         <Show when={!diff.loading} fallback={<div class="diff-loading"><Spinner size={20} label="Loading diff" /></div>}>
           <Show when={diff()?.patch} fallback={<EmptyState title="No text diff" description="Binary, large, or unavailable patches are not rendered as text." />}>
-            <div aria-hidden="true" style={{ height: `${range().top}px`, flex: "none" }} />
-            <For each={visibleRows()}>
-              {(row) => row.kind === "hunk" ? (
-                <div class="diff-hunk" id={row.id} ref={(element) => observeRow(row, element)}><Icon name="chevron-down" size={12} /><code>{row.header}</code></div>
-              ) : (
-                <div class="diff-inline-item" ref={(element) => observeRow(row, element)}>
-                  <div class={`diff-row ${row.kind} ${selectedRow(row, currentSelectedLine()) ? `selected ${currentSelectedLine()?.side === "RIGHT" ? "right-active" : "left-active"}` : ""}`} id={row.id} onClick={(event) => selectRow(row, event.shiftKey)}>
-                    <Show when={mode() === "split"} fallback={
-                      <>
-                        <LineNumber cell={row.left} side="LEFT" path={ws.selectedFile()?.path ?? ""} selectedLine={currentSelectedLine()} comments={comments()} />
-                        <LineNumber cell={row.right} side="RIGHT" path={ws.selectedFile()?.path ?? ""} selectedLine={currentSelectedLine()} comments={comments()} />
-                        <DiffCode cell={row.right ?? row.left} language={language()} theme={props.theme} colorTheme={props.colorTheme} />
-                      </>
-                    }>
+            <Show when={mode() === "split"} fallback={<>
+              <div aria-hidden="true" style={{ height: `${range().top}px`, flex: "none" }} />
+              <For each={visibleRows()}>
+                {(row) => row.kind === "hunk" ? (
+                  <div class="diff-hunk" id={row.id} ref={(element) => observeRow(row, element)}><Icon name="chevron-down" size={12} /><code>{row.header}</code></div>
+                ) : (
+                  <div class="diff-inline-item" ref={(element) => observeRow(row, element)}>
+                    <div class={`diff-row ${row.kind} ${selectedRow(row, currentSelectedLine()) ? "selected" : ""}`} id={row.id} data-row-id={row.id} onClick={(event) => selectRow(row, event.shiftKey)}>
                       <LineNumber cell={row.left} side="LEFT" path={ws.selectedFile()?.path ?? ""} selectedLine={currentSelectedLine()} comments={comments()} />
-                      <DiffCode cell={row.left} language={language()} theme={props.theme} colorTheme={props.colorTheme} />
                       <LineNumber cell={row.right} side="RIGHT" path={ws.selectedFile()?.path ?? ""} selectedLine={currentSelectedLine()} comments={comments()} />
-                      <DiffCode cell={row.right} language={language()} theme={props.theme} colorTheme={props.colorTheme} />
+                      <DiffCode cell={row.right ?? row.left} language={language()} theme={props.theme} colorTheme={props.colorTheme} />
+                    </div>
+                    <Show when={editorForRow(row) || commentsForRow(row).length > 0}>
+                      <div class="diff-inline-feedback unified-feedback">
+                        <Show when={editorForRow(row)}><InlineCommentEditor onSave={props.onSaveComment} onCancel={props.onCancelComment} /></Show>
+                        <For each={commentsForRow(row)}>{(comment) => <InlineCommentThread comment={comment.comment} replies={comment.children} onEdit={props.onEditComment} onDelete={props.onDeleteComment} />}</For>
+                      </div>
                     </Show>
                   </div>
-                  <For each={mode() === "unified" ? [undefined] : (["LEFT", "RIGHT"] as const)}>
-                    {(side) => (
-                      <Show when={editorForRow(row, side) || commentsForRow(row, side).length > 0}>
-                        <div class={`diff-inline-feedback ${side ? side.toLowerCase() : "unified-feedback"}`}>
-                          <Show when={editorForRow(row, side)}>
-                            <InlineCommentEditor onSave={props.onSaveComment} onCancel={props.onCancelComment} />
-                          </Show>
-                          <For each={commentsForRow(row, side)}>{(comment) => <InlineCommentThread comment={comment.comment} replies={comment.children} onEdit={props.onEditComment} onDelete={props.onDeleteComment} />}</For>
-                        </div>
-                      </Show>
-                    )}
-                  </For>
-                </div>
-              )}
-            </For>
-            <div aria-hidden="true" style={{ height: `${range().bottom}px`, flex: "none" }} />
+                )}
+              </For>
+              <div aria-hidden="true" style={{ height: `${range().bottom}px`, flex: "none" }} />
+            </>}>
+              <div class="diff-split-panes">{splitPane("LEFT")}{splitPane("RIGHT")}</div>
+            </Show>
           </Show>
         </Show>
       </div>
+      <Show when={mode() === "split"}>
+        <div class="diff-horizontal-scrollbars" aria-label="Synchronized horizontal scrollbars">
+          <div class="diff-horizontal-scrollbar" aria-label="Original horizontal scrollbar" ref={(element) => setupHorizontalBar("LEFT", element)}><div /></div>
+          <div class="diff-horizontal-scrollbar" aria-label="New horizontal scrollbar" ref={(element) => setupHorizontalBar("RIGHT", element)}><div /></div>
+        </div>
+      </Show>
     </section>
   );
 }

@@ -18,7 +18,7 @@
 .table-where-field {
   flex: 1;
   min-width: 0;
-  height: 28px;
+  height: 32px;
   display: flex;
   align-items: center;
   background: var(--surface-container-lowest);
@@ -29,7 +29,13 @@
 
 .table-where-field:focus-within {
   border-color: var(--focus-ring);
+  border-radius: var(--radius-sm);
   box-shadow: 0 0 0 1px var(--focus-ring);
+}
+
+.table-where-field :focus-visible {
+  outline: none;
+  border-radius: 0;
 }
 
 .table-where-prefix {

@@ -52,10 +52,69 @@ test("a long file tree scrolls inside the workspace without moving the footer", 
   await page.locator(".review-open-form").getByRole("button", { name: "Open review" }).click();
   await expect(page.locator(".review-statusbar")).toBeVisible();
   await expect(page.locator(".diff-row")).not.toHaveCount(0);
+  const rowMetrics = await page.evaluate(() => ({
+    gaps: [...document.querySelectorAll<HTMLElement>(".diff-pane-left .diff-inline-item")].map((wrapper) => {
+      const row = wrapper.querySelector<HTMLElement>(".diff-row");
+      return row ? wrapper.getBoundingClientRect().height - row.getBoundingClientRect().height : 0;
+    }),
+    bottomPadding: getComputedStyle(document.querySelector<HTMLElement>(".diff-rows.has-split-panes")!).paddingBottom,
+  }));
+  expect(Math.max(...rowMetrics.gaps)).toBeLessThanOrEqual(1);
+  expect(rowMetrics.bottomPadding).toBe("0px");
+  await expect(page.locator(".diff-rows")).toHaveCSS("scrollbar-width", "thin");
+  expect(await page.evaluate(() => {
+    for (const sheet of document.styleSheets) {
+      for (const rule of sheet.cssRules) {
+        if (rule instanceof CSSStyleRule && rule.selectorText.includes("::-webkit-scrollbar:vertical")) return rule.style.width;
+      }
+    }
+    return "";
+  })).toBe("4px");
+  const horizontalScroll = await page.evaluate(() => {
+    const scroller = document.querySelector<HTMLElement>(".diff-rows")!;
+    const left = document.querySelector<HTMLElement>(".diff-pane-left")!;
+    const right = document.querySelector<HTMLElement>(".diff-pane-right")!;
+    left.querySelector<HTMLElement>(".diff-code")!.textContent = "x".repeat(500);
+    const top = scroller.scrollTop;
+    const hasOverflow = left.scrollWidth > left.clientWidth;
+    const equalWidth = Math.abs(left.clientWidth - right.clientWidth) <= 1;
+    const halfWidth = Math.abs(left.clientWidth - scroller.clientWidth / 2) <= 2;
+    left.dispatchEvent(new WheelEvent("wheel", { deltaY: 120, shiftKey: true, bubbles: true, cancelable: true }));
+    const horizontal = left.scrollLeft;
+    const synchronized = right.scrollLeft === left.scrollLeft && left.scrollLeft > 0;
+    const bars = document.querySelector<HTMLElement>(".diff-horizontal-scrollbars")!.getBoundingClientRect();
+    const footer = document.querySelector<HTMLElement>(".review-statusbar")!.getBoundingClientRect();
+    const pinned = Math.abs(bars.bottom - footer.top) <= 1;
+    const outerUnchanged = scroller.scrollLeft === 0;
+    const verticalUnchanged = scroller.scrollTop === top;
+    return { horizontal, hasOverflow, equalWidth, halfWidth, synchronized, pinned, outerUnchanged, verticalUnchanged };
+  });
+  expect(horizontalScroll.horizontal).toBeGreaterThan(0);
+  expect(horizontalScroll.hasOverflow).toBe(true);
+  expect(horizontalScroll.equalWidth).toBe(true);
+  expect(horizontalScroll.halfWidth).toBe(true);
+  expect(horizontalScroll.synchronized).toBe(true);
+  expect(horizontalScroll.pinned).toBe(true);
+  expect(horizontalScroll.outerUnchanged).toBe(true);
+  expect(horizontalScroll.verticalUnchanged).toBe(true);
+  await page.waitForTimeout(40);
+  const draggedScroll = await page.evaluate(() => {
+    const bar = document.querySelector<HTMLElement>('[aria-label="Original horizontal scrollbar"]')!;
+    bar.scrollLeft = 180;
+    bar.dispatchEvent(new Event("scroll"));
+    return {
+      bar: bar.scrollLeft,
+      left: document.querySelector<HTMLElement>(".diff-pane-left")!.scrollLeft,
+      right: document.querySelector<HTMLElement>(".diff-pane-right")!.scrollLeft,
+    };
+  });
+  expect(draggedScroll.bar).toBe(180);
+  expect(draggedScroll.left).toBe(180);
+  expect(draggedScroll.right).toBe(180);
   await expect(page.locator(".review-file-type-icon").first()).toBeVisible();
   expect(await page.locator(".review-file-type-icon").count()).toBeGreaterThan(100);
   await expect(page.locator('[data-file-path="apps/platform-web/src/view/components/section-0/nested-0/File0.tsx"]')).toHaveAttribute("data-file-type", "react");
-  expect(await page.locator(".diff-row").count()).toBeLessThan(60);
+  expect(await page.locator(".diff-pane-left .diff-row").count()).toBeLessThan(60);
  await expect(page.locator(".diff-file-actions")).toHaveCSS("flex-wrap", "nowrap");
  const splitBox = await page.getByRole("button", { name: "Split", exact: true }).boundingBox();
  const unifiedBox = await page.getByRole("button", { name: "Unified", exact: true }).boundingBox();
@@ -119,9 +178,9 @@ test("a long file tree scrolls inside the workspace without moving the footer", 
   await expect.poll(() => page.locator(".review-statusbar").evaluate((element) => element.getBoundingClientRect().bottom)).toBe(760);
   expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(760);
   await page.getByRole("treeitem", { name: /File1\.tsx/ }).click();
-  await expect(page.locator(".diff-row")).toHaveCount(1);
-  const smallDiff = await page.locator(".review-diff-focus").evaluate((element) => ({ client: element.clientHeight, scroll: element.scrollHeight }));
+  await expect(page.locator(".diff-pane-left .diff-row")).toHaveCount(1);
+  const smallDiff = await page.locator(".diff-rows").evaluate((element) => ({ client: element.clientHeight, scroll: element.scrollHeight }));
   expect(smallDiff.scroll).toBeLessThanOrEqual(smallDiff.client + 1);
-  await page.locator(".review-diff-focus").evaluate((element) => { element.scrollTop = 100; });
-  expect(await page.locator(".review-diff-focus").evaluate((element) => element.scrollTop)).toBe(0);
+  await page.locator(".diff-rows").evaluate((element) => { element.scrollTop = 100; });
+  expect(await page.locator(".diff-rows").evaluate((element) => element.scrollTop)).toBe(0);
 });

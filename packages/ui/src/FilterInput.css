@@ -37,6 +37,7 @@
 /* The field owns its focus style — no extra global :focus-visible outline. */
 .filter-input-field:focus-visible {
   outline: none;
+  border-radius: var(--radius-md);
 }
 
 .filter-input-kbd {
