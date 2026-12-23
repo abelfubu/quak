@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { parsePr, resolveCommand, rexArgs, run, shouldUseRex, VERSION } from "./main.js";
+import { launchGhBrowser } from "./gh-browser.js";
+import { launch, parsePr, resolveCommand, rexArgs, run, shouldUseRex, VERSION } from "./main.js";
+
+vi.mock("./gh-browser.js", () => ({ launchGhBrowser: vi.fn().mockResolvedValue(undefined) }));
 
 
 describe("quak CLI", () => {
@@ -55,6 +58,27 @@ describe("quak CLI", () => {
     expect(rexArgs("review", "quak://review/open?source=agent&review=task-1", { REX_BLOCK: "block:1" })).toEqual(["open", "quak://review/open?source=agent&review=task-1"]);
     expect(rexArgs("gh", undefined, { REX_CLIENT: "work-mac" })).toEqual(["-C", "work-mac", "open", "/Applications/Quak GH.app"]);
     expect(rexArgs("review", "quak://review/open", { QUAK_REX_CLIENT: "home-mac" })).toEqual(["-C", "home-mac", "open", "quak://review/open"]);
+  });
+
+  it("serves quak gh through the loopback browser inside Rex", async () => {
+    const saved = { REX_BLOCK: process.env.REX_BLOCK, REX_CLIENT: process.env.REX_CLIENT, QUAK_REX_CLIENT: process.env.QUAK_REX_CLIENT };
+    process.env.REX_BLOCK = "block:1";
+    delete process.env.REX_CLIENT;
+    delete process.env.QUAK_REX_CLIENT;
+    try {
+      await launch("gh");
+      expect(launchGhBrowser).toHaveBeenCalledWith(undefined);
+      await launch("gh", "quak://gh/open?repo=owner%2Frepo&number=123");
+      expect(launchGhBrowser).toHaveBeenLastCalledWith("quak://gh/open?repo=owner%2Frepo&number=123");
+      const open = vi.fn().mockResolvedValue(undefined);
+      await run(["review", "owner/repo#1"], open);
+      expect(open).toHaveBeenCalledWith("review", "quak://review/open?repo=owner%2Frepo&number=1&source=github");
+    } finally {
+      for (const [key, value] of Object.entries(saved)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
   });
 
   it("prints help/version and rejects extra arguments", async () => {

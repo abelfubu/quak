@@ -8,6 +8,7 @@ import { parseServeArgs, serveReview, type ServeOptions } from "./serve.js";
 import { formatFeedback, parseFeedbackWaitArgs, waitForFeedback, type FeedbackWaitOptions } from "./feedback.js";
 import { createGitReview, parseCreateReviewArgs, type CreateReviewOptions } from "./git-review.js";
 import { parseInspectArgs, readLocalReview, reviewDiff, reviewFiles, reviewSummary, type InspectOptions } from "./inspect.js";
+import { launchGhBrowser } from "./gh-browser.js";
 
 export const VERSION = "0.1.0-beta.8";
 export const APPS = {
@@ -51,6 +52,8 @@ quak review agent <id> [origin]   Open an agent review handoff
 
 Integration:
   Inside Rex, launch commands use rex open on the client automatically.
+  Inside Rex, quak gh starts the loopback browser server and opens its URL
+  on the client (set QUAK_GH_BROWSER_BIN / QUAK_GH_WEB_ROOT to override).
   Set REX_CLIENT or QUAK_REX_CLIENT to select a specific Rex client.
   Agent artifacts live at ~/.quak/reviews/<id>.json on the review machine.
 
@@ -149,6 +152,7 @@ export function rexArgs(app: AppName, url: string | undefined, env: NodeJS.Proce
 export const launch: Launch = async (app, url) => {
   const config = APPS[app];
   if (shouldUseRex()) {
+    if (app === "gh") { await launchGhBrowser(url); return; }
     const byRex = spawnSync("rex", rexArgs(app, url), { stdio: "ignore" });
     if (byRex.status === 0) return;
     if (process.platform !== "darwin") {

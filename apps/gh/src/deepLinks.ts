@@ -22,3 +22,20 @@ export function parseGhDeepLink(raw: string): GhDeepLink {
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo) || !Number.isSafeInteger(number) || number < 1) throw new Error("Invalid repository or PR number");
   return { repo, number };
 }
+
+/**
+ * Reads an optional pull-request selection from browser query parameters
+ * (`?repo=…&number=…`, as added by the quak CLI for `quak gh owner/repo#N`
+ * in Rex). Returns null when neither parameter is present so a plain browser
+ * URL keeps its default selection; malformed values throw like deep links.
+ */
+export function parseGhBrowserSelection(search: string): GhDeepLink | null {
+  const params = new URLSearchParams(search);
+  if (!params.has("repo") && !params.has("number")) return null;
+  const repo = params.get("repo")?.trim() ?? "";
+  const number = Number(params.get("number"));
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo) || !Number.isSafeInteger(number) || number < 1) {
+    throw new Error("Invalid repository or PR number");
+  }
+  return { repo, number };
+}

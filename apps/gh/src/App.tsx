@@ -8,7 +8,7 @@ import type { ReviewEvent } from "./reviewWorkflow";
 import { getMergeEligibility, getMarkReadyEligibility } from "./reviewWorkflow";
 import { toast } from "./toast";
 import { filterPullRequests } from "./filter";
-import { parseGhDeepLink, type GhDeepLink } from "./deepLinks";
+import { parseGhDeepLink, parseGhBrowserSelection, type GhDeepLink } from "./deepLinks";
 import { buildPrStacks } from "./stacks";
 import { resolvePrStatus } from "./status";
 import { SettingsModal } from "./SettingsModal";
@@ -722,6 +722,14 @@ export default function App() {
 
   onMount(() => {
     void getGhTransport().getVersion().then((version) => setAppVersion(betaChannelVersion(version))).catch(() => undefined);
+    if (!("__TAURI_INTERNALS__" in window)) {
+      try {
+        const selection = parseGhBrowserSelection(window.location.search);
+        if (selection) pendingDeepLink = selection;
+      } catch (cause) {
+        toast.error(`Invalid quak gh selection: ${cause instanceof Error ? cause.message : String(cause)}`);
+      }
+    }
     void load(false);
     void loadAccounts();
     window.addEventListener("keydown", onPreviewKey, true);
