@@ -18,7 +18,7 @@ import { rexArgs } from "./main.js";
  */
 
 export const GH_BROWSER_STARTUP_TIMEOUT_MS = 15_000;
-const GH_BROWSER_KILL_GRACE_MS = 2_000;
+export const GH_BROWSER_KILL_GRACE_MS = 2_000;
 
 export interface GhBrowserStartup { url: string; token: string; port: number; }
 
@@ -140,16 +140,25 @@ function readStartupLine(child: ChildProcess, timeoutMs: number): Promise<GhBrow
   });
 }
 
+const terminating = new WeakSet<ChildProcess>();
+
 async function terminate(child: ChildProcess | undefined): Promise<void> {
-  if (!child || child.exitCode !== null || child.signalCode !== null) return;
+  if (!child || terminating.has(child)) return;
+  terminating.add(child);
+  if (child.exitCode !== null || child.signalCode !== null) return;
   child.stdout?.destroy();
   child.stderr?.destroy();
   await new Promise<void>((resolve) => {
+    const finish = () => { clearTimeout(force); resolve(); };
     const force = setTimeout(() => {
-      try { child.kill("SIGKILL"); } catch { resolve(); }
+      let signaled = false;
+      try { signaled = child.kill("SIGKILL") !== false; } catch { finish(); return; }
+      if (!signaled) finish();
     }, GH_BROWSER_KILL_GRACE_MS);
-    child.once("exit", () => { clearTimeout(force); resolve(); });
-    try { child.kill("SIGTERM"); } catch { clearTimeout(force); resolve(); }
+    child.once("exit", finish);
+    let signaled = false;
+    try { signaled = child.kill("SIGTERM") !== false; } catch { finish(); return; }
+    if (!signaled) finish();
   });
 }
 

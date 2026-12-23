@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
 import {
+  GH_BROWSER_KILL_GRACE_MS,
   launchGhBrowser,
   parseGhBrowserStartup,
   resolveGhBrowserBinary,
@@ -20,6 +21,10 @@ interface FakeServerOptions {
   exitCode?: number | null;
   /** Delay in ms before the startup line is written. */
   lineDelay?: number;
+  /** Emit child "error" without "exit", as a failed spawn (e.g. ENOENT) does. */
+  spawnError?: Error;
+  /** Make kill() return false and never emit "exit", as an unsignaled child does. */
+  unkillable?: boolean;
 }
 
 function fakeServerProcess(options: FakeServerOptions) {
@@ -32,6 +37,7 @@ function fakeServerProcess(options: FakeServerOptions) {
     stderr,
     pid: 43210,
     kill: vi.fn((signal: NodeJS.Signals = "SIGTERM") => {
+      if (options.unkillable) return false;
       mutable.killed = true;
       setImmediate(() => {
         mutable.signalCode = signal;
@@ -46,7 +52,9 @@ function fakeServerProcess(options: FakeServerOptions) {
     exitCode: { get: () => mutable.exitCode, configurable: true },
     signalCode: { get: () => mutable.signalCode, configurable: true },
   });
-  if (options.exitCode !== undefined && options.line === undefined) {
+  if (options.spawnError !== undefined) {
+    setImmediate(() => emitter.emit("error", options.spawnError));
+  } else if (options.exitCode !== undefined && options.line === undefined) {
     setImmediate(() => {
       mutable.exitCode = options.exitCode ?? null;
       emitter.emit("exit", options.exitCode, null);
@@ -70,6 +78,8 @@ function deps(overrides: {
   line?: string;
   exitCode?: number | null;
   lineDelay?: number;
+  spawnError?: Error;
+  unkillable?: boolean;
   env?: NodeJS.ProcessEnv;
   rexOpen?: (args: string[], env: NodeJS.ProcessEnv) => Promise<void>;
   timeoutMs?: number;
@@ -154,6 +164,15 @@ describe("quak gh browser launcher", () => {
     const { child, launch } = deps({ exitCode: 1 });
     await expect(launch()).rejects.toThrow(/exited before starting/);
     expect(child.kill).not.toHaveBeenCalled();
+  });
+
+  it("rejects promptly when spawn fails and the child cannot be signaled", async () => {
+    const { child, launch } = deps({ spawnError: new Error("spawn quak-gh-browser ENOENT"), unkillable: true });
+    const started = Date.now();
+    await expect(launch()).rejects.toThrow(/Could not start the quak gh browser server: spawn quak-gh-browser ENOENT/);
+    expect(Date.now() - started).toBeLessThan(GH_BROWSER_KILL_GRACE_MS);
+    expect(child.kill).toHaveBeenCalled();
+    expect(child.unref).not.toHaveBeenCalled();
   });
 
   it("stops the server when Rex cannot open the URL", async () => {
