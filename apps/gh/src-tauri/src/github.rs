@@ -1039,11 +1039,10 @@ async fn fetch_detail_nodes(
     Ok(nodes)
 }
 
-#[tauri::command]
-pub async fn search_prs(
+pub async fn search_prs_with_cache(
     queries: Vec<(String, String, String)>,
     force_refresh: bool,
-    cache: tauri::State<'_, DetailCache>,
+    cache: &DetailCache,
 ) -> Result<SearchResult, String> {
     let mut detail_cache = cache.0.lock().await;
     let mut found = HashMap::<String, PullRequest>::new();
@@ -1153,6 +1152,15 @@ pub async fn search_prs(
     detail_cache.retain(|key, _| seen.contains(key));
     prs.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
     Ok(SearchResult { prs, sections })
+}
+
+#[tauri::command]
+pub async fn search_prs(
+    queries: Vec<(String, String, String)>,
+    force_refresh: bool,
+    cache: tauri::State<'_, DetailCache>,
+) -> Result<SearchResult, String> {
+    search_prs_with_cache(queries, force_refresh, &cache).await
 }
 
 fn ready_args(repo: &str, number: u32) -> Vec<String> {
@@ -2224,6 +2232,98 @@ mod tests {
         )
         .unwrap();
         assert_eq!(state, Some((true, "PENDING".into())));
+    }
+
+    #[test]
+    fn search_core_uses_and_refreshes_the_detail_cache_without_real_gh() {
+        // GH_PATH is process-wide; hold a mutex so env-dependent tests never race,
+        // and restore the prior value (even on panic) via the guard drop.
+        static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        struct GhPathGuard(Option<std::ffi::OsString>);
+        impl Drop for GhPathGuard {
+            fn drop(&mut self) {
+                match self.0.take() {
+                    Some(prev) => std::env::set_var("GH_PATH", prev),
+                    None => std::env::remove_var("GH_PATH"),
+                }
+            }
+        }
+        let _env_guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _gh_path_guard = GhPathGuard(std::env::var_os("GH_PATH"));
+        let root = std::env::temp_dir().join(format!("quak-gh-fake-gh-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let log = root.join("calls.log");
+        let search_json = r#"{"data":{"search":{"nodes":[{"number":7,"title":"Basic title","url":"https://example.test/pr/7","state":"OPEN","createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-02T00:00:00Z","repository":{"nameWithOwner":"acme/widgets"},"author":{"login":"ada"},"commits":{"nodes":[]}}]}},"errors":null}"#;
+        let details_json = r#"{"data":{"pr_0":{"nodes":[{"number":7,"title":"Detailed title","url":"https://example.test/pr/7","state":"OPEN","createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-02T00:00:00Z","repository":{"nameWithOwner":"acme/widgets"},"author":{"login":"ada"},"body":"Detailed body"}]}},"errors":null}"#;
+        let script = format!(
+            "#!/bin/bash\nprintf '%s\\n' \"$*\" >> '{}'\nfor arg in \"$@\"; do\n  case \"$arg\" in\n    *EnrichPullRequests*) printf '%s' '{}'; exit 0;;\n  esac\ndone\nfor arg in \"$@\"; do\n  case \"$arg\" in\n    *SearchPRs*) printf '%s' '{}'; exit 0;;\n  esac\ndone\nprintf '%s' '{{}}'\n",
+            log.display(),
+            details_json,
+            search_json
+        );
+        let gh_path = root.join("gh");
+        std::fs::write(&gh_path, &script).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&gh_path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        std::env::set_var("GH_PATH", &gh_path);
+
+        let queries = || {
+            vec![(
+                "mine".to_string(),
+                "Mine".to_string(),
+                "author:@me".to_string(),
+            )]
+        };
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let cache = DetailCache::default();
+        let first = rt
+            .block_on(search_prs_with_cache(queries(), true, &cache))
+            .unwrap();
+        assert_eq!(first.prs.len(), 1);
+        assert_eq!(first.prs[0].id, "acme/widgets#7");
+        assert_eq!(first.prs[0].title, "Detailed title");
+        assert_eq!(first.prs[0].body, "Detailed body");
+        assert_eq!(first.sections.len(), 1);
+        assert!(!first.sections[0].failed);
+
+        let log_text = std::fs::read_to_string(&log).unwrap();
+        assert_eq!(log_text.matches("SearchPRs").count(), 1);
+        assert_eq!(log_text.matches("EnrichPullRequests").count(), 1);
+
+        let second = rt
+            .block_on(search_prs_with_cache(queries(), false, &cache))
+            .unwrap();
+        let log_text = std::fs::read_to_string(&log).unwrap();
+        assert_eq!(log_text.matches("SearchPRs").count(), 2);
+        assert_eq!(
+            log_text.matches("EnrichPullRequests").count(),
+            1,
+            "cached details must not refetch"
+        );
+        assert_eq!(second.prs[0].title, "Detailed title");
+
+        rt.block_on(search_prs_with_cache(queries(), true, &cache))
+            .unwrap();
+        let log_text = std::fs::read_to_string(&log).unwrap();
+        assert_eq!(
+            log_text.matches("EnrichPullRequests").count(),
+            2,
+            "force refresh must refetch details"
+        );
+
+        let json = serde_json::to_value(&first).unwrap();
+        assert_eq!(json["prs"][0]["id"], "acme/widgets#7");
+        assert_eq!(json["prs"][0]["sectionIds"][0], "mine");
+        assert_eq!(json["sections"][0]["failed"], false);
+
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

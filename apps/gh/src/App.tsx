@@ -1,6 +1,5 @@
 import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js";
-import { invoke } from "@tauri-apps/api/core";
-import { getVersion } from "@tauri-apps/api/app";
+import { getGhTransport } from "./transport";
 import { Button, CommandPalette, ConfirmModal, ContextTabs, Icon, IconButton, Input, Kbd, MarkdownRenderer, Modal, MultiSelectDialog, ProductLabel, QuakLogo, startWindowDrag, ToastHost, UpdateNotice, betaChannelVersion, type CommandPaletteItem } from "@quak/ui";
 import type { PullRequest, ReviewConfig, ReviewSection, SearchResult } from "./types";
 import { ApprovalDialog, DEFAULT_APPROVAL_MESSAGE } from "./ApprovalDialog";
@@ -9,7 +8,7 @@ import type { ReviewEvent } from "./reviewWorkflow";
 import { getMergeEligibility, getMarkReadyEligibility } from "./reviewWorkflow";
 import { toast } from "./toast";
 import { filterPullRequests } from "./filter";
-import { parseGhDeepLink, type GhDeepLink } from "./deepLinks";
+import { parseGhDeepLink, parseGhBrowserSelection, type GhDeepLink } from "./deepLinks";
 import { buildPrStacks } from "./stacks";
 import { resolvePrStatus } from "./status";
 import { SettingsModal } from "./SettingsModal";
@@ -56,6 +55,7 @@ function checkIcon(pr: PullRequest) {
 
 export default function App() {
   const appearance = createGhAppearance();
+  const invoke = getGhTransport().invoke;
   const storedUi = readStoredUi();
   const [config, setConfig] = createSignal<ReviewConfig | null>(null);
   const [user, setUser] = createSignal("");
@@ -721,7 +721,15 @@ export default function App() {
   };
 
   onMount(() => {
-    void getVersion().then((version) => setAppVersion(betaChannelVersion(version))).catch(() => undefined);
+    void getGhTransport().getVersion().then((version) => setAppVersion(betaChannelVersion(version))).catch(() => undefined);
+    if (!("__TAURI_INTERNALS__" in window)) {
+      try {
+        const selection = parseGhBrowserSelection(window.location.search);
+        if (selection) pendingDeepLink = selection;
+      } catch (cause) {
+        toast.error(`Invalid quak gh selection: ${cause instanceof Error ? cause.message : String(cause)}`);
+      }
+    }
     void load(false);
     void loadAccounts();
     window.addEventListener("keydown", onPreviewKey, true);
