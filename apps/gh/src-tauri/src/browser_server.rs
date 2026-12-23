@@ -69,11 +69,15 @@ pub fn resolve_web_root(cli: Option<PathBuf>) -> Result<PathBuf, String> {
     if !root.is_dir() {
         return Err(format!("web root '{}' is not a directory", root.display()));
     }
-    if !root.join("index.html").is_file() {
-        return Err(format!(
-            "web root '{}' does not contain index.html",
-            root.display()
-        ));
+    let index = root.join("index.html").canonicalize();
+    match index {
+        Ok(index) if index.is_file() && index.starts_with(&root) => {}
+        _ => {
+            return Err(format!(
+                "web root '{}' does not contain index.html",
+                root.display()
+            ));
+        }
     }
     Ok(root)
 }
@@ -117,11 +121,9 @@ pub fn build_router(state: ServerState, web_root: PathBuf) -> Router {
     // Canonicalize once so every resolved static target can be checked
     // against the canonical root; `resolve_web_root` already validated it.
     let canonical_root = web_root.canonicalize().ok();
-    let index = canonical_root.as_ref().map(|root| root.join("index.html"));
     let static_files = tower::service_fn(move |request: Request| {
         let root = canonical_root.clone();
-        let index = index.clone();
-        async move { serve_static(root, index, request).await }
+        async move { serve_static(root, request).await }
     });
 
     Router::new()
@@ -186,10 +188,9 @@ fn percent_decode_path(path: &str) -> String {
 /// `index.html` fallback.
 async fn serve_static(
     root: Option<PathBuf>,
-    index: Option<PathBuf>,
     request: Request,
 ) -> Result<Response, std::convert::Infallible> {
-    let (Some(root), Some(index)) = (root, index) else {
+    let Some(root) = root else {
         return Ok(StatusCode::NOT_FOUND.into_response());
     };
     let decoded = percent_decode_path(request.uri().path());
@@ -201,7 +202,15 @@ async fn serve_static(
             if Path::new(&decoded).extension().is_some() {
                 return Ok(StatusCode::NOT_FOUND.into_response());
             }
-            serve_resolved_file(index, request).await
+            // SPA fallback resolves index.html per request through the same
+            // containment check so a symlink swapped in after startup cannot
+            // expose a file outside the canonical root.
+            match resolve_static_target(&root, "index.html") {
+                StaticTarget::Inside(index) if index.is_file() => {
+                    serve_resolved_file(index, request).await
+                }
+                _ => Ok(StatusCode::NOT_FOUND.into_response()),
+            }
         }
         StaticTarget::Inside(resolved) if resolved.is_dir() => {
             // Directory request: serve its index.html when that index is a
@@ -769,6 +778,64 @@ mod tests {
         assert!(body.contains("visible asset"));
 
         std::fs::remove_dir_all(base).ok();
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn spa_fallback_index_symlink_cannot_escape_web_root() {
+        use std::os::unix::fs::symlink;
+
+        // Layout: root/index.html is a symlink to a secret outside the root.
+        let base = std::env::temp_dir().join(format!(
+            "quak-gh-index-link-{}-{}",
+            std::process::id(),
+            generate_token()
+        ));
+        let root = base.join("root");
+        let outside = base.join("outside");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(outside.join("secret.txt"), "TOP SECRET INDEX TARGET").unwrap();
+        symlink(outside.join("secret.txt"), root.join("index.html")).unwrap();
+
+        // Startup validation rejects the outside index symlink outright.
+        let err = resolve_web_root(Some(root.clone())).unwrap_err();
+        assert!(
+            err.contains("does not contain index.html"),
+            "unexpected error: {err}"
+        );
+
+        // Even when a router is built anyway, neither a directory request nor
+        // a missing extensionless SPA route may serve the outside target.
+        let (state, _) = test_state(9);
+        let router = build_router(state, root.clone());
+        for path in ["/", "/some/browser/route", "/%2e%2e/missing"] {
+            let (status, body, _) = call(&router, "GET", path, None, None).await;
+            assert_eq!(status, StatusCode::NOT_FOUND, "path {path}");
+            assert!(!body.contains("TOP SECRET"), "path {path}");
+        }
+
+        // Swap-after-startup: a router built with a valid in-root index must
+        // not start serving the outside target if the symlink is replaced.
+        std::fs::remove_file(root.join("index.html")).unwrap();
+        std::fs::write(root.join("index.html"), "<html>legit</html>").unwrap();
+        let (state, _) = test_state(9);
+        let router = build_router(state, root.clone());
+        let (status, body, _) = call(&router, "GET", "/browser/route", None, None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(body.contains("legit"));
+        symlink_force(outside.join("secret.txt"), root.join("index.html"));
+        let (status, body, _) = call(&router, "GET", "/other/route", None, None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert!(!body.contains("TOP SECRET"));
+
+        std::fs::remove_dir_all(base).ok();
+    }
+
+    #[cfg(unix)]
+    fn symlink_force(target: PathBuf, link: PathBuf) {
+        std::fs::remove_file(&link).ok();
+        std::os::unix::fs::symlink(target, link).unwrap();
     }
 
     #[tokio::test]
