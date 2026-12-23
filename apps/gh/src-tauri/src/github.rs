@@ -2236,6 +2236,20 @@ mod tests {
 
     #[test]
     fn search_core_uses_and_refreshes_the_detail_cache_without_real_gh() {
+        // GH_PATH is process-wide; hold a mutex so env-dependent tests never race,
+        // and restore the prior value (even on panic) via the guard drop.
+        static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        struct GhPathGuard(Option<std::ffi::OsString>);
+        impl Drop for GhPathGuard {
+            fn drop(&mut self) {
+                match self.0.take() {
+                    Some(prev) => std::env::set_var("GH_PATH", prev),
+                    None => std::env::remove_var("GH_PATH"),
+                }
+            }
+        }
+        let _env_guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _gh_path_guard = GhPathGuard(std::env::var_os("GH_PATH"));
         let root = std::env::temp_dir().join(format!("quak-gh-fake-gh-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
@@ -2309,7 +2323,6 @@ mod tests {
         assert_eq!(json["prs"][0]["sectionIds"][0], "mine");
         assert_eq!(json["sections"][0]["failed"], false);
 
-        std::env::remove_var("GH_PATH");
         std::fs::remove_dir_all(&root).unwrap();
     }
 
