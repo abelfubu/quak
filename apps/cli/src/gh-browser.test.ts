@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
+import type { SpawnOptions } from "node:child_process";
 import {
   GH_BROWSER_KILL_GRACE_MS,
   launchGhBrowser,
@@ -29,7 +30,8 @@ interface FakeServerOptions {
 
 function fakeServerProcess(options: FakeServerOptions) {
   const stdout = new PassThrough();
-  const stderr = new PassThrough();
+  // The real detached server spawns with stderr "ignore", so no stderr pipe exists.
+  const stderr = null as unknown as import("node:stream").PassThrough;
   const emitter = new EventEmitter();
   const mutable = { killed: false, exitCode: null as number | null, signalCode: null as NodeJS.Signals | null };
   const child = Object.assign(emitter, {
@@ -84,7 +86,7 @@ function deps(overrides: {
   rexOpen?: (args: string[], env: NodeJS.ProcessEnv) => Promise<void>;
   timeoutMs?: number;
 } = {}) {
-  const spawned: Array<{ command: string; args: string[] }> = [];
+  const spawned: Array<{ command: string; args: string[]; options: SpawnOptions }> = [];
   const child = fakeServerProcess(overrides);
   const rexOpen = overrides.rexOpen ?? vi.fn().mockResolvedValue(undefined);
   return {
@@ -95,8 +97,8 @@ function deps(overrides: {
       launchGhBrowser(deepLink, {
         env: overrides.env ?? {},
         timeoutMs: overrides.timeoutMs ?? 2_000,
-        spawn: (command, args) => {
-          spawned.push({ command, args });
+        spawn: (command, args, options) => {
+          spawned.push({ command, args, options });
           return child;
         },
         rexOpen,
@@ -108,7 +110,9 @@ describe("quak gh browser launcher", () => {
   it("starts the loopback server and opens the returned URL through Rex", async () => {
     const { spawned, child, rexOpen, launch } = deps({ line: FAKE_LINE });
     await launch();
-    expect(spawned).toEqual([{ command: resolveGhBrowserBinary({}), args: ["--web-root", resolveGhBrowserWebRoot({})] }]);
+    expect(spawned).toEqual([{ command: resolveGhBrowserBinary({}), args: ["--web-root", resolveGhBrowserWebRoot({})], options: expect.objectContaining({ stdio: ["ignore", "pipe", "ignore"], detached: true }) }]);
+    expect(spawned[0].options.env).toBeDefined();
+    expect(child.stderr).toBeNull();
     expect(rexOpen).toHaveBeenCalledWith(["open", `http://127.0.0.1:49321/?token=${FAKE_TOKEN}`], {});
     expect(child.unref).toHaveBeenCalled();
     expect(child.kill).not.toHaveBeenCalled();
@@ -125,7 +129,7 @@ describe("quak gh browser launcher", () => {
     expect(resolveGhBrowserWebRoot(env)).toBe(webRoot);
     const { spawned, launch } = deps({ line: FAKE_LINE, env });
     await launch();
-    expect(spawned).toEqual([{ command: binary, args: ["--web-root", webRoot] }]);
+    expect(spawned).toEqual([{ command: binary, args: ["--web-root", webRoot], options: expect.objectContaining({ stdio: ["ignore", "pipe", "ignore"] }) }]);
   });
 
   it("falls back to the development release binary and built web root", () => {

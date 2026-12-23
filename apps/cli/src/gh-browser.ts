@@ -172,12 +172,15 @@ export async function launchGhBrowser(deepLink: string | undefined, deps: GhBrow
   const openInRex = deps.rexOpen ?? defaultRexOpen;
   let child: ChildProcess | undefined;
   try {
-    child = spawnFn(binary, ["--web-root", webRoot], { detached: true, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, ...env } });
+    // stderr must be "ignore" for the detached server: its Rust handler tasks use
+    // eprintln!, and a piped or inherited stderr that we later destroy leaves the
+    // server writing to a dead descriptor, panicking the Axum request task.
+    // "/dev/null" from the start is valid for the process's entire lifetime.
+    child = spawnFn(binary, ["--web-root", webRoot], { detached: true, stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, ...env } });
     const startup = await readStartupLine(child, timeoutMs);
     const target = deepLink ? translateGhDeepLink(deepLink, startup.url) : startup.url;
     await openInRex(rexArgs("gh", target, env), env);
     child.stdout?.destroy();
-    child.stderr?.destroy();
     child.unref();
   } catch (cause) {
     await terminate(child);
