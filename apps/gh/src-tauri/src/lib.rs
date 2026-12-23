@@ -1,4 +1,5 @@
 mod browser;
+pub mod browser_backend;
 mod config;
 mod github;
 mod review_app;
