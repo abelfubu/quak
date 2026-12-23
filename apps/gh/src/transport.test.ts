@@ -73,6 +73,23 @@ describe("gh browser token validation", () => {
     expect(isValidGhToken(`/${VALID_TOKEN.slice(1)}`)).toBe(false);
     expect(isValidGhToken(` ${VALID_TOKEN.slice(1)}`)).toBe(false);
   });
+
+  it("rejects noncanonical encodings whose unused trailing bits are nonzero", () => {
+    // The final character only carries 4 payload bits; atob ignores the
+    // unused low bits, so decode+re-encode must reject nonzero ones.
+    expect(isValidGhToken(`${VALID_TOKEN.slice(0, 42)}B`)).toBe(false);
+    expect(isValidGhToken(`${VALID_TOKEN.slice(0, 42)}_`)).toBe(false);
+    // Canonical final characters (low bits zero) still pass.
+    expect(isValidGhToken(`${VALID_TOKEN.slice(0, 42)}E`)).toBe(true);
+    expect(isValidGhToken(`${VALID_TOKEN.slice(0, 42)}Q`)).toBe(true);
+  });
+
+  it("rejects a noncanonical token before any fetch", () => {
+    const fetchFn = vi.fn();
+    const options = browserOptions(`?token=${VALID_TOKEN.slice(0, 42)}B`, fetchFn);
+    expect(() => createBrowserTransport(options)).toThrow(/token/i);
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
 });
 
 describe("gh browser transport", () => {
@@ -155,6 +172,45 @@ describe("gh browser transport", () => {
     const transport = createBrowserTransport(browserOptions(`?token=${VALID_TOKEN}`, fetchFn));
 
     await expect(transport.getVersion()).rejects.toBe("invalid token");
+  });
+
+  it("accepts canonical tokens at transport creation with no fetch", () => {
+    const fetchFn = vi.fn();
+    expect(() => createBrowserTransport(browserOptions(`?token=${VALID_TOKEN}`, fetchFn))).not.toThrow();
+    expect(() =>
+      createBrowserTransport(browserOptions("?token=AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA", fetchFn)),
+    ).not.toThrow();
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+
+  it("rejects non-boolean ok values as an invalid response", async () => {
+    for (const payload of [{ ok: "true", result: 1 }, { ok: 1 }, { ok: null, result: 1 }]) {
+      const fetchFn = vi.fn(async () => jsonResponse(payload));
+      const transport = createBrowserTransport(browserOptions(`?token=${VALID_TOKEN}`, fetchFn));
+      await expect(transport.invoke("load_review_config")).rejects.toThrow(/invalid response/i);
+    }
+  });
+
+  it("rejects a success envelope missing the result property", async () => {
+    const fetchFn = vi.fn(async () => jsonResponse({ ok: true }));
+    const transport = createBrowserTransport(browserOptions(`?token=${VALID_TOKEN}`, fetchFn));
+    await expect(transport.invoke("load_review_config")).rejects.toThrow(/invalid response/i);
+  });
+
+  it("resolves valid falsy and null results", async () => {
+    for (const result of [false, 0, null, ""]) {
+      const fetchFn = vi.fn(async () => jsonResponse({ ok: true, result }));
+      const transport = createBrowserTransport(browserOptions(`?token=${VALID_TOKEN}`, fetchFn));
+      await expect(transport.invoke("load_review_config")).resolves.toBe(result);
+    }
+  });
+
+  it("rejects malformed error envelopes as an invalid response", async () => {
+    for (const payload of [{ ok: false }, { ok: false, error: 500 }, { ok: false, error: null }]) {
+      const fetchFn = vi.fn(async () => jsonResponse(payload, 400));
+      const transport = createBrowserTransport(browserOptions(`?token=${VALID_TOKEN}`, fetchFn));
+      await expect(transport.invoke("nope")).rejects.toThrow(/invalid response/i);
+    }
   });
 
   it("rejects cleanly on a malformed response body", async () => {

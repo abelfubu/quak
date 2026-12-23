@@ -38,14 +38,26 @@ export function isTauriRuntime(target: unknown): boolean {
   return typeof target === "object" && target !== null && "__TAURI_INTERNALS__" in target;
 }
 
+/** Encodes bytes as canonical unpadded URL-safe base64. */
+function toBase64Url(bytes: Uint8Array): string {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
 /**
  * Validates the per-run token emitted by the loopback server: 32 random bytes
- * encoded as 43 URL-safe base64 characters without padding.
+ * encoded as 43 URL-safe base64 characters without padding. The decoded bytes
+ * are re-encoded and must match exactly, so noncanonical encodings with
+ * nonzero unused trailing bits are rejected even though `atob` ignores them.
  */
 export function isValidGhToken(token: string): boolean {
   if (!/^[A-Za-z0-9-_]{43}$/.test(token)) return false;
   try {
-    return atob(token.replace(/-/g, "+").replace(/_/g, "/")).length === 32;
+    const bytes = Uint8Array.from(atob(token.replace(/-/g, "+").replace(/_/g, "/")), (char) =>
+      char.charCodeAt(0),
+    );
+    return bytes.length === 32 && toBase64Url(bytes) === token;
   } catch {
     return false;
   }
@@ -62,8 +74,18 @@ interface ApiEnvelope {
   error?: unknown;
 }
 
+/**
+ * Strict envelope check: `ok` must be a boolean, a success envelope must
+ * contain a `result` property (JSON cannot encode `undefined`, so a missing
+ * result is malformed), and an error envelope must carry the server error as
+ * a String. Anything else takes the invalid-response error path.
+ */
 function isApiEnvelope(payload: unknown): payload is ApiEnvelope {
-  return typeof payload === "object" && payload !== null && "ok" in payload;
+  if (typeof payload !== "object" || payload === null || !("ok" in payload)) return false;
+  const envelope = payload as Record<string, unknown>;
+  if (typeof envelope.ok !== "boolean") return false;
+  if (envelope.ok) return "result" in envelope;
+  return typeof envelope.error === "string";
 }
 
 /**
@@ -110,7 +132,7 @@ export function createBrowserTransport(options: BrowserTransportOptions = {}): G
     }
     if (!payload.ok) {
       // Match Tauri invoke, which rejects with the plain error message.
-      throw String(payload.error ?? "Unknown quak gh server error");
+      throw String(payload.error);
     }
     if (!response.ok) {
       throw new Error(`The quak gh server request failed (HTTP ${response.status}).`);
