@@ -22,6 +22,51 @@ From the repository root:
 npx pnpm@12.29.0 gh dev
 ```
 
+## Browser delivery / Rex
+
+Inside Rex, `quak gh` does not open the native app. The CLI starts the loopback browser server (`quak-gh-browser`, a release Rust binary that serves the built SolidJS web root), reads its startup line, and opens the returned URL on the Rex client with `rex open`. Outside Rex, `quak gh` keeps the native macOS app behavior.
+
+Build the development pieces from the repository root:
+
+```bash
+pnpm --filter @quak/cli build
+pnpm --filter @quak/gh build
+cargo build --manifest-path apps/gh/src-tauri/Cargo.toml --release --bin quak-gh-browser
+```
+
+Launch inside a Rex terminal:
+
+```bash
+node apps/cli/dist/main.js gh
+node apps/cli/dist/main.js gh "OWNER/REPO#123"
+```
+
+The second form selects the PR through the `repo` and `number` URL parameters. Set `REX_CLIENT` or `QUAK_REX_CLIENT` to target a specific client.
+
+Overrides and security:
+
+- `QUAK_GH_BROWSER_BIN` overrides the server binary. Without it the CLI uses the development release build at `apps/gh/src-tauri/target/release/quak-gh-browser`, then `quak-gh-browser` on `PATH`.
+- `QUAK_GH_WEB_ROOT` overrides the served web root. Without it the CLI requires the built `apps/gh/dist` directory.
+- GitHub data still comes from the authenticated `gh` CLI on the machine that runs the server. No GitHub token is stored.
+- The server binds to `127.0.0.1` only. Every API request needs a per-run random token (URL-safe base64 of 32 random bytes). When a browser sends an `Origin` header, the server requires the exact loopback origin for the bound port.
+- The token travels only in the server startup line and the `rex open` argv. It is never printed, logged, or placed in environment variables.
+- The server process is detached, so the CLI exits while the server keeps running. Packaged asset distribution for installed binaries and idle cleanup are not included.
+
+Real limitation: the web app keeps the token in page memory only and strips it from the visible URL with `history.replaceState`. Reloading the page loses the token. Launch a fresh session through the CLI instead.
+
+### Missing for a native Rex browser block
+
+Rex has no browser block type yet, so this branch opens the client default browser through `rex open`. A native browser block needs:
+
+- A Rex API or block type that creates, focuses, and closes a modern browser surface at a supplied URL, with client targeting.
+- Localhost or port-forward mapping between the Rex client and the server backend and frontend URLs. It must preserve the per-run token auth and satisfy the exact `Origin` checks.
+- Lifecycle ownership. Rex must reuse or stop the server when the block closes. Today the server is a detached process with no owner.
+- The packaged `quak-gh-browser` binary and SolidJS assets in installed distributions. Today only the development build path resolves them.
+- Deep-link and focus behavior for `quak gh owner/repo#N` that reuses one tab and one server instead of accumulating tabs and servers.
+- Modern browser capabilities: ES modules, `SVG`/`foreignObject` for Mermaid, keyboard focus, and a clipboard and external-link policy.
+
+Running terminal-browser in a Rex terminal block is a temporary workaround, not native browser-block integration.
+
 ## Configuration
 
 The suite file is `~/.config/quak/review.yml` (`$XDG_CONFIG_HOME/quak/review.yml` is supported). It is created with `Mine` and `Review` sections on first launch. `config.json` is not imported.

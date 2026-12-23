@@ -113,12 +113,23 @@ The CLI validates IDs and artifacts, limits downloads to 20 MiB, rejects insecur
 
 ## GitHub integration
 
+Installed `quak gh` examples:
+
 ```bash
 quak gh                              # Open the Quak GH inbox
 quak gh owner/repo#123               # Select a PR in Quak GH
 quak review gh owner/repo#123        # Open the PR in Quak Review
 quak review owner/repo#123           # Backwards-compatible alias
 quak review help
+```
+
+Delivery depends on the environment. Inside Rex, `quak gh` starts the loopback browser server (`quak-gh-browser`) and opens its URL on the Rex client with `rex open`; it does not open the native app. Outside Rex, `quak gh` keeps the native macOS app behavior. See [apps/gh/README.md](../gh/README.md) for build commands, overrides, and security details.
+
+From this worktree, launch the Rex browser delivery with Node after building the CLI:
+
+```bash
+node apps/cli/dist/main.js gh
+node apps/cli/dist/main.js gh "OWNER/REPO#123"
 ```
 
 A PR reference must use `owner/repo#number`. The review app loads the PR through the client's authenticated `gh` CLI; opening a review never submits or mutates it.
