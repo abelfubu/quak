@@ -61,7 +61,7 @@ Rex has no browser block type yet, so this branch opens the client default brows
 - A Rex API or block type that creates, focuses, and closes a modern browser surface at a supplied URL, with client targeting.
 - Localhost or port-forward mapping between the Rex client and the server backend and frontend URLs. It must preserve the per-run token auth and satisfy the exact `Origin` checks.
 - Lifecycle ownership. Rex must reuse or stop the server when the block closes. Today the server is a detached process with no owner.
-- The packaged `quak-gh-browser` binary and SolidJS assets in installed distributions. Today only the development build path resolves them.
+- The packaged `quak-gh-browser` binary and SolidJS assets in installed distributions. The current launcher resolves development paths, PATH, or explicit overrides; installed packages do not include these assets yet.
 - Deep-link and focus behavior for `quak gh owner/repo#N` that reuses one tab and one server instead of accumulating tabs and servers.
 - Modern browser capabilities: ES modules, `SVG`/`foreignObject` for Mermaid, keyboard focus, and a clipboard and external-link policy.
 
