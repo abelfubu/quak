@@ -34,13 +34,25 @@ test("renders sanitized GitHub Markdown with Shiki and Mermaid", async ({ page }
   const syntaxColors = await description.locator('pre code span[style*="color"]').evaluateAll((spans) => new Set(spans.map((span) => (span as HTMLElement).style.color)).size);
   expect(syntaxColors).toBeGreaterThan(1);
   await expect(description.locator(".markdown-mermaid svg")).toBeVisible({ timeout: 15000 });
+  const mermaidSvg = description.locator(".markdown-mermaid svg");
+  await mermaidSvg.evaluate((element) => { (window as any).__stableMermaidSvg = element; });
+  await page.waitForTimeout(2500);
+  expect(await mermaidSvg.evaluate((element) => element === (window as any).__stableMermaidSvg)).toBe(true);
   await expect(description.locator(".markdown-mermaid foreignObject").filter({ hasText: "Existing Advisor" })).toBeVisible();
   await expect(description.locator(".markdown-mermaid")).toContainText(/Direct billing\s*selected\?/);
   await expect(description.locator(".markdown-mermaid svg foreignObject")).not.toHaveCount(0);
   const labelFill = await description.locator(".markdown-mermaid foreignObject span").first().evaluate((element) => getComputedStyle(element).color);
   expect(labelFill).not.toBe("transparent");
   expect(labelFill).not.toBe("rgba(0, 0, 0, 0)");
-  expect(labelFill).toBe("rgb(31, 35, 40)");
+  const surfaceTextColor = await page.evaluate(() => {
+    const probe = document.createElement("span");
+    probe.style.color = "var(--on-surface)";
+    document.body.appendChild(probe);
+    const color = getComputedStyle(probe).color;
+    probe.remove();
+    return color;
+  });
+  expect(labelFill).toBe(surfaceTextColor);
   await description.locator(".markdown-mermaid").screenshot({ path: "/tmp/quak-mermaid.png" });
   await expect(description.locator("script, [onerror]")).toHaveCount(0);
   expect(await page.evaluate(() => (window as any).__markdownXss)).toBeUndefined();
@@ -53,7 +65,15 @@ test("renders sanitized GitHub Markdown with Shiki and Mermaid", async ({ page }
   await page.keyboard.press("Meta+,");
   await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Dark", exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  await expect(description.locator(".markdown-mermaid foreignObject span").first()).toHaveCSS("color", "rgb(230, 237, 243)");
+  const darkSurfaceTextColor = await page.evaluate(() => {
+    const probe = document.createElement("span");
+    probe.style.color = "var(--on-surface)";
+    document.body.appendChild(probe);
+    const color = getComputedStyle(probe).color;
+    probe.remove();
+    return color;
+  });
+  await expect(description.locator(".markdown-mermaid foreignObject span").first()).toHaveCSS("color", darkSurfaceTextColor);
   await expect(diffBlock).toHaveClass(/github-dark/);
   await expect(diffBlock.locator("code")).toHaveCSS("font-family", /Geist Mono/);
   await expect(diffBlock.locator("span").first()).toHaveCSS("font-family", /Geist Mono/);

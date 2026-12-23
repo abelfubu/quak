@@ -23,6 +23,8 @@ export function createSyncedAppearance(persistence: AppearancePersistence) {
   let writeQueue: Promise<void> = Promise.resolve();
 
   const apply = (next: AppearanceSettingsValue) => {
+    const current = settings();
+    if (current !== next && current.theme === next.theme && current.colorTheme === next.colorTheme && current.primaryColor === next.primaryColor) return;
     setSettings(next);
     applyAppearance({ appearance: next.theme, theme: next.colorTheme });
     applyAccentColor(next.primaryColor);
