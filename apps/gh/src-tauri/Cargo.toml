@@ -20,7 +20,8 @@ tokio = { version = "1", features = ["macros", "process", "rt-multi-thread"] }
 tauri-plugin-deep-link = "2.6.3"
 axum = "0.8"
 tower = { version = "0.5", features = ["util"] }
-tower-http = { version = "0.6", features = ["fs"] }
+cap-std = "3"
+mime_guess = "2"
 base64 = "0.22"
 subtle = "2"
 getrandom = "0.4"

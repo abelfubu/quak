@@ -6,23 +6,25 @@
 //! on every API request, and enforces an exact Origin match for the bound
 //! loopback address when a browser Origin header is present.
 
+use std::io::Read as _;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use axum::body::Body;
 use axum::extract::{Request, State};
-use axum::http::{header, StatusCode, Uri};
+use axum::http::{header, Method, StatusCode, Uri};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
+use cap_std::ambient_authority;
+use cap_std::fs::Dir as RootDir;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use subtle::ConstantTimeEq;
-use tower::Service as _;
-use tower_http::services::ServeFile;
 
 use crate::browser_backend;
 use crate::github::DetailCache;
@@ -118,11 +120,17 @@ pub fn build_router(state: ServerState, web_root: PathBuf) -> Router {
         .fallback(api_not_found)
         .layer(middleware::from_fn_with_state(state.clone(), auth_api));
 
-    // Canonicalize once so every resolved static target can be checked
-    // against the canonical root; `resolve_web_root` already validated it.
-    let canonical_root = web_root.canonicalize().ok();
+    // Open the web root once as a directory capability. Every static file
+    // is opened through this handle, and cap-std confines each open to the
+    // directory at open time (openat-style resolution beneath the handle,
+    // with symlinks resolved per step inside the tree), so a symlink swapped
+    // in after startup cannot redirect an open outside the root. This is an
+    // opened-handle guarantee, not a canonicalize-then-open pre-check.
+    let root_dir = RootDir::open_ambient_dir(&web_root, ambient_authority())
+        .ok()
+        .map(Arc::new);
     let static_files = tower::service_fn(move |request: Request| {
-        let root = canonical_root.clone();
+        let root = root_dir.clone();
         async move { serve_static(root, request).await }
     });
 
@@ -132,33 +140,136 @@ pub fn build_router(state: ServerState, web_root: PathBuf) -> Router {
         .with_state(state)
 }
 
-/// Outcome of resolving a request path under the canonical web root.
-enum StaticTarget {
-    /// Resolved target is a real path inside the canonical root.
-    Inside(PathBuf),
-    /// Path contains `..` or resolves (through symlinks) outside the root.
-    Outside,
-    /// Nothing exists at the resolved path.
+/// Preallocation cap for the in-memory read of a static file; larger files
+/// still read correctly, the cap only bounds the initial capacity guess.
+const PREALLOC_CAP: u64 = 8 * 1024 * 1024;
+
+/// Result of opening a static target beneath the root capability.
+enum StaticLookup {
+    /// A file was opened and read; carries the bytes and the path used for
+    /// content-type detection.
+    File(Vec<u8>, PathBuf),
+    /// Nothing exists at the requested path (SPA fallback may apply).
     Missing,
+    /// The requested path is a directory without a readable index.html. This
+    /// is a hard 404: the SPA fallback must not mask a broken directory.
+    DirectoryWithoutIndex,
 }
 
-/// Resolves a decoded request path under the canonical web root. Any `..`
-/// segment is rejected outright, and existing paths are canonicalized so a
-/// symlink inside the root cannot expose files or directories outside it.
-fn resolve_static_target(root: &Path, decoded_path: &str) -> StaticTarget {
-    let mut target = root.to_path_buf();
-    for segment in decoded_path.split('/') {
+/// Opens the static target for `rel` beneath the root capability. Directory
+/// requests serve their `index.html` through a sub-capability that is itself
+/// confined beneath the root.
+fn read_beneath(root: &RootDir, rel: &Path) -> StaticLookup {
+    // `open_dir` only succeeds for directories. The returned sub-capability
+    // is still confined beneath the root, so its index.html is too.
+    if let Ok(sub) = root.open_dir(rel) {
+        return match read_file(&sub, Path::new("index.html")) {
+            Some((bytes, mime_path)) => StaticLookup::File(bytes, mime_path),
+            None => StaticLookup::DirectoryWithoutIndex,
+        };
+    }
+    match read_file(root, rel) {
+        Some((bytes, mime_path)) => StaticLookup::File(bytes, mime_path),
+        None => StaticLookup::Missing,
+    }
+}
+
+/// Opens `path` beneath `dir` and reads it fully into memory. cap-std follows
+/// symlinks during the open but guarantees the opened file is inside `dir` at
+/// open time, which is what closes the check-then-open race: there is no
+/// separate path check that a concurrent modification could invalidate.
+fn read_file(dir: &RootDir, path: &Path) -> Option<(Vec<u8>, PathBuf)> {
+    let file = dir.open(path).ok()?;
+    let metadata = file.metadata().ok()?;
+    if !metadata.is_file() {
+        return None;
+    }
+    let mut bytes = Vec::with_capacity(metadata.len().min(PREALLOC_CAP) as usize);
+    let mut file = file;
+    file.read_to_end(&mut bytes).ok()?;
+    Some((bytes, path.to_path_buf()))
+}
+
+/// Serves a static file opened beneath the root capability. There is no
+/// canonicalize/check step before the open: containment is guaranteed by the
+/// capability open itself. Symlinks that escape the root fail the open and
+/// get a plain 404, as do missed file-like paths; extensionless browser
+/// routes get the SPA `index.html` fallback, opened the same safe way.
+async fn serve_static(
+    root: Option<Arc<RootDir>>,
+    request: Request,
+) -> Result<Response, std::convert::Infallible> {
+    let Some(root) = root else {
+        return Ok(StatusCode::NOT_FOUND.into_response());
+    };
+    let decoded = percent_decode_path(request.uri().path());
+    let mut rel = PathBuf::new();
+    for segment in decoded.split('/') {
         match segment {
             "" | "." => continue,
-            ".." => return StaticTarget::Outside,
-            segment => target.push(segment),
+            // `..` is rejected outright; cap-std would also confine it, but
+            // explicit rejection keeps traversal attempts cheap and obvious.
+            ".." => return Ok(StatusCode::NOT_FOUND.into_response()),
+            segment => rel.push(segment),
         }
     }
-    match target.canonicalize() {
-        Ok(canonical) if canonical.starts_with(root) => StaticTarget::Inside(canonical),
-        Ok(_) => StaticTarget::Outside,
-        Err(_) => StaticTarget::Missing,
-    }
+    let head_only = request.method() == Method::HEAD;
+    let serve_method = matches!(request.method(), &Method::GET | &Method::HEAD);
+
+    let found = tokio::task::spawn_blocking({
+        let root = root.clone();
+        let rel = rel.clone();
+        move || read_beneath(&root, &rel)
+    })
+    .await
+    // A join failure means the blocking task panicked or was cancelled; treat
+    // it as an unreadable target rather than leaking an internal error.
+    .unwrap_or(StaticLookup::Missing);
+
+    let (bytes, mime_path) = match found {
+        StaticLookup::File(bytes, mime_path) if serve_method => (bytes, mime_path),
+        StaticLookup::File(_, _) => return Ok(StatusCode::METHOD_NOT_ALLOWED.into_response()),
+        // A directory without an index is a plain 404 for every method; it
+        // must not fall through to the SPA fallback.
+        StaticLookup::DirectoryWithoutIndex => return Ok(StatusCode::NOT_FOUND.into_response()),
+        StaticLookup::Missing => {
+            // SPA fallback serves index.html only for extensionless browser
+            // routes; missed files get a plain 404 instead of the index page.
+            if Path::new(&decoded).extension().is_some() {
+                return Ok(StatusCode::NOT_FOUND.into_response());
+            }
+            // The fallback index is opened through the same capability, so a
+            // symlink swapped in after startup cannot escape the root.
+            let index =
+                tokio::task::spawn_blocking(move || read_file(&root, Path::new("index.html")))
+                    .await
+                    .unwrap_or(None);
+            match index {
+                Some((bytes, mime_path)) if serve_method => (bytes, mime_path),
+                Some((_, _)) => return Ok(StatusCode::METHOD_NOT_ALLOWED.into_response()),
+                None => return Ok(StatusCode::NOT_FOUND.into_response()),
+            }
+        }
+    };
+
+    Ok(file_response(&bytes, &mime_path, head_only))
+}
+
+/// Builds the response for an already-open, already-read static file. HEAD
+/// returns the same headers with an empty body.
+fn file_response(bytes: &[u8], mime_path: &Path, head_only: bool) -> Response {
+    let mime = mime_guess::from_path(mime_path).first_or_octet_stream();
+    let body = if head_only {
+        Body::empty()
+    } else {
+        Body::from(bytes.to_vec())
+    };
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, mime.as_ref())
+        .header(header::CONTENT_LENGTH, bytes.len().to_string())
+        .body(body)
+        .expect("static response is always buildable")
 }
 
 /// Percent-decodes a raw URI path into a filesystem-style path string.
@@ -180,65 +291,6 @@ fn percent_decode_path(path: &str) -> String {
         i += 1;
     }
     String::from_utf8_lossy(&out).into_owned()
-}
-
-/// Serves the static file for a request, keeping every resolved target inside
-/// the canonical web root. Symlinks that escape the root get a plain 404, as
-/// do missed file-like paths; extensionless browser routes get the SPA
-/// `index.html` fallback.
-async fn serve_static(
-    root: Option<PathBuf>,
-    request: Request,
-) -> Result<Response, std::convert::Infallible> {
-    let Some(root) = root else {
-        return Ok(StatusCode::NOT_FOUND.into_response());
-    };
-    let decoded = percent_decode_path(request.uri().path());
-    match resolve_static_target(&root, &decoded) {
-        StaticTarget::Outside => Ok(StatusCode::NOT_FOUND.into_response()),
-        StaticTarget::Missing => {
-            // SPA fallback serves index.html only for extensionless browser
-            // routes; missed files get a plain 404 instead of the index page.
-            if Path::new(&decoded).extension().is_some() {
-                return Ok(StatusCode::NOT_FOUND.into_response());
-            }
-            // SPA fallback resolves index.html per request through the same
-            // containment check so a symlink swapped in after startup cannot
-            // expose a file outside the canonical root.
-            match resolve_static_target(&root, "index.html") {
-                StaticTarget::Inside(index) if index.is_file() => {
-                    serve_resolved_file(index, request).await
-                }
-                _ => Ok(StatusCode::NOT_FOUND.into_response()),
-            }
-        }
-        StaticTarget::Inside(resolved) if resolved.is_dir() => {
-            // Directory request: serve its index.html when that index is a
-            // real file contained in the root (a symlinked index escaping
-            // the root is rejected like any other escape).
-            match resolved.join("index.html").canonicalize() {
-                Ok(dir_index) if dir_index.starts_with(&root) && dir_index.is_file() => {
-                    serve_resolved_file(dir_index, request).await
-                }
-                _ => Ok(StatusCode::NOT_FOUND.into_response()),
-            }
-        }
-        StaticTarget::Inside(resolved) => serve_resolved_file(resolved, request).await,
-    }
-}
-
-/// Streams a resolved file through `ServeFile` for content type and range
-/// support. The path was already verified to be inside the canonical root.
-async fn serve_resolved_file(
-    path: PathBuf,
-    request: Request,
-) -> Result<Response, std::convert::Infallible> {
-    let mut serve = ServeFile::new(path);
-    match serve.call(request).await {
-        Ok(response) => Ok(response.map(axum::body::Body::new)),
-        // ServeFile cannot fail to build a response.
-        Err(never) => match never {},
-    }
 }
 
 #[derive(Debug, Serialize)]
@@ -412,7 +464,7 @@ mod tests {
         path: &str,
         origin: Option<&str>,
         body: Option<String>,
-    ) -> (StatusCode, String, Option<String>) {
+    ) -> (StatusCode, String, Option<String>, Option<String>) {
         let mut builder = Request::builder()
             .method(method)
             .uri(path)
@@ -435,6 +487,11 @@ mod tests {
             .get(header::CONTENT_TYPE)
             .and_then(|value| value.to_str().ok())
             .map(str::to_string);
+        let content_length = response
+            .headers()
+            .get(header::CONTENT_LENGTH)
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_string);
         let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
             .await
             .unwrap();
@@ -442,6 +499,7 @@ mod tests {
             status,
             String::from_utf8_lossy(&bytes).into_owned(),
             content_type,
+            content_length,
         )
     }
 
@@ -526,12 +584,12 @@ mod tests {
         let (state, token) = test_state(9);
         let router = build_router(state, web_root(&[("index.html", "<html></html>")]));
 
-        let (status, body, _) = call(&router, "GET", "/api/v1/version", None, None).await;
+        let (status, body, _, _) = call(&router, "GET", "/api/v1/version", None, None).await;
         assert_eq!(status, StatusCode::UNAUTHORIZED);
         let parsed: Value = serde_json::from_str(&body).unwrap();
         assert_eq!(parsed["ok"], Value::Bool(false));
 
-        let (status, body, _) = call(
+        let (status, body, _, _) = call(
             &router,
             "GET",
             &format!("/api/v1/version?token={token}"),
@@ -555,16 +613,16 @@ mod tests {
         let url = format!("/api/v1/invoke?token={token}");
 
         let body = serde_json::json!({ "command": "plugin:app|version", "args": null }).to_string();
-        let (status, text, _) = call(&router, "POST", &url, None, Some(body.clone())).await;
+        let (status, text, _, _) = call(&router, "POST", &url, None, Some(body.clone())).await;
         assert_eq!(status, StatusCode::OK);
         let parsed: Value = serde_json::from_str(&text).unwrap();
         assert_eq!(parsed["ok"], Value::Bool(true));
 
         // Missing and wrong tokens fail, wrong token with valid shape too.
-        let (status, _, _) =
+        let (status, _, _, _) =
             call(&router, "POST", "/api/v1/invoke", None, Some(body.clone())).await;
         assert_eq!(status, StatusCode::UNAUTHORIZED);
-        let (status, text, _) = call(
+        let (status, text, _, _) = call(
             &router,
             "POST",
             "/api/v1/invoke?token=wrongtoken",
@@ -579,7 +637,7 @@ mod tests {
         // Unknown command keeps the dispatcher error shape.
         let body =
             serde_json::json!({ "command": "search_prs; DROP TABLE", "args": null }).to_string();
-        let (status, text, _) = call(&router, "POST", &url, None, Some(body)).await;
+        let (status, text, _, _) = call(&router, "POST", &url, None, Some(body)).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
         let parsed: Value = serde_json::from_str(&text).unwrap();
         assert_eq!(parsed["ok"], Value::Bool(false));
@@ -589,7 +647,7 @@ mod tests {
             .contains("Unknown command"));
 
         // Malformed JSON is a clean 400, not a panic.
-        let (status, text, _) = call(&router, "POST", &url, None, Some("{".to_string())).await;
+        let (status, text, _, _) = call(&router, "POST", &url, None, Some("{".to_string())).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
         let parsed: Value = serde_json::from_str(&text).unwrap();
         assert_eq!(parsed["ok"], Value::Bool(false));
@@ -603,10 +661,10 @@ mod tests {
         let url = format!("/api/v1/version?token={token}");
 
         // Missing Origin is allowed for local non-browser clients.
-        let (status, _, _) = call(&router, "GET", &url, None, None).await;
+        let (status, _, _, _) = call(&router, "GET", &url, None, None).await;
         assert_eq!(status, StatusCode::OK);
 
-        let (status, _, _) = call(&router, "GET", &url, Some(&allowed_origin(port)), None).await;
+        let (status, _, _, _) = call(&router, "GET", &url, Some(&allowed_origin(port)), None).await;
         assert_eq!(status, StatusCode::OK);
 
         for bad in [
@@ -615,7 +673,7 @@ mod tests {
             "https://127.0.0.1:41321".to_string(),
             "http://evil.example".to_string(),
         ] {
-            let (status, body, _) = call(&router, "GET", &url, Some(&bad), None).await;
+            let (status, body, _, _) = call(&router, "GET", &url, Some(&bad), None).await;
             assert_eq!(status, StatusCode::FORBIDDEN, "origin {bad}");
             let parsed: Value = serde_json::from_str(&body).unwrap();
             assert_eq!(parsed["ok"], Value::Bool(false));
@@ -632,19 +690,19 @@ mod tests {
         let (state, _) = test_state(9);
         let router = build_router(state, root.clone());
 
-        let (status, body, content_type) = call(&router, "GET", "/", None, None).await;
+        let (status, body, content_type, _) = call(&router, "GET", "/", None, None).await;
         assert_eq!(status, StatusCode::OK);
         assert!(body.contains("index"));
         assert_eq!(content_type.as_deref(), Some("text/html"));
 
-        let (_, _, content_type) = call(&router, "GET", "/app.js", None, None).await;
+        let (_, _, content_type, _) = call(&router, "GET", "/app.js", None, None).await;
         assert_eq!(content_type.as_deref(), Some("text/javascript"));
 
-        let (_, _, content_type) = call(&router, "GET", "/style.css", None, None).await;
+        let (_, _, content_type, _) = call(&router, "GET", "/style.css", None, None).await;
         assert_eq!(content_type.as_deref(), Some("text/css"));
 
         // Browser route falls back to index.html.
-        let (status, body, content_type) =
+        let (status, body, content_type, _) =
             call(&router, "GET", "/some/browser/route", None, None).await;
         assert_eq!(status, StatusCode::OK);
         assert!(body.contains("index"));
@@ -662,20 +720,20 @@ mod tests {
 
         for path in ["/api", "/api/v1/nope", "/api/v2/foo"] {
             // Missing token is a 401 on every API path, including unknown ones.
-            let (status, body, _) = call(&router, "GET", path, None, None).await;
+            let (status, body, _, _) = call(&router, "GET", path, None, None).await;
             assert_eq!(status, StatusCode::UNAUTHORIZED, "path {path}");
             let parsed: Value = serde_json::from_str(&body).unwrap();
             assert_eq!(parsed["ok"], Value::Bool(false));
 
             // Wrong token is also a 401.
-            let (status, body, _) =
+            let (status, body, _, _) =
                 call(&router, "GET", &format!("{path}?token=wrong"), None, None).await;
             assert_eq!(status, StatusCode::UNAUTHORIZED, "path {path}");
             let parsed: Value = serde_json::from_str(&body).unwrap();
             assert_eq!(parsed["ok"], Value::Bool(false));
 
             // Valid token plus a mismatched Origin is a 403.
-            let (status, _, _) = call(
+            let (status, _, _, _) = call(
                 &router,
                 "GET",
                 &format!("{path}?token={token}"),
@@ -686,7 +744,7 @@ mod tests {
             assert_eq!(status, StatusCode::FORBIDDEN, "path {path}");
 
             // Valid token gets a JSON 404 that never contains the SPA index.
-            let (status, body, content_type) = call(
+            let (status, body, content_type, _) = call(
                 &router,
                 "GET",
                 &format!("{path}?token={token}"),
@@ -704,7 +762,7 @@ mod tests {
         }
 
         // Unrelated paths such as /apiary keep the SPA fallback behavior.
-        let (status, body, _) = call(&router, "GET", "/apiary", None, None).await;
+        let (status, body, _, _) = call(&router, "GET", "/apiary", None, None).await;
         assert_eq!(status, StatusCode::OK);
         assert!(body.contains("index"));
 
@@ -718,12 +776,13 @@ mod tests {
         let router = build_router(state, root.clone());
 
         // Raw percent-encoded traversal; the resolver must reject or contain it.
-        let (status, body, _) =
+        let (status, body, _, _) =
             call(&router, "GET", "/..%2f..%2f..%2fCargo.toml", None, None).await;
         assert_ne!(status, StatusCode::OK);
         assert!(!body.contains("[package]"));
 
-        let (status, body, _) = call(&router, "GET", "/%2e%2e/%2e%2e/Cargo.toml", None, None).await;
+        let (status, body, _, _) =
+            call(&router, "GET", "/%2e%2e/%2e%2e/Cargo.toml", None, None).await;
         assert_ne!(status, StatusCode::OK);
         assert!(!body.contains("[package]"));
 
@@ -765,17 +824,30 @@ mod tests {
             "/leakdir/../secret.txt",
             "/%6ceak.txt",
         ] {
-            let (status, body, _) = call(&router, "GET", path, None, None).await;
+            let (status, body, _, _) = call(&router, "GET", path, None, None).await;
             assert_eq!(status, StatusCode::NOT_FOUND, "path {path}");
             assert!(!body.contains("TOP SECRET"), "path {path}");
         }
 
-        // A symlink that stays inside the root keeps working.
+        // A relative symlink that stays inside the root keeps working: the
+        // capability open follows it and still guarantees containment.
         std::fs::write(root.join("asset.txt"), "visible asset").unwrap();
-        symlink(root.join("asset.txt"), root.join("asset-link.txt")).unwrap();
-        let (status, body, _) = call(&router, "GET", "/asset-link.txt", None, None).await;
+        symlink("asset.txt", root.join("asset-link.txt")).unwrap();
+        let (status, body, _, _) = call(&router, "GET", "/asset-link.txt", None, None).await;
         assert_eq!(status, StatusCode::OK);
         assert!(body.contains("visible asset"));
+
+        // An absolute symlink is rejected even when its target is inside the
+        // root: cap-std cannot guarantee containment for absolute targets, so
+        // the open fails closed with a 404 instead of serving the file.
+        symlink(
+            root.join("asset.txt").canonicalize().unwrap(),
+            root.join("abs-link.txt"),
+        )
+        .unwrap();
+        let (status, body, _, _) = call(&router, "GET", "/abs-link.txt", None, None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert!(!body.contains("visible asset"));
 
         std::fs::remove_dir_all(base).ok();
     }
@@ -810,7 +882,7 @@ mod tests {
         let (state, _) = test_state(9);
         let router = build_router(state, root.clone());
         for path in ["/", "/some/browser/route", "/%2e%2e/missing"] {
-            let (status, body, _) = call(&router, "GET", path, None, None).await;
+            let (status, body, _, _) = call(&router, "GET", path, None, None).await;
             assert_eq!(status, StatusCode::NOT_FOUND, "path {path}");
             assert!(!body.contains("TOP SECRET"), "path {path}");
         }
@@ -821,13 +893,131 @@ mod tests {
         std::fs::write(root.join("index.html"), "<html>legit</html>").unwrap();
         let (state, _) = test_state(9);
         let router = build_router(state, root.clone());
-        let (status, body, _) = call(&router, "GET", "/browser/route", None, None).await;
+        let (status, body, _, _) = call(&router, "GET", "/browser/route", None, None).await;
         assert_eq!(status, StatusCode::OK);
         assert!(body.contains("legit"));
         symlink_force(outside.join("secret.txt"), root.join("index.html"));
-        let (status, body, _) = call(&router, "GET", "/other/route", None, None).await;
+        let (status, body, _, _) = call(&router, "GET", "/other/route", None, None).await;
         assert_eq!(status, StatusCode::NOT_FOUND);
         assert!(!body.contains("TOP SECRET"));
+
+        std::fs::remove_dir_all(base).ok();
+    }
+
+    #[tokio::test]
+    async fn head_returns_headers_without_body() {
+        let root = web_root(&[
+            ("index.html", "<html>index</html>"),
+            ("app.js", "console.log(1)"),
+        ]);
+        let (state, _) = test_state(9);
+        let router = build_router(state, root.clone());
+
+        // HEAD on a real file: same status, content type, and content length
+        // as GET, but an empty body.
+        let (get_status, _, get_type, get_len) = call(&router, "GET", "/app.js", None, None).await;
+        assert_eq!(get_status, StatusCode::OK);
+        assert_eq!(get_type.as_deref(), Some("text/javascript"));
+        let (status, body, content_type, content_length) =
+            call(&router, "HEAD", "/app.js", None, None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(body.is_empty());
+        assert_eq!(content_type, get_type);
+        assert_eq!(content_length, get_len);
+        assert_eq!(content_length.as_deref(), Some("14"));
+
+        // HEAD on the SPA fallback also returns headers with an empty body.
+        let (status, body, content_type, content_length) =
+            call(&router, "HEAD", "/browser/route", None, None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(content_type.as_deref(), Some("text/html"));
+        assert_eq!(content_length.as_deref(), Some("18"));
+        assert!(body.is_empty());
+
+        std::fs::remove_dir_all(root).ok();
+    }
+
+    #[tokio::test]
+    async fn non_get_head_methods_on_existing_static_file_are_rejected() {
+        let root = web_root(&[
+            ("index.html", "<html>index</html>"),
+            ("app.js", "console.log(1)"),
+        ]);
+        let (state, _) = test_state(9);
+        let router = build_router(state, root.clone());
+
+        for method in ["POST", "PUT", "DELETE"] {
+            let (status, _, _, _) = call(&router, method, "/app.js", None, None).await;
+            assert_eq!(status, StatusCode::METHOD_NOT_ALLOWED, "method {method}");
+        }
+        // Missing paths still get a plain 404 regardless of the method.
+        let (status, _, _, _) = call(&router, "POST", "/missing.js", None, None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+
+        std::fs::remove_dir_all(root).ok();
+    }
+
+    /// Deterministic swap-race test: a router built while the web root is
+    /// valid must not serve an outside target when an in-root file or a
+    /// directory index is replaced with an escaping symlink after startup.
+    /// With the capability-based open this holds by construction; the test
+    /// pins the behavior against regressions to a check-then-open flow.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn swapped_in_symlinks_after_startup_cannot_serve_outside_targets() {
+        use std::os::unix::fs::symlink;
+
+        let base = std::env::temp_dir().join(format!(
+            "quak-gh-swap-{}-{}",
+            std::process::id(),
+            generate_token()
+        ));
+        let root = base.join("root");
+        let outside = base.join("outside");
+        std::fs::create_dir_all(root.join("sub")).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(root.join("index.html"), "<html>legit</html>").unwrap();
+        std::fs::write(root.join("asset.txt"), "visible asset").unwrap();
+        std::fs::write(
+            root.join("sub").join("index.html"),
+            "<html>sub index</html>",
+        )
+        .unwrap();
+        std::fs::write(outside.join("secret.txt"), "TOP SECRET SWAPPED").unwrap();
+
+        let (state, _) = test_state(9);
+        let router = build_router(state, root.clone());
+
+        // Baseline: everything serves normally before the swap.
+        for path in ["/asset.txt", "/sub", "/"] {
+            let (status, _, _, _) = call(&router, "GET", path, None, None).await;
+            assert_eq!(status, StatusCode::OK, "path {path}");
+        }
+
+        // Swap 1: a served file becomes a symlink to an outside secret.
+        std::fs::remove_file(root.join("asset.txt")).unwrap();
+        symlink(outside.join("secret.txt"), root.join("asset.txt")).unwrap();
+        // Swap 2: a directory index becomes a symlink to an outside secret.
+        std::fs::remove_file(root.join("sub").join("index.html")).unwrap();
+        symlink(
+            outside.join("secret.txt"),
+            root.join("sub").join("index.html"),
+        )
+        .unwrap();
+
+        for path in ["/asset.txt", "/sub", "/sub/index.html"] {
+            let (status, body, _, _) = call(&router, "GET", path, None, None).await;
+            assert_eq!(status, StatusCode::NOT_FOUND, "path {path}");
+            assert!(!body.contains("TOP SECRET"), "path {path}");
+        }
+
+        // The untouched index and the extensionless SPA fallback still work.
+        let (status, body, _, _) = call(&router, "GET", "/", None, None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(body.contains("legit"));
+        let (status, body, _, _) = call(&router, "GET", "/other/route", None, None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(body.contains("legit"));
 
         std::fs::remove_dir_all(base).ok();
     }
