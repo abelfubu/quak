@@ -2,13 +2,18 @@ import { describe, expect, it } from "vitest";
 import {
   applyPendingEdits,
   buildDeleteSql,
+  buildInsertSql,
   buildTransactionSql,
+  initialInsertValues,
   parseCellInput,
   pendingEditId,
   upsertPendingEdit,
+  upsertPendingInsertValue,
   type PendingDelete,
   type PendingEdit,
+  type PendingInsert,
 } from "./edits";
+import type { ColumnInfo } from "./sql";
 
 const base: Omit<PendingEdit, "id"> = {
   connId: "local",
@@ -49,11 +54,14 @@ describe("pending edits", () => {
   it("parses typed values and rejects invalid input", () => {
     expect(parseCellInput("42", "int4")).toBe(42);
     expect(parseCellInput("9007199254740993", "int8")).toBe("9007199254740993");
+  expect(parseCellInput("9007199254740993.123456789", "numeric")).toBe("9007199254740993.123456789");
+  expect(parseCellInput("1.25e10", "decimal")).toBe("1.25e10");
     expect(parseCellInput("true", "bool")).toBe(true);
     expect(parseCellInput('{"paid":true}', "jsonb")).toEqual({ paid: true });
     expect(parseCellInput("NULL", "text")).toBeNull();
     expect(parseCellInput("", "text")).toBe("");
-    expect(() => parseCellInput("1.5", "int4")).toThrow("Invalid int4");
+    expect(() => parseCellInput("", "numeric")).toThrow("Invalid numeric");
+  expect(() => parseCellInput("1.5", "int4")).toThrow("Invalid int4");
     expect(() => parseCellInput("1.5", "int8")).toThrow("Invalid int8");
     expect(() => parseCellInput("yes", "bool")).toThrow("Boolean");
     expect(() => parseCellInput("{", "json")).toThrow("Invalid JSON");
@@ -83,5 +91,23 @@ describe("pending edits", () => {
     expect(sql).toContain('UPDATE "public"."orders"');
     expect(sql).toContain('DELETE FROM "public"."orderItems"');
     expect(sql).toMatch(/^BEGIN;[\s\S]*COMMIT;$/);
+  });
+
+  it("stages inserts without database defaults, generated columns, or duplicated keys", () => {
+    const columns: ColumnInfo[] = [
+      { name: "id", dataType: "int8", nullable: false, default: "nextval('users_id_seq')", isPk: true, isFk: false },
+      { name: "name", dataType: "text", nullable: false, default: null, isPk: false, isFk: false },
+      { name: "slug", dataType: "text", nullable: false, default: null, isPk: false, isFk: false, isGenerated: true },
+    ];
+    expect(initialInsertValues(columns)).toEqual([{ column: "name", dataType: "text", value: null }]);
+    expect(initialInsertValues(columns, ["1", "alice", "alice-slug"])).toEqual([{ column: "name", dataType: "text", value: "alice" }]);
+  });
+
+  it("updates draft values and previews INSERT RETURNING with database defaults", () => {
+    const insert: PendingInsert = { id: "insert-1", connId: "local", schema: "public", table: "orderItems", values: [] };
+    const updated = upsertPendingInsertValue(insert, { column: "orderId", dataType: "int8", value: "9007199254740993" });
+    expect(buildInsertSql(updated)).toBe('INSERT INTO "public"."orderItems" ("orderId")\n  VALUES (\'9007199254740993\') RETURNING *;');
+    expect(buildInsertSql(insert)).toContain("DEFAULT VALUES RETURNING *");
+    expect(buildTransactionSql([], [], [updated])).toContain("INSERT INTO");
   });
 });

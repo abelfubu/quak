@@ -214,8 +214,10 @@ Use `?` in normal mode for the complete, current shortcut list. Shortcuts are co
 | `j` / `k` | Navigate results, saved queries, schema, and previews. |
 | `h` / `l` | Navigate grid columns. |
 | `i` | Edit the selected table cell. |
-| `dd` | Stage deletion of the selected table row. |
-| `c` | Review pending cell edits and row deletions. |
+| `a` | Add an editable draft row. |
+| `Shift+A` | Duplicate the selected row without keys, defaults, or generated values. |
+| `dd` | Stage deletion of the selected table row; discard a selected draft. |
+| `c` | Review pending cell edits, row insertions, and row deletions. |
 | `Shift+D` | Show table DDL; row deletion uses `dd`. |
 | `p` | Toggle the row preview. |
 | `m` | Move the selected saved query between this connection and global. |
@@ -228,7 +230,7 @@ Use `?` in normal mode for the complete, current shortcut list. Shortcuts are co
 
 ## Editing and query safety
 
-Table edits and row deletions remain local until you review and apply them. `dd` stages a deletion; it never deletes immediately. The backend uses the original primary-key value, preserves PostgreSQL value types, requires exactly one affected row per change, and applies updates and deletions in one transaction.
+Table edits, row insertions, and row deletions remain local until you review and apply them. `a` stages a new row; `Shift+A` duplicates the active row without primary keys, database defaults, or generated columns. Draft rows stay editable in the grid. `dd` stages a deletion or discards a selected draft; it never deletes immediately. The backend uses original primary-key values for updates and deletes, preserves PostgreSQL value types, requires exactly one affected row per update/delete, uses `INSERT … RETURNING *` for new rows, and applies all changes in one transaction.
 
 `EXPLAIN ANALYZE` runs write statements inside a transaction that is rolled back. Read-only intent is not a substitute for database permissions. Use a PostgreSQL role with only the required privileges, especially for production connections.
 

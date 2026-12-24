@@ -15,6 +15,7 @@ export interface QueryColumn {
   name: string;
   dataType: string;
   isPk?: boolean;
+  isGenerated?: boolean;
 }
 
 /** Matches ColumnInfo in src-tauri/src/db/mod.rs. */
@@ -23,6 +24,7 @@ export interface ColumnInfo extends QueryColumn {
   default: string | null;
   isPk: boolean;
   isFk: boolean;
+  isGenerated?: boolean;
 }
 
 /** Matches QueryResult in src-tauri/src/db/mod.rs. */

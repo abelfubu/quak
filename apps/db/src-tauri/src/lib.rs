@@ -5,7 +5,7 @@ pub mod suite_config;
 
 use db::{
     CellEdit, ColumnInfo, ConnectionConfig, ConstraintInfo, DatabaseDriver, IndexInfo, QueryResult,
-    RowDelete, SchemaInfo, TableInfo, create_driver,
+    RowDelete, RowInsert, SchemaInfo, TableInfo, create_driver,
 };
 pub use db::{QueryOptions, QueryRequest, QueryService};
 use std::collections::HashMap;
@@ -182,11 +182,16 @@ async fn apply_edits(
     id: String,
     edits: Vec<CellEdit>,
     deletions: Option<Vec<RowDelete>>,
+    inserts: Option<Vec<RowInsert>>,
 ) -> Result<u64, String> {
     Ok(state
         .driver(&id)
         .await?
-        .apply_edits(&edits, deletions.as_deref().unwrap_or(&[]))
+        .apply_edits(
+            &edits,
+            deletions.as_deref().unwrap_or(&[]),
+            inserts.as_deref().unwrap_or(&[]),
+        )
         .await?)
 }
 

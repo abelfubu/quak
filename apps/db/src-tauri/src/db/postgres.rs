@@ -7,7 +7,8 @@ use std::time::{Duration, Instant};
 
 use super::{
     CellEdit, ColumnInfo, ColumnMeta, ConnectionConfig, ConstraintInfo, DatabaseDriver, DbError,
-    IndexInfo, QueryOptions, QueryResult, RowDelete, SchemaInfo, SslMode, TableInfo, TableKind,
+    IndexInfo, QueryOptions, QueryResult, RowDelete, RowInsert, SchemaInfo, SslMode, TableInfo,
+    TableKind,
 };
 
 pub struct PostgresDriver {
@@ -153,6 +154,32 @@ fn cell_to_json(row: &PgRow, index: usize) -> Result<serde_json::Value, DbError>
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn insert_sql(insert: &RowInsert) -> Result<String, DbError> {
+    let table = format!(
+        "{}.{}",
+        quote_ident(&insert.schema),
+        quote_ident(&insert.table)
+    );
+    if insert.values.is_empty() {
+        return Ok(format!("INSERT INTO {table} DEFAULT VALUES RETURNING *"));
+    }
+    let columns = insert
+        .values
+        .iter()
+        .map(|value| quote_ident(&value.column))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let values = insert
+        .values
+        .iter()
+        .map(|value| json_to_sql_literal(&value.value, &value.data_type))
+        .collect::<Result<Vec<_>, _>>()?
+        .join(", ");
+    Ok(format!(
+        "INSERT INTO {table} ({columns}) VALUES ({values}) RETURNING *"
+    ))
 }
 
 /// Encode a JSON edit value as a SQL literal.
@@ -367,7 +394,8 @@ impl DatabaseDriver for PostgresDriver {
                               AND a.attnum = ANY(i.indkey)) AS is_pk, \
                     EXISTS (SELECT 1 FROM pg_constraint con \
                             WHERE con.conrelid = a.attrelid AND con.contype = 'f' \
-                              AND a.attnum = ANY(con.conkey)) AS is_fk \
+                              AND a.attnum = ANY(con.conkey)) AS is_fk, \
+                    (a.attgenerated <> '' OR a.attidentity <> '') AS is_generated \
              FROM pg_attribute a \
              JOIN pg_class c ON c.oid = a.attrelid \
              JOIN pg_namespace n ON n.oid = c.relnamespace \
@@ -391,6 +419,7 @@ impl DatabaseDriver for PostgresDriver {
                 default: r.get("default"),
                 is_pk: r.get("is_pk"),
                 is_fk: r.get("is_fk"),
+                is_generated: r.get("is_generated"),
             })
             .collect())
     }
@@ -526,6 +555,7 @@ impl DatabaseDriver for PostgresDriver {
         &self,
         edits: &[CellEdit],
         deletions: &[RowDelete],
+        insertions: &[RowInsert],
     ) -> Result<u64, DbError> {
         if self.read_only {
             return Err(DbError::Query(
@@ -583,6 +613,14 @@ impl DatabaseDriver for PostgresDriver {
                     result.rows_affected()
                 )));
             }
+            affected += 1;
+        }
+
+        for insertion in insertions {
+            sqlx::query(&insert_sql(insertion)?)
+                .fetch_one(&mut *tx)
+                .await
+                .map_err(|e| DbError::Query(e.to_string()))?;
             affected += 1;
         }
 
@@ -648,6 +686,32 @@ mod tests {
         assert_eq!(quote_ident("odd\"table"), "\"odd\"\"table\"");
     }
 
+    #[test]
+    fn inserts_quote_values_and_support_database_defaults() {
+        let insert = RowInsert {
+            schema: "public".into(),
+            table: "odd\"table".into(),
+            values: vec![crate::db::InsertValue {
+                column: "customer's".into(),
+                data_type: "text".into(),
+                value: serde_json::json!(" customer's "),
+            }],
+        };
+        assert_eq!(
+            insert_sql(&insert).unwrap(),
+            "INSERT INTO \"public\".\"odd\"\"table\" (\"customer's\") VALUES (' customer''s ') RETURNING *"
+        );
+        assert_eq!(
+            insert_sql(&RowInsert {
+                schema: "public".into(),
+                table: "users".into(),
+                values: vec![]
+            })
+            .unwrap(),
+            "INSERT INTO \"public\".\"users\" DEFAULT VALUES RETURNING *"
+        );
+    }
+
     #[tokio::test]
     async fn pending_edits_are_atomic_and_preserve_large_keys() {
         let driver = PostgresDriver::connect(&test_config())
@@ -660,7 +724,7 @@ mod tests {
             .await
             .expect("clean old test table");
         sqlx::query(&format!(
-            "CREATE TABLE public.{quoted} (id BIGINT PRIMARY KEY, note TEXT, payload JSON)"
+            "CREATE TABLE public.{quoted} (id BIGINT PRIMARY KEY, note TEXT DEFAULT 'default note', payload JSON)"
         ))
         .execute(&driver.pool)
         .await
@@ -701,6 +765,7 @@ mod tests {
                     serde_json::json!("changed"),
                 )],
                 &[delete(999)],
+                &[],
             )
             .await
             .expect_err("stale key must fail");
@@ -742,6 +807,7 @@ mod tests {
                     edit(2, "payload", "json", serde_json::json!("paid")),
                 ],
                 &[],
+                &[],
             )
             .await
             .expect("commit valid edits");
@@ -762,7 +828,7 @@ mod tests {
         .await
         .expect("seed third row");
         let error = driver
-            .apply_edits(&[], &[delete(3), delete(999)])
+            .apply_edits(&[], &[delete(3), delete(999)], &[])
             .await
             .expect_err("stale delete key must fail");
         assert!(error.to_string().contains("expected exactly 1"));
@@ -779,7 +845,7 @@ mod tests {
 
         // A valid deletion must remove exactly one row.
         let affected = driver
-            .apply_edits(&[], &[delete(2), delete(3)])
+            .apply_edits(&[], &[delete(2), delete(3)], &[])
             .await
             .expect("commit valid deletions");
         assert_eq!(affected, 2);
@@ -790,6 +856,30 @@ mod tests {
         .await
         .expect("count deleted rows");
         assert_eq!(count, 0);
+
+        let affected = driver
+            .apply_edits(
+                &[],
+                &[],
+                &[RowInsert {
+                    schema: "public".into(),
+                    table: table.clone(),
+                    values: vec![crate::db::InsertValue {
+                        column: "id".into(),
+                        data_type: "int8".into(),
+                        value: serde_json::json!(4),
+                    }],
+                }],
+            )
+            .await
+            .expect("insert with database defaults");
+        assert_eq!(affected, 1);
+        let note: String =
+            sqlx::query_scalar(&format!("SELECT note FROM public.{quoted} WHERE id = 4"))
+                .fetch_one(&driver.pool)
+                .await
+                .expect("read inserted default");
+        assert_eq!(note, "default note");
 
         let result = driver
             .run_query(

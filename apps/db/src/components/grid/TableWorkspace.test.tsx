@@ -62,7 +62,7 @@ beforeEach(() => {
     if (command === "run_query") return result;
     if (command === "list_columns") {
       return [
-        { name: "id", dataType: "int8", nullable: false, default: null, isPk: true, isFk: false },
+        { name: "id", dataType: "int8", nullable: false, default: "nextval('users_id_seq')", isPk: true, isFk: false },
         { name: "name", dataType: "text", nullable: true, default: null, isPk: false, isFk: false },
       ];
     }
@@ -119,6 +119,7 @@ describe("table editing workflow", () => {
     await waitFor(() => expect(screen.getByText("0 changes")).not.toBeNull());
     expect(invoke).toHaveBeenCalledWith("apply_edits", {
       id: "local",
+      inserts: [],
       deletions: [],
       edits: [
         {
@@ -133,6 +134,25 @@ describe("table editing workflow", () => {
       ],
     });
     expect(screen.getByRole("region", { name: "Pending edits review" })).not.toBeNull();
+  });
+
+  it("edits draft rows on tables without a primary key", async () => {
+    vi.mocked(invoke).mockImplementation(async (command) => {
+      if (command === "load_connection_config") return { path: "test-config.yml", connections: [] };
+      if (command === "run_query") return { columns: [{ name: "name", dataType: "text" }], rows: [], rowCount: 0, durationMs: 1, truncated: false };
+      if (command === "list_columns") return [{ name: "name", dataType: "text", nullable: true, default: null, isPk: false, isFk: false }];
+      throw new Error(`Unexpected command: ${command}`);
+    });
+    renderWorkspace();
+    await screen.findByText("No rows");
+    fireEvent.click(screen.getByRole("button", { name: /Add row/ }));
+    const grid = await screen.findByRole("grid");
+    fireEvent.focusIn(grid);
+    fireEvent.keyDown(grid, { key: "i" });
+    const editor = await screen.findByRole("textbox", { name: "Edit name" });
+    fireEvent.input(editor, { target: { value: "without key" } });
+    fireEvent.keyDown(editor, { key: "Enter" });
+    expect(screen.getByText("without key")).not.toBeNull();
   });
 
   it("copies the active row as TSV and JSON with yy and yj", async () => {
@@ -152,6 +172,39 @@ describe("table editing workflow", () => {
         JSON.stringify({ id: "9007199254740993", name: "alice" }, null, 2),
       ),
     );
+  });
+
+  it("stages editable added and duplicated rows and commits inserts", async () => {
+    renderWorkspace();
+    const grid = await screen.findByRole("grid");
+    await screen.findByText("alice");
+    await waitFor(() => expect(grid.getAttribute("aria-readonly")).toBe("false"));
+
+    fireEvent.focusIn(grid);
+    fireEvent.keyDown(grid, { key: "A", shiftKey: true });
+    expect(screen.getAllByText("alice")).toHaveLength(2);
+    expect(screen.getByText("DEFAULT")).not.toBeNull();
+    fireEvent.keyDown(grid, { key: "i" });
+    const duplicateEditor = await screen.findByDisplayValue("alice");
+    fireEvent.input(duplicateEditor, { target: { value: "alice copy" } });
+    fireEvent.keyDown(duplicateEditor, { key: "Enter" });
+
+    fireEvent.keyDown(grid, { key: "a" });
+    expect(screen.getAllByText("DEFAULT")).toHaveLength(2);
+    expect(screen.getByText("2 pending changes")).not.toBeNull();
+    fireEvent.keyDown(grid, { key: "c" });
+    await screen.findByRole("region", { name: "Pending edits review" });
+    expect(screen.getAllByText("ROW INSERT")).toHaveLength(2);
+    expect(document.querySelector(".edits-sql-body")?.textContent).toContain("RETURNING *");
+    expect(document.querySelector(".edits-sql-body")?.textContent).toContain("'alice copy'");
+
+    fireEvent.click(screen.getByRole("button", { name: /Commit all/ }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("apply_edits", expect.objectContaining({
+      inserts: [
+        { schema: "public", table: "users", values: [{ column: "name", dataType: "text", value: "alice copy" }] },
+        { schema: "public", table: "users", values: [{ column: "name", dataType: "text", value: null }] },
+      ],
+    })));
   });
 
   it("keeps staged edits when commit fails", async () => {

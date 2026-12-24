@@ -103,6 +103,19 @@
   white-space: nowrap;
 }
 
+.data-grid-row-inserted .data-grid-cell {
+  background: color-mix(in srgb, var(--primary) 6%, var(--surface-container-lowest));
+}
+
+.data-grid-row-inserted .data-grid-row-number {
+  color: var(--primary);
+}
+
+.data-grid-cell-default {
+  color: var(--on-surface-variant);
+  font-style: italic;
+}
+
 .data-grid-cell-null {
   color: var(--outline);
   font-style: italic;

@@ -5,8 +5,11 @@ import {
   pendingEditId,
   sameCell,
   upsertPendingEdit,
+  upsertPendingInsertValue,
   type PendingDelete,
   type PendingEdit,
+  type PendingInsert,
+  type PendingInsertValue,
 } from "../lib/edits";
 
 export interface TableRef {
@@ -18,6 +21,7 @@ export interface TableRef {
 function createEditsStore() {
   const [state, setState] = createStore<PendingEdit[]>([]);
   const [deletions, setDeletions] = createStore<PendingDelete[]>([]);
+  const [insertions, setInsertions] = createStore<PendingInsert[]>([]);
 
   return {
     state,
@@ -36,6 +40,19 @@ function createEditsStore() {
       setState((edits) => upsertPendingEdit([...edits], input));
       return pendingEditId(input);
     },
+    insertionsForTable(ref: TableRef): PendingInsert[] {
+      return insertions.filter(
+        (input) => input.connId === ref.connId && input.schema === ref.schema && input.table === ref.table,
+      );
+    },
+    stageInsert(input: Omit<PendingInsert, "id">) {
+      const id = crypto.randomUUID();
+      setInsertions((current) => [...current, { ...input, id }]);
+      return id;
+    },
+    stageInsertValue(id: string, input: PendingInsertValue) {
+      setInsertions((current) => current.map((insert) => insert.id === id ? upsertPendingInsertValue(insert, input) : insert));
+    },
     stageDelete(input: Omit<PendingDelete, "id">) {
       const id = pendingDeleteId(input);
       setState((current) => current.filter((edit) => !(
@@ -48,16 +65,22 @@ function createEditsStore() {
     discard(id: string) {
       setState((edits) => edits.filter((edit) => edit.id !== id));
       setDeletions((current) => current.filter((item) => item.id !== id));
+      setInsertions((current) => current.filter((item) => item.id !== id));
     },
-    discardMany(ids: string[]) {
-      const removed = new Set(ids);
-      setState((edits) => edits.filter((edit) => !removed.has(edit.id)));
-      setDeletions((current) => current.filter((item) => !removed.has(item.id)));
+    discardCommitted(inputs: Array<PendingEdit | PendingDelete | PendingInsert>) {
+      const submitted = new Map(inputs.map((input) => [input.id, JSON.stringify(input)]));
+      const unchanged = (item: PendingEdit | PendingDelete | PendingInsert) => submitted.get(item.id) !== JSON.stringify(item);
+      setState((current) => current.filter(unchanged));
+      setDeletions((current) => current.filter(unchanged));
+      setInsertions((current) => current.filter(unchanged));
     },
     discardTable(ref: TableRef) {
       const ids = new Set(this.forTable(ref).map((edit) => edit.id));
       setState((edits) => edits.filter((edit) => !ids.has(edit.id)));
       setDeletions((current) => current.filter((item) => !(
+        item.connId === ref.connId && item.schema === ref.schema && item.table === ref.table
+      )));
+      setInsertions((current) => current.filter((item) => !(
         item.connId === ref.connId && item.schema === ref.schema && item.table === ref.table
       )));
     },

@@ -126,6 +126,7 @@ pub struct ColumnInfo {
     pub default: Option<String>,
     pub is_pk: bool,
     pub is_fk: bool,
+    pub is_generated: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -169,6 +170,24 @@ pub struct RowDelete {
     pub table: String,
     pub pk_column: String,
     pub pk_value: serde_json::Value,
+}
+
+/// One value supplied by a staged row insertion. Omitted columns use defaults.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InsertValue {
+    pub column: String,
+    pub data_type: String,
+    pub value: serde_json::Value,
+}
+
+/// One staged row insertion from the pending-edits store.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RowInsert {
+    pub schema: String,
+    pub table: String,
+    pub values: Vec<InsertValue>,
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -271,12 +290,12 @@ pub trait DatabaseDriver: Send + Sync {
     /// EXPLAIN (FORMAT JSON), optionally ANALYZE. Returns the raw plan JSON.
     async fn explain(&self, sql: &str, analyze: bool) -> Result<serde_json::Value, DbError>;
 
-    /// Apply staged cell edits and row deletions as one transaction
-    /// (BEGIN/COMMIT, rollback on any failure). Each update/delete must
-    /// affect exactly 1 row. Returns total rows affected.
+    /// Apply staged cell edits, row deletions, and row insertions as one
+    /// transaction. Inserts return database-generated values.
     async fn apply_edits(
         &self,
         edits: &[CellEdit],
         deletions: &[RowDelete],
+        insertions: &[RowInsert],
     ) -> Result<u64, DbError>;
 }

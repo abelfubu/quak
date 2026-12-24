@@ -12,7 +12,9 @@ export interface DataGridProps {
   editable?: boolean;
   onActive: (row: number, col: number) => void;
   modifiedCells?: Set<string>;
+  defaultCells?: Set<string>;
   deletedRows?: Set<number>;
+  insertedRows?: Set<number>;
   editing?: boolean;
   editValue?: string;
   onEditStart?: () => void;
@@ -126,6 +128,7 @@ export function DataGrid(props: DataGridProps) {
                 class={cx(
                   rowIndex() === props.activeRow && "data-grid-row-active",
                   props.deletedRows?.has(rowIndex()) && "data-grid-row-deleted",
+                  props.insertedRows?.has(rowIndex()) && "data-grid-row-inserted",
                 )}
                 aria-selected={rowIndex() === props.activeRow}
               >
@@ -138,13 +141,15 @@ export function DataGrid(props: DataGridProps) {
                   {(_column, colIndex) => {
                     const index = colIndex();
                     const value = row[index] ?? null;
-                    const formatted = formatCell(value);
+                    const isDefault = props.defaultCells?.has(`${rowIndex()}:${index}`) ?? false;
+                    const formatted = isDefault ? "DEFAULT" : formatCell(value);
                     return (
                       <td
                         data-cell={`${rowIndex()}:${index}`}
                         class={cx(
                           "data-grid-cell",
-                          value === null && "data-grid-cell-null",
+                          value === null && !isDefault && "data-grid-cell-null",
+                          isDefault && "data-grid-cell-default",
                           props.modifiedCells?.has(`${rowIndex()}:${index}`) && "data-grid-cell-modified",
                         )}
                         tabIndex={-1}

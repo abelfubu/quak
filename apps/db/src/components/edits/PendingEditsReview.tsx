@@ -31,18 +31,20 @@ export function PendingEditsReview(props: PendingEditsReviewProps) {
   const ref = () => ({ connId: props.connId, schema: props.schema, table: props.table });
   const batch = createMemo(() => edits.forTable(ref()));
   const deletions = createMemo(() => edits.deletionsForTable(ref()));
+  const insertions = createMemo(() => edits.insertionsForTable(ref()));
   const changes = createMemo(() => [
     ...batch().map((edit) => ({ ...edit, kind: "update" as const })),
     ...deletions().map((input) => ({ ...input, kind: "delete" as const })),
+    ...insertions().map((input) => ({ ...input, kind: "insert" as const })),
   ]);
-  const sql = createMemo(() => buildTransactionSql(batch(), deletions()));
-  const rowsAffected = createMemo(() => new Set(changes().map((change) => JSON.stringify(change.pkValue))).size);
+  const sql = createMemo(() => buildTransactionSql(batch(), deletions(), insertions()));
+  const rowsAffected = createMemo(() => insertions().length + new Set(changes().filter((change) => change.kind !== "insert").map((change) => JSON.stringify(change.pkValue))).size);
 
   function discardActive() {
     const change = changes()[activeIndex()];
     if (!change) return;
     edits.discard(change.id);
-    const label = change.kind === "delete" ? "row deletion" : `${change.table}.${change.column}`;
+    const label = change.kind === "delete" ? "row deletion" : change.kind === "insert" ? "new row" : `${change.table}.${change.column}`;
     toast.success(`Discarded ${label}`);
     setFeedback(`Discarded ${label}`);
     if (!changes().length) {
@@ -65,12 +67,19 @@ export function PendingEditsReview(props: PendingEditsReviewProps) {
   async function commitAll() {
     const pending = batch();
     const pendingDeletes = deletions();
-    const totalChanges = changes().length;
-    if ((!pending.length && !pendingDeletes.length) || committing()) return;
+    const pendingInserts = insertions();
+    const submitted = [...pending, ...pendingDeletes, ...pendingInserts];
+    const totalChanges = submitted.length;
+    if ((!pending.length && !pendingDeletes.length && !pendingInserts.length) || committing()) return;
     setCommitting(true);
     try {
       await invoke<number>("apply_edits", {
         id: props.connId,
+        inserts: pendingInserts.map((input) => ({
+          schema: input.schema,
+          table: input.table,
+          values: input.values,
+        })),
         deletions: pendingDeletes.map((input) => ({
         schema: input.schema,
         table: input.table,
@@ -87,11 +96,13 @@ export function PendingEditsReview(props: PendingEditsReviewProps) {
           value: edit.value,
         })),
       });
-      edits.discardMany(changes().map((change) => change.id));
+      edits.discardCommitted(submitted);
       for (const tab of ws.state.tabs) {
         const table = tab.tableRef;
         if (tab.kind === "table" && table && table.connId === props.connId && table.schema === props.schema && table.table === props.table) {
-          ws.markDirty(tab.id, false);
+          ws.markDirty(tab.id, Boolean(
+            edits.forTable(table).length + edits.deletionsForTable(table).length + edits.insertionsForTable(table).length,
+          ));
         }
       }
       setFeedback(`Committed ${totalChanges} changes`);
@@ -162,7 +173,7 @@ export function PendingEditsReview(props: PendingEditsReviewProps) {
           <dl>
             <div><dt>Isolation</dt><dd>READ COMMITTED</dd></div>
             <div><dt>Rows affected</dt><dd class="edits-accent">{rowsAffected()} rows</dd></div>
-            <div><dt>Safety</dt><dd>PK-scoped</dd></div>
+            <div><dt>Safety</dt><dd>Transactional</dd></div>
           </dl>
         </div>
       </aside>
@@ -205,12 +216,12 @@ export function PendingEditsReview(props: PendingEditsReviewProps) {
                       onClick={() => setActiveIndex(index())}
                     >
                       <td class="edits-index">{index() + 1}</td>
-                      <td>{edit.pkColumn} = {formatCell(edit.pkValue)}</td>
+                      <td>{edit.kind === "insert" ? "NEW ROW" : `${edit.pkColumn} = ${formatCell(edit.pkValue)}`}</td>
                       <td class="edits-accent">
-                        {edit.kind === "delete" ? <Badge variant="error">ROW DELETE</Badge> : <>{edit.column}<span class="edits-column-type">{edit.dataType}</span></>}
+                        {edit.kind === "delete" ? <Badge variant="error">ROW DELETE</Badge> : edit.kind === "insert" ? <Badge variant="success">ROW INSERT</Badge> : <>{edit.column}<span class="edits-column-type">{edit.dataType}</span></>}
                       </td>
-                      <td class="edits-previous">{edit.kind === "delete" ? "Entire row" : formatCell(edit.original)}</td>
-                      <td class="edits-new">{edit.kind === "delete" ? "DELETE" : formatCell(edit.value)}</td>
+                      <td class="edits-previous">{edit.kind === "delete" ? "Entire row" : edit.kind === "insert" ? "—" : formatCell(edit.original)}</td>
+                      <td class="edits-new">{edit.kind === "delete" ? "DELETE" : edit.kind === "insert" ? edit.values.map((value) => `${value.column}=${formatCell(value.value)}`).join(", ") || "DEFAULT VALUES" : formatCell(edit.value)}</td>
                     </tr>
                   )}
                 </For>

@@ -14,6 +14,7 @@ import {
 } from "../../lib/sql";
 import {
   applyPendingEdits,
+  initialInsertValues,
   parseCellInput,
   sameCell,
 } from "../../lib/edits";
@@ -46,6 +47,7 @@ export function TableWorkspace(props: TableWorkspaceProps) {
   const connections = useConnections();
   const dialect = () => getDialect(connections.find(props.connId)?.config.engine);
   const [result, setResult] = createSignal<QueryResult>();
+  const [columnInfo, setColumnInfo] = createSignal<ColumnInfo[]>([]);
   const [filter, setFilter] = createSignal("");
   const [loading, setLoading] = createSignal(true);
   const [error, setError] = createSignal<string | null>(null);
@@ -77,7 +79,8 @@ export function TableWorkspace(props: TableWorkspaceProps) {
   const tableRef = () => ({ connId: props.connId, schema: props.schema, table: props.table });
   const tableEdits = createMemo(() => edits.forTable(tableRef()));
   const tableDeletions = createMemo(() => edits.deletionsForTable(tableRef()));
-  const pendingCount = () => tableEdits().length + tableDeletions().length;
+  const tableInsertions = createMemo(() => edits.insertionsForTable(tableRef()));
+  const pendingCount = () => tableEdits().length + tableDeletions().length + tableInsertions().length;
   const tableEditable = createMemo(() => {
     const data = result();
     const connection = connections.state.connections.find((item) => item.config.id === props.connId);
@@ -87,9 +90,16 @@ export function TableWorkspace(props: TableWorkspaceProps) {
       data.columns.filter((column) => column.isPk).length === 1,
     );
   });
+  const canInsert = createMemo(() => Boolean(
+    result() && !connections.state.connections.find((item) => item.config.id === props.connId)?.config.readOnly,
+  ));
   const displayRows = createMemo(() => {
     const data = result();
-    return data ? applyPendingEdits(data.rows, data.columns, tableEdits()) : [];
+    if (!data) return [];
+    const existing = applyPendingEdits(data.rows, data.columns, tableEdits());
+    return [...existing, ...tableInsertions().map((insert) => data.columns.map((column) =>
+      insert.values.find((value) => value.column === column.name)?.value ?? null,
+    ))];
   });
   const modifiedCells = createMemo(() => {
     const data = result();
@@ -103,6 +113,26 @@ export function TableWorkspace(props: TableWorkspaceProps) {
     }
     return modified;
   });
+  const insertedRows = createMemo(() => {
+    const count = result()?.rows.length ?? 0;
+    return new Set(tableInsertions().map((_, index) => count + index));
+  });
+  const defaultCells = createMemo(() => {
+    const data = result();
+    const cells = new Set<string>();
+    if (!data) return cells;
+    tableInsertions().forEach((insert, rowIndex) => {
+      data.columns.forEach((column, colIndex) => {
+        if (!insert.values.some((value) => value.column === column.name)) cells.add(`${data.rows.length + rowIndex}:${colIndex}`);
+      });
+    });
+    return cells;
+  });
+  const activeInsert = () => {
+    const data = result();
+    if (!data) return undefined;
+    return tableInsertions()[activeRow() - data.rows.length];
+  };
   const deletedRows = createMemo(() => {
     const data = result();
     const deleted = new Set<number>();
@@ -145,9 +175,14 @@ export function TableWorkspace(props: TableWorkspaceProps) {
       ]);
       if (current !== request) return;
       const primaryKeys = new Map(columnInfo.map((column) => [column.name, column.isPk]));
+      setColumnInfo(columnInfo);
       setResult({
         ...data,
-        columns: data.columns.map((column) => ({ ...column, isPk: primaryKeys.get(column.name) ?? false })),
+        columns: data.columns.map((column) => ({
+          ...column,
+          isPk: primaryKeys.get(column.name) ?? false,
+          isGenerated: columnInfo.find((info) => info.name === column.name)?.isGenerated ?? false,
+        })),
       });
       setActiveRow(0);
       setActiveCol(0);
@@ -167,13 +202,13 @@ export function TableWorkspace(props: TableWorkspaceProps) {
 
   function move(rowDelta: number, colDelta: number) {
     const data = result();
-    if (!data || data.rows.length === 0 || data.columns.length === 0) return;
-    setActiveRow((row) => Math.max(0, Math.min(data.rows.length - 1, row + rowDelta)));
+    if (!data || displayRows().length === 0 || data.columns.length === 0) return;
+    setActiveRow((row) => Math.max(0, Math.min(displayRows().length - 1, row + rowDelta)));
     setActiveCol((col) => Math.max(0, Math.min(data.columns.length - 1, col + colDelta)));
   }
 
   function jump(row: number) {
-    const count = result()?.rows.length ?? 0;
+    const count = displayRows().length;
     if (count) setActiveRow(Math.max(0, Math.min(count - 1, row)));
   }
 
@@ -189,6 +224,18 @@ export function TableWorkspace(props: TableWorkspaceProps) {
     const connection = connections.state.connections.find((item) => item.config.id === props.connId);
     if (connection?.config.readOnly) {
       toast.error("Connection is read-only");
+      return;
+    }
+    const pendingInsert = activeInsert();
+    if (pendingInsert) {
+      if (column.isGenerated) {
+        toast.error("Generated columns use database values");
+        return;
+      }
+      const existing = pendingInsert.values.find((value) => value.column === column.name);
+      setEditOriginal(existing?.value ?? null);
+      setDraft(existing && existing.value !== null ? formatCell(existing.value) : "");
+      setEditing(true);
       return;
     }
     const primaryKeys = data.columns.filter((candidate) => candidate.isPk);
@@ -216,11 +263,19 @@ export function TableWorkspace(props: TableWorkspaceProps) {
     const column = data?.columns[activeCol()];
     const row = activeValues();
     if (!data || !column || !row) return;
-    const primaryKey = data.columns.find((candidate) => candidate.isPk);
-    if (!primaryKey) return;
-    const pkIndex = data.columns.findIndex((candidate) => candidate.name === primaryKey.name);
     try {
       const value = parseCellInput(draft(), column.dataType);
+      const pendingInsert = activeInsert();
+      if (pendingInsert) {
+        edits.stageInsertValue(pendingInsert.id, { column: column.name, dataType: column.dataType, value });
+        setEditing(false);
+        ws.setStatus({ feedback: `Updated new row ${column.name}` });
+        queueMicrotask(() => gridEl?.focus());
+        return;
+      }
+      const primaryKey = data.columns.find((candidate) => candidate.isPk);
+      if (!primaryKey) return;
+      const pkIndex = data.columns.findIndex((candidate) => candidate.name === primaryKey.name);
       edits.stage({
         connId: props.connId,
         schema: props.schema,
@@ -246,7 +301,37 @@ export function TableWorkspace(props: TableWorkspaceProps) {
     queueMicrotask(() => gridEl?.focus());
   }
 
+  function addRow(duplicate = false) {
+    const data = result();
+    if (!data) return;
+    if (!canInsert()) {
+      toast.error("Connection is read-only");
+      return;
+    }
+    const source = duplicate ? activeValues() : undefined;
+    if (duplicate && !source) return;
+    const id = edits.stageInsert({
+      connId: props.connId,
+      schema: props.schema,
+      table: props.table,
+      values: initialInsertValues(columnInfo(), source),
+    });
+    setEditing(false);
+    setActiveRow(data.rows.length + tableInsertions().findIndex((insert) => insert.id === id));
+    const firstValue = columnInfo().find((column) => !column.isGenerated && column.default === null && (!duplicate || !column.isPk));
+    setActiveCol(Math.max(0, data.columns.findIndex((column) => column.name === firstValue?.name)));
+    ws.setStatus({ feedback: `${duplicate ? "Duplicated" : "New"} row staged · c to review` });
+  }
+
   function stageDelete() {
+    const pendingInsert = activeInsert();
+    if (pendingInsert) {
+      edits.discard(pendingInsert.id);
+      setEditing(false);
+      setActiveRow((row) => Math.max(0, row - 1));
+      ws.setStatus({ feedback: "New row discarded" });
+      return;
+    }
     const data = result();
     const row = data?.rows[activeRow()];
     if (!data || !row) return;
@@ -355,7 +440,7 @@ export function TableWorkspace(props: TableWorkspaceProps) {
     if (data) {
       ws.setStatus({
         feedback: `${data.rowCount} row${data.rowCount === 1 ? "" : "s"} · ${data.durationMs.toFixed(1)} ms${data.truncated ? ` · first ${preferences.state.rowLimit}` : ""}`,
-        position: `${data.rows.length ? `Row ${activeRow() + 1}/${data.rows.length} · Col ${activeCol() + 1}/${data.columns.length}` : "No rows"}${pendingCount() ? ` · ${pendingCount()} pending` : ""}`,
+        position: `${displayRows().length ? `Row ${activeRow() + 1}/${displayRows().length} · Col ${activeCol() + 1}/${data.columns.length}` : "No rows"}${pendingCount() ? ` · ${pendingCount()} pending` : ""}`,
       });
     }
   });
@@ -369,6 +454,8 @@ export function TableWorkspace(props: TableWorkspaceProps) {
     { id: "grid.last", title: "Last row", group: "Grid", keys: "G", scope: "grid", run: () => jump(Number.MAX_SAFE_INTEGER) },
     { id: "grid.edit", title: "Edit cell", group: "Grid", keys: "i", scope: "grid", run: beginEdit },
     { id: "grid.edit-enter", title: "Edit cell (Enter)", group: "Grid", keys: "Enter", scope: "grid", hint: false, run: beginEdit },
+    { id: "grid.add-row", title: "Add row", group: "Grid", keys: "a", scope: "grid", run: () => addRow() },
+    { id: "grid.duplicate-row", title: "Duplicate row", group: "Grid", keys: "Shift+A", scope: "grid", run: () => addRow(true) },
     { id: "grid.review", title: "Review pending edits", group: "Grid", keys: "c", scope: "grid", run: openReview },
     { id: "grid.copy-cell", title: "Copy cell", group: "Grid", keys: "yc", scope: "grid", hint: true, run: copyCell },
     { id: "grid.copy", title: "Copy row", group: "Grid", keys: "yy", scope: "grid", run: copyRow },
@@ -446,6 +533,8 @@ export function TableWorkspace(props: TableWorkspaceProps) {
       </form>
 
       <div class="table-grid-toolbar">
+        <Button variant="ghost" size="sm" onClick={() => addRow()} disabled={!canInsert()}>Add row <Kbd keys="a" /></Button>
+        <Button variant="ghost" size="sm" onClick={() => addRow(true)} disabled={!canInsert() || !activeValues()}>Duplicate row <Kbd keys="Shift+A" /></Button>
         <Button variant="ghost" size="sm" onClick={copyCell}>Copy cell <Kbd keys="yc" /></Button>
         <Button variant="ghost" size="sm" onClick={copyRow}>Copy row <Kbd keys="yy" /></Button>
         <Button variant="ghost" size="sm" onClick={copyJson}>Copy as JSON <Kbd keys="yj" /></Button>
@@ -479,7 +568,7 @@ export function TableWorkspace(props: TableWorkspaceProps) {
       >
         {(data) => (
           <Show
-            when={data().rows.length > 0}
+            when={displayRows().length > 0}
             fallback={<EmptyState icon="table" title="No rows" description="The query returned no matching rows." />}
           >
             <DataGrid
@@ -488,11 +577,13 @@ export function TableWorkspace(props: TableWorkspaceProps) {
               rows={displayRows()}
               activeRow={activeRow()}
               activeCol={activeCol()}
-              editable={tableEditable()}
+              editable={tableEditable() || tableInsertions().length > 0}
               relativeRows={preferences.state.relativeRows}
               escapeCancels={preferences.state.escapeCancels}
               modifiedCells={modifiedCells()}
+              defaultCells={defaultCells()}
               deletedRows={deletedRows()}
+              insertedRows={insertedRows()}
               editing={editing()}
               editValue={draft()}
               onEditStart={beginEdit}

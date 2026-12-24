@@ -37,6 +37,7 @@ export interface ColumnInfo {
   default: string | null;
   isPk: boolean;
   isFk: boolean;
+  isGenerated?: boolean;
 }
 
 /** Matches TableInfo in src-tauri/src/db/mod.rs. */

@@ -235,7 +235,7 @@ export async function installBackendMock(
           case "get_ddl":
             return args.table === "users" ? fixture.usersDdl : "";
           case "apply_edits":
- return ((args.edits as unknown[] | undefined) ?? []).length + ((args.deletions as unknown[] | undefined) ?? []).length;
+            return ((args.edits as unknown[] | undefined) ?? []).length + ((args.deletions as unknown[] | undefined) ?? []).length + ((args.inserts as unknown[] | undefined) ?? []).length;
 case "explain":
             if (args.analyze !== true) throw new Error("E2E expected EXPLAIN ANALYZE");
             return fixture.plan;

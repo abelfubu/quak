@@ -2,6 +2,7 @@ import {
   formatCell,
   quoteIdentifier,
   type CellValue,
+  type ColumnInfo,
   type QueryColumn,
 } from "./sql";
 
@@ -16,6 +17,20 @@ export interface PendingEdit {
   dataType: string;
   original: CellValue;
   value: CellValue;
+}
+
+export interface PendingInsertValue {
+  column: string;
+  dataType: string;
+  value: CellValue;
+}
+
+export interface PendingInsert {
+  id: string;
+  connId: string;
+  schema: string;
+  table: string;
+  values: PendingInsertValue[];
 }
 
 export interface PendingDelete {
@@ -44,6 +59,21 @@ export function pendingEditId(edit: Omit<PendingEdit, "id">): string {
 
 export function pendingDeleteId(input: Omit<PendingDelete, "id">): string {
   return JSON.stringify(["delete", input.connId, input.schema, input.table, input.pkColumn, input.pkValue]);
+}
+
+/** Values sent by INSERT; omitted columns let the database apply defaults. */
+export function initialInsertValues(columns: ColumnInfo[], source?: CellValue[]): PendingInsertValue[] {
+  return columns.flatMap((column, index) => {
+    if (column.isGenerated || column.default !== null || (source && column.isPk)) return [];
+    return [{ column: column.name, dataType: column.dataType, value: source?.[index] ?? null }];
+  });
+}
+
+export function upsertPendingInsertValue(insert: PendingInsert, input: PendingInsertValue): PendingInsert {
+  const exists = insert.values.some((value) => value.column === input.column);
+  return { ...insert, values: exists
+    ? insert.values.map((value) => value.column === input.column ? input : value)
+    : [...insert.values, input] };
 }
 
 /** Stage, update, or remove an edit when it returns to the original value. */
@@ -86,7 +116,12 @@ export function parseCellInput(input: string, dataType: string): CellValue {
     if (!input.trim() || !Number.isSafeInteger(value)) throw new Error(`Invalid ${type} value`);
     return value;
   }
-  if (["float4", "float8", "numeric", "decimal", "real", "double precision"].includes(type)) {
+  if (["numeric", "decimal"].includes(type)) {
+    const value = input.trim();
+    if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(value)) throw new Error(`Invalid ${type} value`);
+    return value;
+  }
+  if (["float4", "float8", "real", "double precision"].includes(type)) {
     const value = Number(input);
     if (!input.trim() || !Number.isFinite(value)) throw new Error(`Invalid ${type} value`);
     return value;
@@ -130,9 +165,17 @@ export function buildDeleteSql(input: PendingDelete): string {
   return `DELETE FROM ${quoteIdentifier(input.schema)}.${quoteIdentifier(input.table)}\n  WHERE ${quoteIdentifier(input.pkColumn)} = ${sqlLiteral(input.pkValue)};`;
 }
 
-export function buildTransactionSql(edits: PendingEdit[], deletions: PendingDelete[] = []): string {
-  if (!edits.length && !deletions.length) return "-- All changes committed or discarded";
-  const statements = [...edits.map(buildUpdateSql), ...deletions.map(buildDeleteSql)];
+export function buildInsertSql(input: PendingInsert): string {
+  const table = `${quoteIdentifier(input.schema)}.${quoteIdentifier(input.table)}`;
+  if (!input.values.length) return `INSERT INTO ${table}\n  DEFAULT VALUES RETURNING *;`;
+  const columns = input.values.map((value) => quoteIdentifier(value.column)).join(", ");
+  const values = input.values.map((value) => sqlLiteral(value.value, value.dataType)).join(", ");
+  return `INSERT INTO ${table} (${columns})\n  VALUES (${values}) RETURNING *;`;
+}
+
+export function buildTransactionSql(edits: PendingEdit[], deletions: PendingDelete[] = [], insertions: PendingInsert[] = []): string {
+  if (!edits.length && !deletions.length && !insertions.length) return "-- All changes committed or discarded";
+  const statements = [...edits.map(buildUpdateSql), ...deletions.map(buildDeleteSql), ...insertions.map(buildInsertSql)];
   return `BEGIN;\n\n${statements.join("\n\n")}\n\nCOMMIT;`;
 }
 
