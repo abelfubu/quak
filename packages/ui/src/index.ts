@@ -21,7 +21,7 @@ import "./MultiSelectDialog.css";
 export { MarkdownRenderer, type MarkdownRendererProps } from "./MarkdownRenderer";
 export { AppearanceSettings, type AppearanceSettingsValue } from "./AppearanceSettings";
 export { createSyncedAppearance, type AppearancePersistence } from "./createSyncedAppearance";
-export { applyAppearance, applyAccentColor, resolveAppearance, systemAppearance, colorThemeLabel, COLOR_THEMES, isColorTheme, type Appearance, type ResolvedAppearance, type ColorTheme, type SuiteAppearance } from "./appearance";
+export { applyAppearance, applyAccentColor, accentColorsFor, withAppearanceDefaults, resolveAppearance, systemAppearance, colorThemeLabel, COLOR_THEMES, DEFAULT_ACCENT_COLORS, isColorTheme, type Appearance, type ResolvedAppearance, type ColorTheme, type SuiteAppearance, type AccentColors, type AccentColorPreference } from "./appearance";
 export { quakBuildInfo, type QuakBuildInfo } from "./build-info";
 
 export { highlightCode } from "./shiki";

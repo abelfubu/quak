@@ -8,26 +8,33 @@ test("settings persist shared appearance and GitHub theme through global.yml com
   await expect(page.getByTestId("quak-build-info")).toContainText("development");
   await expect(dialog.getByRole("button", { name: "System", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(dialog.getByRole("combobox", { name: "Theme" })).toContainText("GitHub");
-  await expect(dialog.getByLabel("Accent color", { exact: true })).toBeVisible();
+  await expect(dialog.getByLabel("Light accent color", { exact: true })).toHaveValue("#000000");
+  await expect(dialog.getByLabel("Dark accent color", { exact: true })).toHaveValue("#ffffff");
   await expect(page.locator("html")).toHaveAttribute("data-color-theme", "github");
 
-  await dialog.getByLabel("Accent color", { exact: true }).evaluate((input: HTMLInputElement) => {
+  await dialog.getByLabel("Light accent color", { exact: true }).evaluate((input: HTMLInputElement) => {
     input.value = "#3b82f6";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await dialog.getByLabel("Dark accent color", { exact: true }).evaluate((input: HTMLInputElement) => {
+    input.value = "#f8fafc";
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
   await expect.poll(async () => (await invokeCalls(page, "save_appearance_settings")).length).toBeGreaterThan(0);
   expect((await invokeCalls(page, "save_appearance_settings")).at(-1)?.args).toMatchObject({
-    settings: { primaryColor: "#3b82f6" },
+    settings: { primaryColorLight: "#3b82f6", primaryColorDark: "#f8fafc" },
   });
 
   await dialog.getByRole("button", { name: "Light", exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue("--primary"))).toBe("#3b82f6");
   await expect.poll(async () => (await invokeCalls(page, "save_appearance_settings")).length).toBeGreaterThan(0);
   const saves = await invokeCalls(page, "save_appearance_settings");
   expect(saves.at(-1)?.args).toMatchObject({ settings: { theme: "light", colorTheme: "github" } });
 
   await dialog.getByRole("button", { name: "Dark", exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue("--primary"))).toBe("#f8fafc");
   await dialog.getByRole("button", { name: "System", exact: true }).click();
   const system = await page.evaluate(() => window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
   await expect(page.locator("html")).toHaveAttribute("data-theme", system);

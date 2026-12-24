@@ -13,7 +13,7 @@ import {
 } from "solid-js";
 import { createStore } from "solid-js/store";
 import { invoke } from "@tauri-apps/api/core";
-import { applyAccentColor, applyAppearance, isColorTheme, resolveAppearance, type Appearance, type ColorTheme } from "@quak/ui";
+import { accentColorsFor, applyAccentColor, applyAppearance, DEFAULT_ACCENT_COLORS, isColorTheme, resolveAppearance, type Appearance, type ColorTheme } from "@quak/ui";
 
 export type Theme = Appearance;
 
@@ -26,8 +26,10 @@ export interface PreferencesState {
   relativeRows: boolean;
   theme: Theme;
   colorTheme: ColorTheme;
-  /** Custom accent; null uses the selected theme's default. */
+  /** Legacy shared accent used to migrate older global.yml files. */
   primaryColor: string | null;
+  primaryColorLight: string | null;
+  primaryColorDark: string | null;
   /** Row cap applied when previewing tables. */
   rowLimit: number;
 }
@@ -42,6 +44,8 @@ const DEFAULTS: PreferencesState = {
   theme: "system",
   colorTheme: "github",
   primaryColor: null,
+  primaryColorLight: DEFAULT_ACCENT_COLORS.light,
+  primaryColorDark: DEFAULT_ACCENT_COLORS.dark,
   rowLimit: 250,
 };
 
@@ -56,6 +60,13 @@ function sanitize(raw: unknown): PreferencesState {
   const primaryColor = typeof source.primaryColor === "string" && /^#[0-9a-f]{6}$/i.test(source.primaryColor)
     ? source.primaryColor.toLowerCase()
     : DEFAULTS.primaryColor;
+  const legacyOnly = source.primaryColorLight == null && source.primaryColorDark == null;
+  const variantColor = (value: unknown, fallback: string) => {
+    if (value == null && legacyOnly) return primaryColor ?? fallback;
+    return typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value) ? value.toLowerCase() : fallback;
+  };
+  const primaryColorLight = variantColor(source.primaryColorLight, DEFAULT_ACCENT_COLORS.light);
+  const primaryColorDark = variantColor(source.primaryColorDark, DEFAULT_ACCENT_COLORS.dark);
   const rowLimit = ROW_LIMITS.includes(source.rowLimit as (typeof ROW_LIMITS)[number])
     ? (source.rowLimit as number)
     : DEFAULTS.rowLimit;
@@ -66,6 +77,8 @@ function sanitize(raw: unknown): PreferencesState {
     theme,
     colorTheme: isColorTheme(source.colorTheme) ? source.colorTheme : DEFAULTS.colorTheme,
     primaryColor,
+    primaryColorLight,
+    primaryColorDark,
     rowLimit,
   };
 }
@@ -75,6 +88,8 @@ interface SuiteSettings {
     theme: Theme;
     colorTheme: ColorTheme;
     primaryColor: string | null;
+    primaryColorLight?: string | null;
+    primaryColorDark?: string | null;
     relativeLineNumbers: boolean;
     escapeClearsVisual: boolean;
     vimNavigation?: boolean;
@@ -88,6 +103,8 @@ function toSuiteSettings(state: PreferencesState): SuiteSettings {
       theme: state.theme,
       colorTheme: state.colorTheme,
       primaryColor: state.primaryColor,
+      primaryColorLight: state.primaryColorLight,
+      primaryColorDark: state.primaryColorDark,
       relativeLineNumbers: state.relativeRows,
       escapeClearsVisual: state.escapeCancels,
       vimNavigation: state.vimNavigation,
@@ -101,6 +118,8 @@ function fromSuiteSettings(settings: SuiteSettings): PreferencesState {
     theme: settings.global.theme,
     colorTheme: settings.global.colorTheme,
     primaryColor: settings.global.primaryColor,
+    primaryColorLight: settings.global.primaryColorLight,
+    primaryColorDark: settings.global.primaryColorDark,
     relativeRows: settings.global.relativeLineNumbers,
     escapeCancels: settings.global.escapeClearsVisual,
     rowLimit: settings.db.rowLimit,
@@ -113,7 +132,7 @@ function createPreferencesStore() {
   const resolved = () => resolveAppearance(state.theme);
   // Apply system defaults until suite YAML loads.
   applyAppearance({ appearance: state.theme, theme: state.colorTheme });
-  applyAccentColor(state.primaryColor);
+  applyAccentColor(accentColorsFor(state));
   let revision = 0;
   let pendingWrites = 0;
   let writeQueue: Promise<void> = Promise.resolve();
@@ -121,7 +140,7 @@ function createPreferencesStore() {
   const applyRemote = (settings: SuiteSettings) => {
     setState(fromSuiteSettings(settings));
     applyAppearance({ appearance: state.theme, theme: state.colorTheme });
-    applyAccentColor(state.primaryColor);
+    applyAccentColor(accentColorsFor(state));
   };
 
   const loadRemote = async () => {
@@ -168,7 +187,7 @@ function createPreferencesStore() {
     setState(patch);
     queueRemoteWrite();
     if (patch.theme || patch.colorTheme) applyAppearance({ appearance: state.theme, theme: state.colorTheme });
-    if (patch.theme !== undefined || patch.primaryColor !== undefined) applyAccentColor(state.primaryColor);
+    if (patch.theme !== undefined || patch.primaryColor !== undefined || patch.primaryColorLight !== undefined || patch.primaryColorDark !== undefined) applyAccentColor(accentColorsFor(state));
   };
 
   const reset = () => {
@@ -176,7 +195,7 @@ function createPreferencesStore() {
     setState({ ...DEFAULTS });
     queueRemoteWrite();
     applyAppearance({ appearance: DEFAULTS.theme, theme: DEFAULTS.colorTheme });
-    applyAccentColor(DEFAULTS.primaryColor);
+    applyAccentColor(accentColorsFor(DEFAULTS));
   };
 
   return { state, resolved, update, reset };

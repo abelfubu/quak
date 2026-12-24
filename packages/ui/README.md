@@ -34,8 +34,8 @@ import "@quak/ui/tokens.css";
 | `Spinner` | Loading indicator | connecting, running query |
 | `EmptyState` | Icon + title + description + actions | no connection, empty results |
 | `JsonPreview` | Lazy Shiki GitHub-themed JSON rendering with plain fallback | JSON/JSONB inspector fields |
-| `AppearanceSettings` | Identical Appearance / Theme / Accent color form for `global.yml` | DB and GH settings |
-| `applyAppearance` / `applyAccentColor` | Shared `global.yml` appearance and accent application | every suite app |
+| `AppearanceSettings` | Identical Appearance / Theme / Light and Dark accent form for `global.yml` | every suite app |
+| `applyAppearance` / `applyAccentColor` | Shared `global.yml` appearance and polarity-specific accent application | every suite app |
 | `SplitPane` | Draggable + keyboard divider, `collapsed` support | sidebar, inspector, editor/grid split |
 | `cx` | Class-name join helper | all components |
 

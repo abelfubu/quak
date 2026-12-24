@@ -9,12 +9,12 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 const mockedInvoke = vi.mocked(invoke);
 
 type SuiteSettings = {
-  global: { theme: "system" | "light" | "dark"; colorTheme: ColorTheme; primaryColor: string | null; relativeLineNumbers: boolean; escapeClearsVisual: boolean; vimNavigation?: boolean };
+  global: { theme: "system" | "light" | "dark"; colorTheme: ColorTheme; primaryColor: string | null; primaryColorLight?: string | null; primaryColorDark?: string | null; relativeLineNumbers: boolean; escapeClearsVisual: boolean; vimNavigation?: boolean };
   db: { rowLimit: number; vimNavigation: boolean };
 };
 
 const defaults = (): SuiteSettings => ({
-  global: { theme: "system", colorTheme: "github", primaryColor: null, relativeLineNumbers: false, escapeClearsVisual: true },
+  global: { theme: "system", colorTheme: "github", primaryColor: null, primaryColorLight: "#000000", primaryColorDark: "#ffffff", relativeLineNumbers: false, escapeClearsVisual: true },
   db: { rowLimit: 250, vimNavigation: true },
 });
 let settings: SuiteSettings;
@@ -45,6 +45,8 @@ afterEach(() => {
   cleanup();
   localStorage.clear();
   delete document.documentElement.dataset.theme;
+  document.documentElement.style.removeProperty("--primary");
+  document.documentElement.style.removeProperty("--on-primary");
   Reflect.deleteProperty(window, "matchMedia");
 });
 
@@ -58,9 +60,25 @@ describe("YAML-backed preferences", () => {
     expect(prefs.state.colorTheme).toBe("github");
     expect(prefs.state.rowLimit).toBe(250);
     expect(prefs.state.primaryColor).toBeNull();
+    expect(prefs.state.primaryColorLight).toBe("#000000");
+    expect(prefs.state.primaryColorDark).toBe("#ffffff");
   });
 
-  it("loads shared and database settings", async () => {
+  it("migrates native null variants from the legacy shared accent", async () => {
+ settings.global = { ...settings.global, primaryColor: "#3b82f6", primaryColorLight: null, primaryColorDark: null };
+ const prefs = await createPrefs();
+ expect(prefs.state.primaryColorLight).toBe("#3b82f6");
+ expect(prefs.state.primaryColorDark).toBe("#3b82f6");
+});
+
+it("uses the normal default for one missing variant in a mixed config", async () => {
+ settings.global = { ...settings.global, primaryColor: "#3b82f6", primaryColorLight: "#ff6600", primaryColorDark: null };
+ const prefs = await createPrefs();
+ expect(prefs.state.primaryColorLight).toBe("#ff6600");
+ expect(prefs.state.primaryColorDark).toBe("#ffffff");
+});
+
+it("loads shared and database settings", async () => {
     settings = {
       global: { theme: "light", colorTheme: "catppuccin", primaryColor: "#3B82F6", relativeLineNumbers: true, escapeClearsVisual: false },
       db: { rowLimit: 1000, vimNavigation: false },
@@ -69,6 +87,8 @@ describe("YAML-backed preferences", () => {
     expect(prefs.state.theme).toBe("light");
     expect(prefs.state.colorTheme).toBe("catppuccin");
     expect(prefs.state.primaryColor).toBe("#3b82f6");
+    expect(prefs.state.primaryColorLight).toBe("#3b82f6");
+    expect(prefs.state.primaryColorDark).toBe("#3b82f6");
     expect(prefs.state.relativeRows).toBe(true);
     expect(prefs.state.escapeCancels).toBe(false);
     expect(prefs.state.rowLimit).toBe(1000);
@@ -83,6 +103,8 @@ describe("YAML-backed preferences", () => {
     const prefs = await createPrefs();
     expect(prefs.state.theme).toBe("system");
     expect(prefs.state.primaryColor).toBeNull();
+    expect(prefs.state.primaryColorLight).toBe("#000000");
+    expect(prefs.state.primaryColorDark).toBe("#ffffff");
     expect(prefs.state.relativeRows).toBe(true);
     expect(prefs.state.escapeCancels).toBe(false);
     expect(prefs.state.rowLimit).toBe(250);
@@ -101,14 +123,16 @@ describe("YAML-backed preferences", () => {
     expect(document.documentElement.dataset.theme).toBe("light");
   });
 
-  it("applies a primary color and reset restores theme defaults", async () => {
+  it("applies independent light and dark accents and resets their defaults", async () => {
     const prefs = await createPrefs();
-    prefs.update({ primaryColor: "#3B82F6" });
-    await expect.poll(() => prefs.state.primaryColor).toBe("#3b82f6");
+    prefs.update({ theme: "light", primaryColorLight: "#3B82F6", primaryColorDark: "#FFFFFF" });
+    await expect.poll(() => prefs.state.primaryColorLight).toBe("#3b82f6");
     expect(document.documentElement.style.getPropertyValue("--primary")).toBe("#3b82f6");
+    prefs.update({ theme: "dark" });
+    expect(document.documentElement.style.getPropertyValue("--primary")).toBe("#ffffff");
     prefs.reset();
-    expect(prefs.state.primaryColor).toBeNull();
-    expect(document.documentElement.style.getPropertyValue("--primary")).toBe("");
+    expect(prefs.state.primaryColorLight).toBe("#000000");
+    expect(prefs.state.primaryColorDark).toBe("#ffffff");
   });
 
   it("System follows live OS changes and explicit themes stop following", async () => {
@@ -124,9 +148,11 @@ describe("YAML-backed preferences", () => {
     });
     const prefs = await createPrefs();
     expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(document.documentElement.style.getPropertyValue("--primary")).toBe("#ffffff");
     light = true;
     listeners.forEach((listener) => listener());
     expect(document.documentElement.dataset.theme).toBe("light");
+    expect(document.documentElement.style.getPropertyValue("--primary")).toBe("#000000");
     prefs.update({ theme: "dark" });
     light = false;
     listeners.forEach((listener) => listener());

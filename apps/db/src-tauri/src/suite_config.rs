@@ -23,6 +23,8 @@ pub struct GlobalSettings {
     pub theme: String,
     pub color_theme: String,
     pub primary_color: Option<String>,
+    pub primary_color_light: Option<String>,
+    pub primary_color_dark: Option<String>,
     pub relative_line_numbers: bool,
     pub escape_clears_visual: bool,
     pub vim_navigation: bool,
@@ -36,6 +38,8 @@ impl Default for GlobalSettings {
             theme: "system".into(),
             color_theme: "github".into(),
             primary_color: None,
+            primary_color_light: None,
+            primary_color_dark: None,
             relative_line_numbers: false,
             escape_clears_visual: true,
             vim_navigation: true,
@@ -203,6 +207,14 @@ pub fn save_suite_settings(settings: SuiteSettings) -> Result<SuiteSettings, Str
     }
     global.primary_color =
         valid_color(settings.global.primary_color.as_deref()).map(str::to_string);
+    if settings.global.primary_color_light.is_some() {
+        global.primary_color_light =
+            valid_color(settings.global.primary_color_light.as_deref()).map(str::to_string);
+    }
+    if settings.global.primary_color_dark.is_some() {
+        global.primary_color_dark =
+            valid_color(settings.global.primary_color_dark.as_deref()).map(str::to_string);
+    }
     global.relative_line_numbers = settings.global.relative_line_numbers;
     global.escape_clears_visual = settings.global.escape_clears_visual;
     global.vim_navigation = settings.global.vim_navigation;
@@ -300,6 +312,8 @@ impl SuiteStore {
                 "theme",
                 "colorTheme",
                 "primaryColor",
+                "primaryColorLight",
+                "primaryColorDark",
                 "relativeLineNumbers",
                 "escapeClearsVisual",
                 "vimNavigation",
@@ -452,6 +466,27 @@ mod tests {
         store.write_global(&settings.global).unwrap();
         let raw = std::fs::read_to_string(store.global_path()).unwrap();
         assert!(raw.contains("vimNavigation: false"));
+    }
+
+    #[test]
+    fn persists_dedicated_light_and_dark_accents() {
+        let root = TempDir::new("accent-colors");
+        let store = store(&root.0);
+        std::fs::write(
+            store.global_path(),
+            "theme: system\nprimaryColor: '#3b82f6'\nprimaryColorLight: '#000000'\nprimaryColorDark: '#ffffff'\n",
+        )
+        .unwrap();
+        let settings = load_suite_settings_at(&store).unwrap();
+        assert_eq!(settings.global.primary_color_light.as_deref(), Some("#000000"));
+        assert_eq!(settings.global.primary_color_dark.as_deref(), Some("#ffffff"));
+        store.write_global(&settings.global).unwrap();
+        let raw = std::fs::read_to_string(store.global_path()).unwrap();
+        assert!(raw.contains("primaryColorLight:"));
+        assert!(raw.contains("primaryColorDark:"));
+        let reloaded = load_suite_settings_at(&store).unwrap();
+        assert_eq!(reloaded.global.primary_color_light.as_deref(), Some("#000000"));
+        assert_eq!(reloaded.global.primary_color_dark.as_deref(), Some("#ffffff"));
     }
 
     #[test]

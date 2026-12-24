@@ -34,7 +34,7 @@ export async function installGhMock(page: Page) {
   await page.addInitScript(({ first, second }) => {
     const calls: Array<{ cmd: string; args: unknown }> = [];
     const readyIds = new Set<string>();
-    let appearanceSettings = { theme: "system", colorTheme: "github", primaryColor: null };
+    let appearanceSettings = { theme: "system", colorTheme: "github", primaryColor: null, primaryColorLight: "#000000", primaryColorDark: "#ffffff" };
     (window as any).__GH_CALLS__ = calls;
     const realPrFields = (pr: any) => {
       const real = (window as any).__GH_REAL_11481__;

@@ -84,6 +84,8 @@ Both apps read and update `~/.config/quak/global.yml`. Appearance changes synchr
 theme: system # system, light, or dark
 colorTheme: github
 primaryColor: null
+primaryColorLight: '#000000'
+primaryColorDark: '#ffffff'
 ```
 
 `System` follows the OS and selects GitHub Dark or GitHub Light. The `colorTheme` boundary allows more theme families later.

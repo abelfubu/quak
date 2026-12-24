@@ -63,6 +63,8 @@ Shared `global.yml` appearance:
 theme: system # system, light, or dark
 colorTheme: github
 primaryColor: null
+primaryColorLight: '#000000'
+primaryColorDark: '#ffffff'
 ```
 
 quak db and quak gh reload these settings on focus and every two seconds. System appearance switches between GitHub Dark and GitHub Light with the OS.

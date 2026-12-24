@@ -163,6 +163,8 @@ pub struct AppearanceSettings {
     pub theme: String,
     pub color_theme: String,
     pub primary_color: Option<String>,
+    pub primary_color_light: Option<String>,
+    pub primary_color_dark: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -171,6 +173,8 @@ struct GlobalFile {
     theme: String,
     color_theme: String,
     primary_color: Option<String>,
+    primary_color_light: Option<String>,
+    primary_color_dark: Option<String>,
     #[serde(flatten)]
     extra: Mapping,
 }
@@ -181,6 +185,8 @@ impl Default for GlobalFile {
             theme: "system".into(),
             color_theme: "github".into(),
             primary_color: None,
+            primary_color_light: None,
+            primary_color_dark: None,
             extra: Mapping::new(),
         }
     }
@@ -198,6 +204,16 @@ fn normalize_global(mut file: GlobalFile) -> GlobalFile {
             && color.starts_with('#')
             && color[1..].chars().all(|character| character.is_ascii_hexdigit())
     });
+    file.primary_color_light = file.primary_color_light.filter(|color| {
+        color.len() == 7
+            && color.starts_with('#')
+            && color[1..].chars().all(|character| character.is_ascii_hexdigit())
+    });
+    file.primary_color_dark = file.primary_color_dark.filter(|color| {
+        color.len() == 7
+            && color.starts_with('#')
+            && color[1..].chars().all(|character| character.is_ascii_hexdigit())
+    });
     file
 }
 
@@ -206,6 +222,8 @@ fn appearance(file: GlobalFile) -> AppearanceSettings {
         theme: file.theme,
         color_theme: file.color_theme,
         primary_color: file.primary_color,
+        primary_color_light: file.primary_color_light,
+        primary_color_dark: file.primary_color_dark,
     }
 }
 
@@ -219,7 +237,7 @@ fn read_global(path: &Path) -> Result<GlobalFile, String> {
 }
 
 fn write_global(path: &Path, mut file: GlobalFile) -> Result<(), String> {
-    for key in ["theme", "colorTheme", "primaryColor"] {
+    for key in ["theme", "colorTheme", "primaryColor", "primaryColorLight", "primaryColorDark"] {
         file.extra.remove(Value::String(key.into()));
     }
     let parent = path.parent().ok_or("global config has no parent")?;
@@ -257,6 +275,12 @@ pub fn save_appearance_settings(settings: AppearanceSettings) -> Result<Appearan
     file.theme = settings.theme;
     file.color_theme = settings.color_theme;
     file.primary_color = settings.primary_color;
+    if settings.primary_color_light.is_some() {
+        file.primary_color_light = settings.primary_color_light;
+    }
+    if settings.primary_color_dark.is_some() {
+        file.primary_color_dark = settings.primary_color_dark;
+    }
     let file = normalize_global(file);
     write_global(&path, file.clone())?;
     Ok(appearance(file))
@@ -287,6 +311,8 @@ mod tests {
         let loaded = read_global(&path).unwrap();
         assert_eq!(loaded.theme, "system");
         assert_eq!(loaded.color_theme, "github");
+        assert_eq!(loaded.primary_color_light, None);
+        assert_eq!(loaded.primary_color_dark, None);
         assert_eq!(loaded.extra.get("relativeLineNumbers"), Some(&Value::Bool(true)));
         std::fs::remove_dir_all(root).unwrap();
     }

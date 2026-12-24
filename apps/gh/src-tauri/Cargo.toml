@@ -2,6 +2,7 @@
 name = "quak-gh"
 version = "0.1.0"
 edition = "2021"
+default-run = "quak-gh"
 
 [lib]
 name = "quak_gh_lib"

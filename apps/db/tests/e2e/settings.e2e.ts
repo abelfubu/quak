@@ -76,26 +76,37 @@ test("Cmd+, opens settings from Monaco and Escape restores editor focus", async 
   await expect(monacoInput(page)).toBeFocused();
 });
 
-test("primary color applies immediately, persists, and resets to the theme default", async ({ page }) => {
+test("light and dark accents apply immediately, persist, and reset to black and white", async ({ page }) => {
   await installBackendMock(page);
   await connectToFixtureDb(page);
   await openSettings(page);
   const dialog = page.getByRole("dialog", { name: "Settings" });
   await dialog.getByRole("tab", { name: /Themes/ }).click();
-  const color = dialog.getByLabel("Accent color", { exact: true });
-  await color.evaluate((input: HTMLInputElement) => {
+  await dialog.getByRole("button", { name: /^Light/ }).click();
+  const light = dialog.getByLabel("Light accent color", { exact: true });
+  const dark = dialog.getByLabel("Dark accent color", { exact: true });
+  await light.evaluate((input: HTMLInputElement) => {
     input.value = "#3b82f6";
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
+  await dark.evaluate((input: HTMLInputElement) => {
+    input.value = "#f8fafc";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
   await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue("--primary"))).toBe("#3b82f6");
-  await expect.poll(async () => (await readBackendState(page)).settings.global.primaryColor).toBe("#3b82f6");
+  await dialog.getByRole("button", { name: /^Dark/ }).click();
+  await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue("--primary"))).toBe("#f8fafc");
+  await expect.poll(async () => (await readBackendState(page)).settings.global.primaryColorLight).toBe("#3b82f6");
+  await expect.poll(async () => (await readBackendState(page)).settings.global.primaryColorDark).toBe("#f8fafc");
 
   await dialog.getByRole("button", { name: /^Save/ }).click();
   await expect(dialog).toHaveCount(0);
   await openSettings(page);
-  await expect(page.getByLabel("Accent color", { exact: true })).toHaveValue("#3b82f6");
+  await expect(page.getByLabel("Light accent color", { exact: true })).toHaveValue("#3b82f6");
+  await expect(page.getByLabel("Dark accent color", { exact: true })).toHaveValue("#f8fafc");
   await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: /Reset defaults/ }).click();
-  await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue("--primary"))).toBe("");
+  await expect.poll(async () => (await readBackendState(page)).settings.global.primaryColorLight).toBe("#000000");
+  await expect.poll(async () => (await readBackendState(page)).settings.global.primaryColorDark).toBe("#ffffff");
   await expect.poll(async () => (await readBackendState(page)).settings.global.primaryColor).toBeNull();
 });
 
@@ -110,7 +121,7 @@ test("settings persist appearance, grid options, and reset defaults", async ({ p
   await expect(dialog.getByRole("combobox", { name: "Theme" })).toContainText("GitHub");
   await dialog.getByRole("button", { name: /^Light/ }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-  await dialog.getByLabel("Accent color", { exact: true }).evaluate((input: HTMLInputElement) => {
+  await dialog.getByLabel("Light accent color", { exact: true }).evaluate((input: HTMLInputElement) => {
     input.value = "#3b82f6";
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
@@ -123,11 +134,11 @@ test("settings persist appearance, grid options, and reset defaults", async ({ p
   const stored = await readBackendState(page);
   expect(stored.settings.global.theme).toBe("light");
   expect(stored.settings.db.rowLimit).toBe(500);
-  expect(stored.settings.global.primaryColor).toBe("#3b82f6");
+  expect(stored.settings.global.primaryColorLight).toBe("#3b82f6");
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue("--primary"))).toBe("#3b82f6");
-  await expect.poll(async () => (await readBackendState(page)).settings.global.primaryColor).toBe("#3b82f6");
+  await expect.poll(async () => (await readBackendState(page)).settings.global.primaryColorLight).toBe("#3b82f6");
 
   const reopened = await openSettings(page);
   await reopened.getByRole("tab", { name: /Query & Grid/ }).click();

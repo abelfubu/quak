@@ -10,7 +10,7 @@ describe("AppearanceSettings", () => {
     const onChange = vi.fn();
     render(() => (
       <AppearanceSettings
-        value={{ theme: "system", colorTheme: "github", primaryColor: null }}
+        value={{ theme: "system", colorTheme: "github", primaryColor: null, primaryColorLight: "#000000", primaryColorDark: "#ffffff" }}
         resolved="dark"
         onChange={onChange}
       />
@@ -21,11 +21,14 @@ describe("AppearanceSettings", () => {
       "System", "Dark", "Light",
     ]);
     expect(screen.getByRole("combobox", { name: /Theme/ }).textContent).toContain("GitHub");
-    expect((screen.getByLabelText("Accent color") as HTMLInputElement).value).toBe("#fb923c");
+    expect((screen.getByLabelText("Light accent color") as HTMLInputElement).value).toBe("#000000");
+    expect((screen.getByLabelText("Dark accent color") as HTMLInputElement).value).toBe("#ffffff");
 
     fireEvent.click(screen.getByRole("button", { name: "Dark" }));
     expect(onChange).toHaveBeenCalledWith({ theme: "dark" });
-    fireEvent.input(screen.getByLabelText("Accent color"), { target: { value: "#3b82f6" } });
-    expect(onChange).toHaveBeenCalledWith({ primaryColor: "#3b82f6" });
+    fireEvent.input(screen.getByLabelText("Light accent color"), { target: { value: "#3b82f6" } });
+    expect(onChange).toHaveBeenCalledWith({ primaryColorLight: "#3b82f6" });
+    fireEvent.input(screen.getByLabelText("Dark accent color"), { target: { value: "#ffff00" } });
+    expect(onChange).toHaveBeenCalledWith({ primaryColorDark: "#ffff00" });
   });
 });

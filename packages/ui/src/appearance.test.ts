@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
-import { applyAccentColor, applyAppearance, COLOR_THEMES, colorThemeLabel, isColorTheme, resolveAppearance } from "./appearance";
+import { accentColorsFor, applyAccentColor, applyAppearance, COLOR_THEMES, colorThemeLabel, DEFAULT_ACCENT_COLORS, isColorTheme, resolveAppearance, withAppearanceDefaults } from "./appearance";
 import { shikiThemeName } from "./shiki";
 
 afterEach(() => {
@@ -45,10 +45,24 @@ describe("suite appearance", () => {
     expect(isColorTheme("unknown")).toBe(false);
   });
 
-  it("applies and clears the shared accent", () => {
-    applyAccentColor("#3b82f6");
-    expect(document.documentElement.style.getPropertyValue("--primary")).toBe("#3b82f6");
-    applyAccentColor(null);
-    expect(document.documentElement.style.getPropertyValue("--primary")).toBe("");
+  it("applies dedicated light and dark accents and migrates the legacy shared value", () => {
+    applyAccentColor({ light: "#000000", dark: "#ffffff" });
+    applyAppearance({ appearance: "dark", theme: "github" });
+    expect(document.documentElement.style.getPropertyValue("--primary")).toBe("#ffffff");
+    expect(document.documentElement.style.getPropertyValue("--on-primary")).toBe("#000000");
+    applyAppearance({ appearance: "light", theme: "github" });
+    expect(document.documentElement.style.getPropertyValue("--primary")).toBe("#000000");
+    expect(document.documentElement.style.getPropertyValue("--on-primary")).toBe("#ffffff");
+    expect(accentColorsFor({ primaryColor: "#3b82f6" })).toEqual({ light: "#3b82f6", dark: "#3b82f6" });
+    expect(accentColorsFor({ primaryColor: null })).toEqual(DEFAULT_ACCENT_COLORS);
+    expect(accentColorsFor({ primaryColor: "#3b82f6", primaryColorLight: null, primaryColorDark: null }))
+      .toEqual({ light: "#3b82f6", dark: "#3b82f6" });
+    expect(accentColorsFor({ primaryColor: "#3b82f6", primaryColorLight: "#ff6600", primaryColorDark: null }))
+      .toEqual({ light: "#ff6600", dark: DEFAULT_ACCENT_COLORS.dark });
+    const legacy = withAppearanceDefaults(
+      { theme: "system", colorTheme: "github", primaryColor: null as string | null, primaryColorLight: "#000000", primaryColorDark: "#ffffff" },
+      { theme: "dark", primaryColor: "#3b82f6" },
+    );
+    expect(accentColorsFor(legacy)).toEqual({ light: "#3b82f6", dark: "#3b82f6" });
   });
 });

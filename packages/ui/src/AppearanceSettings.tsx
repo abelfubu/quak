@@ -1,13 +1,21 @@
 import { For, Show } from "solid-js";
 import { Button } from "./Button";
 import { Select } from "./Select";
-import { COLOR_THEMES, colorThemeLabel, type Appearance, type ColorTheme, type ResolvedAppearance } from "./appearance";
+import {
+  accentColorsFor,
+  COLOR_THEMES,
+  colorThemeLabel,
+  DEFAULT_ACCENT_COLORS,
+  type AccentColorPreference,
+  type Appearance,
+  type ColorTheme,
+  type ResolvedAppearance,
+} from "./appearance";
 import "./AppearanceSettings.css";
 
-export interface AppearanceSettingsValue {
+export interface AppearanceSettingsValue extends AccentColorPreference {
   theme: Appearance;
   colorTheme: ColorTheme;
-  primaryColor: string | null;
 }
 
 const APPEARANCES: Array<{ id: Appearance; label: string }> = [
@@ -16,16 +24,17 @@ const APPEARANCES: Array<{ id: Appearance; label: string }> = [
   { id: "light", label: "Light" },
 ];
 
+const ACCENTS = [
+  { id: "light", field: "primaryColorLight", label: "Light accent", description: "Used by every light theme variant." },
+  { id: "dark", field: "primaryColorDark", label: "Dark accent", description: "Used by every dark theme variant." },
+] as const;
+
 /** Identical suite appearance form. Persistence stays in each app's store. */
 export function AppearanceSettings(props: {
   value: AppearanceSettingsValue;
   resolved: ResolvedAppearance;
   onChange: (patch: Partial<AppearanceSettingsValue>) => void;
 }) {
-  const defaultColor = () =>
-    getComputedStyle(document.documentElement).getPropertyValue("--primary").trim() ||
-    (props.resolved === "light" ? "#c2410c" : "#fb923c");
-
   return (
     <div class="appearance-settings">
       <section class="appearance-settings-section">
@@ -58,26 +67,37 @@ export function AppearanceSettings(props: {
         <p>Each theme family provides a dark and light variant that follows Appearance.</p>
       </section>
 
-      <section class="appearance-settings-section appearance-settings-accent">
-        <div>
-          <span class="appearance-settings-label">Accent color</span>
-          <p>Accent for tabs, active cells, actions, and focus.</p>
-        </div>
-        <div class="appearance-settings-color">
-          <input
-            type="color"
-            aria-label="Accent color"
-            value={props.value.primaryColor ?? defaultColor()}
-            onInput={(event) => props.onChange({ primaryColor: event.currentTarget.value })}
-          />
-          <code>{props.value.primaryColor ?? "Theme default"}</code>
-          <Show when={props.value.primaryColor}>
-            <Button size="sm" variant="ghost" onClick={() => props.onChange({ primaryColor: null })}>
-              Reset
-            </Button>
-          </Show>
-        </div>
-      </section>
+      <For each={ACCENTS}>
+        {(accent) => {
+          const color = () => accentColorsFor(props.value)[accent.id];
+          return (
+            <section class="appearance-settings-section appearance-settings-accent">
+              <div>
+                <span class="appearance-settings-label">{accent.label}</span>
+                <p>{accent.description}</p>
+              </div>
+              <div class="appearance-settings-color">
+                <input
+                  type="color"
+                  aria-label={`${accent.label} color`}
+                  value={color()}
+                  onInput={(event) => props.onChange({ [accent.field]: event.currentTarget.value })}
+                />
+                <code>{color()}</code>
+                <Show when={color() !== DEFAULT_ACCENT_COLORS[accent.id]}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => props.onChange({ [accent.field]: DEFAULT_ACCENT_COLORS[accent.id] })}
+                  >
+                    Reset
+                  </Button>
+                </Show>
+              </div>
+            </section>
+          );
+        }}
+      </For>
     </div>
   );
 }

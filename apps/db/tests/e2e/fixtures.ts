@@ -165,7 +165,7 @@ export async function installBackendMock(
       const engines: Record<string, string> = {};
       const backendKey = "quak-db.e2e.backend.v1";
       const defaultSettings = {
-        global: { theme: "system" as "system" | "light" | "dark", colorTheme: "github", primaryColor: null as string | null, relativeLineNumbers: false, escapeClearsVisual: true },
+        global: { theme: "system" as "system" | "light" | "dark", colorTheme: "github", primaryColor: null as string | null, primaryColorLight: "#000000", primaryColorDark: "#ffffff", relativeLineNumbers: false, escapeClearsVisual: true },
         db: { rowLimit: 250, vimNavigation: true },
       };
       let backend: { connections: Array<Record<string, unknown>>; settings: typeof defaultSettings };
@@ -280,7 +280,7 @@ case "explain":
 export async function readBackendState(page: Page): Promise<{
   connections: Array<Record<string, unknown>>;
   settings: {
-    global: { theme: string; primaryColor: string | null; relativeLineNumbers: boolean; escapeClearsVisual: boolean };
+    global: { theme: string; primaryColor: string | null; primaryColorLight?: string | null; primaryColorDark?: string | null; relativeLineNumbers: boolean; escapeClearsVisual: boolean };
     db: { rowLimit: number; vimNavigation: boolean };
   };
 }> {

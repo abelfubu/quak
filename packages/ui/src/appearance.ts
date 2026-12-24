@@ -22,7 +22,41 @@ export interface SuiteAppearance {
   theme: ColorTheme;
 }
 
+export interface AccentColors {
+  light: string | null;
+  dark: string | null;
+}
+
+export interface AccentColorPreference {
+  /** Legacy shared accent, used when a variant is absent. */
+  primaryColor: string | null;
+  primaryColorLight?: string | null;
+  primaryColorDark?: string | null;
+}
+
+export const DEFAULT_ACCENT_COLORS = { light: "#000000", dark: "#ffffff" } as const;
+
+export function withAppearanceDefaults<T extends AccentColorPreference>(defaults: T, settings: Partial<T>): T {
+  return {
+    ...defaults,
+    ...settings,
+    // Keep missing variants missing so a legacy primaryColor can migrate to both.
+    primaryColorLight: settings.primaryColorLight,
+    primaryColorDark: settings.primaryColorDark,
+  };
+}
+
+export function accentColorsFor(settings: AccentColorPreference): { light: string; dark: string } {
+  const legacy = settings.primaryColorLight == null && settings.primaryColorDark == null
+    ? settings.primaryColor
+    : null;
+  const light = settings.primaryColorLight ?? legacy;
+  const dark = settings.primaryColorDark ?? legacy;
+  return { light: light ?? DEFAULT_ACCENT_COLORS.light, dark: dark ?? DEFAULT_ACCENT_COLORS.dark };
+}
+
 let stopSystemListener: (() => void) | undefined;
+let currentAccent: AccentColors | undefined;
 
 export function systemAppearance(): ResolvedAppearance {
   return typeof window.matchMedia === "function" && window.matchMedia("(prefers-color-scheme: light)").matches
@@ -42,6 +76,7 @@ export function applyAppearance(settings: SuiteAppearance) {
 
   const apply = () => {
     document.documentElement.dataset.theme = resolveAppearance(settings.appearance);
+    paintAccent();
   };
   apply();
 
@@ -52,22 +87,26 @@ export function applyAppearance(settings: SuiteAppearance) {
   }
 }
 
-/** Shared accent from global.yml. Null restores the active theme's accent. */
-export function applyAccentColor(color: string | null): void {
+/** Apply dedicated light/dark accents and keep them synchronized with Appearance. */
+export function applyAccentColor(colors: AccentColors | string | null): void {
+  currentAccent = typeof colors === "string" || colors === null ? { light: colors, dark: colors } : colors;
+  paintAccent();
+}
+
+function paintAccent(): void {
+  if (!currentAccent) return;
+  const resolved = document.documentElement.dataset.theme === "light" ? "light" : "dark";
+  const color = currentAccent[resolved] ?? DEFAULT_ACCENT_COLORS[resolved];
   const style = document.documentElement.style;
-  if (!color) {
-    for (const token of ["--primary", "--on-primary", "--primary-container", "--inverse-primary"]) {
-      style.removeProperty(token);
-    }
-    return;
-  }
   const channels = [1, 3, 5].map((start) => Number.parseInt(color.slice(start, start + 2), 16));
   const luminance = channels.map((channel) => channel / 255).map((channel) =>
     channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4,
   ).reduce((total, channel, index) => total + channel * [0.2126, 0.7152, 0.0722][index], 0);
   const container = `#${channels.map((channel) => Math.round(channel * 0.72).toString(16).padStart(2, "0")).join("")}`;
+  const foreground = luminance > 0.35 ? "#000000" : "#ffffff";
   style.setProperty("--primary", color);
-  style.setProperty("--on-primary", luminance > 0.35 ? "#1a0900" : "#ffffff");
+  style.setProperty("--on-primary", foreground);
   style.setProperty("--primary-container", container);
+  style.setProperty("--on-primary-container", foreground);
   style.setProperty("--inverse-primary", color);
 }

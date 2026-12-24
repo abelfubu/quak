@@ -64,7 +64,7 @@ test("closes the source dialog and shows loading while a deep link opens a new d
 
 test("loads a review, renders the mockup, and supports review shortcuts", async ({ page }) => {
   await page.addInitScript(({ reviewPatch }) => {
-    let appearanceSettings = { theme: "dark", colorTheme: "github", primaryColor: null as string | null };
+    let appearanceSettings = { theme: "dark", colorTheme: "github", primaryColor: null as string | null, primaryColorLight: "#000000", primaryColorDark: "#ffffff" };
     const internals = {
       transformCallback: (callback: unknown) => callback,
       invoke: async (command: string, args?: { submission?: unknown; commentId?: number; body?: string; settings?: typeof appearanceSettings }) => {
@@ -171,18 +171,23 @@ expect(await page.locator(".review-file-tree .tree-row").first().evaluate((eleme
   await expect(settingsDialog).toBeVisible();
   await settingsDialog.getByRole("button", { name: "Light", exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-  const lightAction = await page.locator(".diff-file-actions .btn-primary").evaluate((element) => {
+  const lightAction = await page.locator(".review-mode").evaluate((element) => {
     const style = getComputedStyle(element);
     return { color: style.color, background: style.backgroundColor, primary: getComputedStyle(document.documentElement).getPropertyValue("--primary") };
   });
-  expect(lightAction.color).not.toBe("rgb(255, 255, 255)");
-  expect(lightAction.background).not.toBe(lightAction.primary);
+  expect(lightAction.color).toBe("rgb(255, 255, 255)");
+  expect(lightAction.background).toBe("rgb(0, 0, 0)");
   await expect.poll(() => page.evaluate(() => (window as any).__reviewAppearanceSave?.theme)).toBe("light");
-  await settingsDialog.getByLabel("Accent color", { exact: true }).evaluate((input: HTMLInputElement) => {
+  await settingsDialog.getByLabel("Light accent color", { exact: true }).evaluate((input: HTMLInputElement) => {
     input.value = "#3b82f6";
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
-  await expect.poll(() => page.evaluate(() => (window as any).__reviewAppearanceSave?.primaryColor)).toBe("#3b82f6");
+  await settingsDialog.getByLabel("Dark accent color", { exact: true }).evaluate((input: HTMLInputElement) => {
+    input.value = "#f8fafc";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await expect.poll(() => page.evaluate(() => (window as any).__reviewAppearanceSave?.primaryColorLight)).toBe("#3b82f6");
+  await expect.poll(() => page.evaluate(() => (window as any).__reviewAppearanceSave?.primaryColorDark)).toBe("#f8fafc");
   await page.emulateMedia({ colorScheme: "light" });
   await page.evaluate(() => {
     (window as any).__REVIEW_REMOTE_APPEARANCE__ = { theme: "system", colorTheme: "catppuccin", primaryColor: null };
@@ -190,9 +195,10 @@ expect(await page.locator(".review-file-tree .tree-row").first().evaluate((eleme
   });
   await expect(page.locator("html")).toHaveAttribute("data-color-theme", "catppuccin");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-  await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue("--primary"))).toBe("");
+  await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue("--primary"))).toBe("#3b82f6");
   await page.emulateMedia({ colorScheme: "dark" });
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue("--primary"))).toBe("#f8fafc");
   await page.keyboard.press("Escape");
   await expect(settingsDialog).toHaveCount(0);
   await page.screenshot({ path: "/tmp/quak-review-mockup.png", fullPage: true });
